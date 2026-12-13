@@ -41,6 +41,10 @@ def database() -> Engine:
     return make_engine(url)
 
 
+# Where `vp run dev` serves the client.
+CLIENT = "http://localhost:5173"
+
+
 def label(g: CatalogGame, teams: dict[str, Franchise]) -> str:
     def side(key: str, score: int | None) -> str:
         t = teams[key]
@@ -115,7 +119,7 @@ def select_games(
                 banned=banned,
             )
             session.refresh(game)
-            typer.echo(f"selected {game_id} as {game.ref}: {n} plays  (open /?game={game.ref})")
+            typer.echo(f"selected {game_id} as {game.ref}: {n} plays  {CLIENT}/?game={game.ref}")
 
 
 @app.command()
@@ -131,7 +135,9 @@ def selected() -> None:
                 "no games selected yet: pick one from `fb candidates`, then `fb select GAME_ID`"
             )
         for g in chosen:
-            typer.echo(f"{g.ref or '-':<12} {g.game_id:<16} {label(g, teams)}")
+            typer.echo(f"{g.game_id:<16} {label(g, teams)}\n    {CLIENT}/?game={g.ref}")
+        if chosen:
+            typer.echo(f"\nOr open {CLIENT} and pick one.")
 
 
 def main() -> None:

@@ -38,8 +38,9 @@ fb selected                         # selected games and their public refs
 `fb` works from any directory: the database defaults to `server/fb.db` (`FB_DATABASE_URL` overrides),
 and every command migrates it to head first.
 
-Watch one live: with `vp run dev` up, open `http://localhost:5173/?game=<ref>` (add `&speed=8`, and `&trim`
-to cut dead time). That starts a session and swaps the URL to `?session=<id>`, which anyone can open to join it.
+Watch one live: with `vp run dev` up, open `http://localhost:5173` and pick a game (up/down, left/right
+for pace, T to cut dead time, Enter). That starts a session at `?session=<id>`, which anyone can open to
+join it; `fb selected` also prints each game's direct `?game=<ref>` link.
 The server paces plays from their real wall-clock times and only ever sends plays that have happened;
 `PATCH /api/sessions/<id>` with `{"speed": 4}` changes pace for everyone watching.
 
