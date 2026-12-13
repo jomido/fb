@@ -23,7 +23,10 @@ import { type Kit, SKINS, type Side, kitFor } from '../players/kit';
 import { MARKER_LEVELS, type MarkerLevel, drawMarker } from '../players/markers';
 import { CELL, type Lit } from '../players/light';
 import {
-  STRIDE_PX,
+  strideOf,
+  gaitFor,
+  sharpTurn,
+  turnBy,
   facingOf,
   frameAt,
   stepHeading,
@@ -144,8 +147,7 @@ const kitName = (team: string, side: Side, skin: number): string => `${team}/${s
 const frameOf = (state: StateName, build: BuildName, ticks: number, px = 0): number => {
   const s = STATES[state];
   const frames = s.frames(BUILDS[build]);
-  if (s.stride && px > 0)
-    return strideFrame(px, frames.length, state === 'walk' ? STRIDE_PX.walk : STRIDE_PX.run);
+  if (s.stride && px > 0) return strideFrame(px, frames.length, strideOf(state));
   return frameAt(
     frames.map((f) => f.ticks),
     ticks,
@@ -399,12 +401,43 @@ const markerSheet = (o: Options, ground: Pixmap): HTMLElement => {
   return box;
 };
 
-const ACTIONS: Readonly<Record<string, StateName>> = {
-  t: 'throw',
-  h: 'handoff',
-  k: 'takeHandoff',
-  c: 'catch',
+/** One step of an action: a state, held `ticks` if it loops (else played through once). */
+type Beat = { state: StateName; ticks?: number };
+type Action = {
+  beats: readonly Beat[];
+  /** Keeps moving toward the pointer while it plays. */
+  moves: boolean;
+  /** Carrying the ball afterwards: true, false, or unchanged (undefined). */
+  ball?: boolean;
 };
+
+const ACTIONS: Readonly<Record<string, Action>> = {
+  t: { beats: [{ state: 'throw' }], moves: false, ball: false },
+  h: { beats: [{ state: 'handoff' }], moves: false, ball: false },
+  k: { beats: [{ state: 'takeHandoff' }], moves: true, ball: true },
+  c: { beats: [{ state: 'catch' }], moves: true, ball: true },
+  j: { beats: [{ state: 'jumpCatch' }], moves: false, ball: true },
+  d: { beats: [{ state: 'diveCatch' }, { state: 'getUp' }], moves: false, ball: true },
+  a: { beats: [{ state: 'stiffArm', ticks: 60 }], moves: true, ball: true },
+  x: { beats: [{ state: 'tackle' }], moves: true },
+  z: { beats: [{ state: 'diveTackle' }, { state: 'getUp' }], moves: false },
+  f: {
+    beats: [{ state: 'tackled' }, { state: 'down', ticks: 60 }, { state: 'getUp' }],
+    moves: false,
+  },
+  v: { beats: [{ state: 'batDown' }], moves: false },
+  s: { beats: [{ state: 'spike' }], moves: false, ball: false },
+  n: { beats: [{ state: 'kneel', ticks: 90 }], moves: false },
+  p: { beats: [{ state: 'punt' }], moves: false, ball: false },
+  l: { beats: [{ state: 'kick' }], moves: false, ball: false },
+  e: { beats: [{ state: 'celebrate', ticks: 120 }], moves: false },
+};
+
+const beatTicks = (beat: Beat, build: BuildName): number =>
+  beat.ticks ?? STATES[beat.state].frames(BUILDS[build]).reduce((a, f) => a + f.ticks, 0);
+
+/** Two flips make no flip: a left-hander shuffling left draws the right-hand shuffle. */
+const flipBoth = (a: Hand, b: Hand): Hand => (a === b ? 'right' : 'left');
 
 const playground = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLElement => {
   const view = fieldWindow(o, ground);
@@ -414,7 +447,9 @@ const playground = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLEl
   let head: Heading = { facing: 'E', hold: 0 };
   let travelled = 0;
   let ball = false;
-  let action: { state: StateName; start: number } | null = null;
+  let upfield = false;
+  /** The action playing: its beats, which beat, when that beat began; a cut also carries its side. */
+  let playing: { action: Action; beat: number; start: number; cut?: Hand } | null = null;
   let still = 0;
   let now = 0;
   view.canvas.addEventListener('pointermove', (e) => {
@@ -424,24 +459,50 @@ const playground = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLEl
       ((e.clientY - r.top) / r.height) * GAME_HEIGHT,
     ];
   });
+  addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') upfield = false;
+  });
   addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') upfield = true;
     const k = e.key.toLowerCase();
     if (k === 'b') ball = !ball;
-    const state = ACTIONS[k];
-    if (state) {
-      action = { state, start: now };
-      ball = state === 'takeHandoff' || state === 'catch';
-      if (state === 'throw' || state === 'handoff') ball = false;
-    }
+    const action = ACTIONS[k];
+    if (action) playing = { action, beat: 0, start: now };
   });
+  const CUT: Action = { beats: [{ state: 'cut' }], moves: true };
   steps.push((t, draw) => {
     now = t;
+    // Advance the action: next beat, or done (a cut lands two facings round).
+    if (playing) {
+      const beat = playing.action.beats[playing.beat]!;
+      if (t - playing.start >= beatTicks(beat, o.build)) {
+        if (playing.cut)
+          head = { facing: turnBy(head.facing, playing.cut === 'left' ? 2 : -2), hold: 0 };
+        if (playing.beat + 1 < playing.action.beats.length)
+          playing = { ...playing, beat: playing.beat + 1, start: t };
+        else {
+          if (playing.action.ball !== undefined) ball = playing.action.ball;
+          playing = null;
+        }
+      }
+    }
     const [dx, dy] = [target[0] - x, target[1] - y];
     const dist = Math.hypot(dx, dy);
-    const planted = action !== null && (action.state === 'throw' || action.state === 'handoff');
-    const speed = planted || dist < 3 ? 0 : dist < 28 ? 0.6 : (7 * YARD) / 60;
+    const moving = playing === null || playing.action.moves;
+    const fast = (7 * YARD) / 60;
+    const speed =
+      !moving || dist < 3 ? 0 : dist < 28 && !upfield ? 0.6 : upfield ? fast * 0.6 : fast;
+    let gait: { state: StateName; hand: Hand } = { state: ball ? 'carry' : 'run', hand: 'right' };
     if (speed > 0) {
-      head = stepHeading(head, facingOf(dx, dy));
+      if (upfield) {
+        head = stepHeading(head, 'E');
+        gait = gaitFor(head.facing, dx, dy);
+      } else {
+        const want = facingOf(dx, dy);
+        const cut = speed === fast && playing === null ? sharpTurn(head.facing, want) : null;
+        if (cut) playing = { action: CUT, beat: 0, start: t, cut };
+        else if (!playing?.cut) head = stepHeading(head, want);
+      }
       const move = Math.min(speed, dist);
       [x, y] = [x + (dx / dist) * move, y + (dy / dist) * move];
       travelled += move;
@@ -449,24 +510,21 @@ const playground = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLEl
     } else still++;
     let state: StateName;
     let frame: number;
-    if (action) {
-      const s = STATES[action.state];
-      const total = s.frames(BUILDS[o.build]).reduce((a, f) => a + f.ticks, 0);
-      if (t - action.start >= total) action = null;
-    }
-    if (action) {
-      state = action.state;
-      frame = frameOf(state, o.build, t - action.start);
+    let hand: Hand = o.hand;
+    if (playing) {
+      state = playing.action.beats[playing.beat]!.state;
+      frame = frameOf(state, o.build, t - playing.start, STATES[state].stride ? travelled : 0);
+      if (playing.cut) hand = flipBoth(o.hand, playing.cut);
+    } else if (speed === 0) {
+      state = 'idle';
+      frame = frameOf('idle', o.build, still);
     } else {
-      state = speed === 0 ? 'idle' : speed < 1 ? 'walk' : ball ? 'carry' : 'run';
-      frame = speed === 0 ? frameOf('idle', o.build, still) : frameOf(state, o.build, t, travelled);
+      state = speed < 1 ? 'walk' : gait.state === 'run' && ball ? 'carry' : gait.state;
+      frame = frameOf(state, o.build, t, travelled);
+      hand = flipBoth(o.hand, gait.hand);
     }
     if (!draw) return;
-    const lit = cache.get(
-      { state, frame, facing: head.facing, build: o.build, hand: o.hand },
-      name,
-      kit,
-    );
+    const lit = cache.get({ state, frame, facing: head.facing, build: o.build, hand }, name, kit);
     view.draw([{ lit, x: Math.round(x), y: Math.round(y) }]);
   });
   return view.canvas;
@@ -529,7 +587,7 @@ export const renderPlayers = (root: HTMLElement, o: Options): void => {
     formation(o, ground, steps),
     ...heading(
       'Playground',
-      'the player follows the pointer: watch the turns sweep through each facing · B ball on/off · T throw · H hand off · K take a handoff · C catch',
+      'the player follows the pointer: turns sweep through each facing; a sharp turn at speed is a cut · hold Shift to keep facing E (upfield): backpedal and shuffle · B ball on/off · T throw · H hand off · K take a handoff · C catch · J jumping catch · D diving catch · A stiff arm · X tackle · Z diving tackle · F tackled, down, up · V bat a pass · S spike · N kneel · P punt · L place kick · E celebrate',
     ),
     playground(o, ground, kit, steps),
     ...heading(

@@ -4,19 +4,31 @@
  * - Facing is one of eight (body.ts). A player turning never skips a
  *   facing: it sweeps through each 45 degrees in turn, holding each for
  *   TURN_TICKS, so a reversal takes four steps and reads as a turn, not a pop.
- * - Facing and direction of travel are separate: a backpedalling DB faces
- *   upfield and moves down it. Until backpedal and shuffle are drawn, the
- *   facing follows travel.
+ * - A runner's turn of 135 degrees or more is a CUT instead: a drawn plant
+ *   (poses.ts, `cut`) leaning into the new direction, after which the
+ *   facing has already come two steps round (`sharpTurn`, `turnBy`).
+ * - Facing and direction of travel are separate: a player who keeps facing
+ *   one way runs, backpedals or shuffles by the angle between the two
+ *   (`gaitFor`). Shuffles and cuts are drawn to the right; to the left is
+ *   the flipped drawing (hand 'left').
  * - Stride cycles (walk, run) advance a frame per STRIDE_PX travelled, so
  *   feet don't slide at any speed; other states advance by their ticks.
  */
 
 import { FACINGS, type Facing } from './body';
+import type { Hand } from './sprite';
 
 /** Ticks held on each facing while turning. */
 export const TURN_TICKS = 3;
-/** Art px travelled per frame of a stride cycle. */
-export const STRIDE_PX: Readonly<Record<'walk' | 'run', number>> = { walk: 4, run: 6 };
+/** Art px travelled per frame of a stride cycle; states not listed take RUN_STRIDE. */
+export const STRIDE_PX: Readonly<Record<string, number>> = {
+  walk: 4,
+  backpedal: 4,
+  shuffle: 5,
+  passSet: 5,
+};
+export const RUN_STRIDE = 6;
+export const strideOf = (state: string): number => STRIDE_PX[state] ?? RUN_STRIDE;
 
 /** The facing nearest a direction of travel (screen y down). */
 export const facingOf = (dx: number, dy: number): Facing => {
@@ -55,3 +67,30 @@ export const frameAt = (durations: readonly number[], ticks: number, loop: boole
 /** The frame of a stride cycle after travelling `px`. */
 export const strideFrame = (px: number, frames: number, stride: number): number =>
   Math.floor(px / stride) % frames;
+
+/** `n` facings round, counter-clockwise for positive `n`. */
+export const turnBy = (f: Facing, n: number): Facing =>
+  FACINGS[(((FACINGS.indexOf(f) + n) % 8) + 8) % 8]!;
+
+/** The side a runner cuts to when turning from `from` to `to`, or null when the turn is gentle enough to sweep. */
+export const sharpTurn = (from: Facing, to: Facing): Hand | null => {
+  const d = (((FACINGS.indexOf(to) - FACINGS.indexOf(from)) % 8) + 8) % 8;
+  if (d === 3) return 'left';
+  if (d === 4 || d === 5) return 'right';
+  return null;
+};
+
+/** How a player facing `facing` moves along (dx, dy): forward, back, or sideways (and to which side). */
+export const gaitFor = (
+  facing: Facing,
+  dx: number,
+  dy: number,
+): { state: 'run' | 'backpedal' | 'shuffle'; hand: Hand } => {
+  const a = (FACINGS.indexOf(facing) * Math.PI) / 4;
+  const len = Math.hypot(dx, dy) || 1;
+  const ahead = (dx * Math.cos(a) - dy * Math.sin(a)) / len;
+  const right = dx * Math.sin(a) + dy * Math.cos(a);
+  if (ahead > Math.cos((3 * Math.PI) / 8)) return { state: 'run', hand: 'right' };
+  if (ahead < -Math.cos((3 * Math.PI) / 8)) return { state: 'backpedal', hand: 'right' };
+  return { state: 'shuffle', hand: right >= 0 ? 'right' : 'left' };
+};

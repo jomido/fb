@@ -28,12 +28,12 @@ export const frameCount = (state: StateName, build: BuildName): number =>
 export const playerTones = (key: SpriteKey): Toned => {
   const frames = STATES[key.state].frames(BUILDS[key.build]);
   const { figure: g } = frames[key.frame % frames.length]!;
-  const { shapes, height } = figure(BUILDS[key.build], g);
+  const { shapes, height, air } = figure(BUILDS[key.build], g);
   const masks = [false, true].map((diagonal) => {
     const mask = rasterise(shapes, diagonal);
     return key.hand === 'left' ? flipSides(mask, diagonal) : mask;
   });
-  return toneMask(orient(masks[0]!, masks[1]!, key.facing), shadowOffset(height));
+  return toneMask(orient(masks[0]!, masks[1]!, key.facing), shadowOffset(height, air));
 };
 
 export const playerSprite = (key: SpriteKey, kit: Kit): Lit => paintTones(playerTones(key), kit);

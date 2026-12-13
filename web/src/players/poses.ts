@@ -8,7 +8,9 @@
  *
  * Builds: heavy for linemen, normal for QB, TE, FB and LB, light for RB, WR,
  * DB and kickers. Durations are in 60 Hz ticks; cycles (walk, run) are
- * meant to advance by distance covered instead (motion.ts).
+ * meant to advance by distance covered instead (motion.ts). Sideways moves
+ * (shuffle, cut) are drawn going right; going left is the exact flip
+ * (sprite.ts, hand 'left').
  */
 
 import type { Point, Shape } from './body';
@@ -78,6 +80,10 @@ export type Figure = {
   readonly ballHigh?: boolean;
   /** Height of the top of the player above the ground, px: sets the cast shadow's offset. */
   readonly height?: number;
+  /** Off the ground by this many px (jumps, dives): the shadow falls further away. */
+  readonly air?: number;
+  /** The ball stood on its tip (held for a kick): round from above. */
+  readonly ballRound?: boolean;
 };
 
 const Z = {
@@ -95,10 +101,15 @@ const Z = {
 const HELMET = { rf: 4.3, rs: 3.6 };
 const STANDING = 32;
 
-/** The shadow offset for a height: ceil(h / 8), at most 4 (pixel-art.md 4). */
-export const shadowOffset = (height: number): number => Math.min(4, Math.ceil(height / 8));
+/**
+ * The shadow offset: ceil(height / 8), at most 4 (pixel-art.md 4), plus up
+ * to 2 more while airborne, so a leap reads even for a player already at the
+ * cap (the named exception in pixel-art.md 12).
+ */
+export const shadowOffset = (height: number, air = 0): number =>
+  Math.min(4, Math.ceil(height / 8)) + Math.min(2, Math.ceil(air / 8));
 
-export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number } => {
+export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number; air: number } => {
   const lean = g.lean ?? 0;
   const twist = g.twist ?? 0;
   const shapes: Shape[] = [];
@@ -181,9 +192,10 @@ export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number }
   });
   if (g.ball) {
     const z = g.ballHigh ? Z.ballHigh : Z.ballLow;
-    add({ kind: 'blob', m: 'ball', z, at: g.ball, rf: 2.1, rs: 1.3 });
+    const [rf, rs] = g.ballRound ? [1.4, 1.4] : [2.1, 1.3];
+    add({ kind: 'blob', m: 'ball', z, at: g.ball, rf, rs });
   }
-  return { shapes, height: g.height ?? STANDING };
+  return { shapes, height: g.height ?? STANDING, air: g.air ?? 0 };
 };
 
 const turnedShoulder = (s: number, twist: number): Point => [
@@ -198,19 +210,7 @@ const mix = (a: Point, b: Point, t: number): Point => [
 // ---- the states -------------------------------------------------------------
 
 export type Frame = { readonly figure: Figure; readonly ticks: number };
-export type StateName =
-  | 'idle'
-  | 'walk'
-  | 'stance3'
-  | 'stance2'
-  | 'underCenter'
-  | 'shotgun'
-  | 'run'
-  | 'carry'
-  | 'throw'
-  | 'handoff'
-  | 'takeHandoff'
-  | 'catch';
+export type StateName = keyof typeof FIRST | keyof typeof SECOND;
 
 export type State = {
   readonly title: string;
@@ -261,7 +261,8 @@ const carryFigure = (b: Build, phase: number): Figure => ({ ...runFigure(b, phas
 const cycle = (n: number, f: (i: number) => Figure, ticks: number): Frame[] =>
   Array.from({ length: n }, (_, i) => ({ figure: f(i), ticks }));
 
-export const STATES: Readonly<Record<StateName, State>> = {
+/** The first list: standing, stances, running, the ball's main moments. */
+const FIRST = {
   idle: {
     title: 'standing',
     loop: true,
@@ -566,24 +567,658 @@ export const STATES: Readonly<Record<StateName, State>> = {
       ];
     },
   },
-};
+} satisfies Record<string, State>;
 
-/** States still to draw: the second list. */
+/** The first list, typed as states, for poses built from them. */
+const first: Readonly<Record<keyof typeof FIRST, State>> = FIRST;
+
+// ---- the second list ----------------------------------------------------------
+
+/** A hand held out to the side, `by` past the shoulder pad, kept inside the cell for every build. */
+const out = (b: Build, by: number): number => Math.min(b.pad + by, 11.8);
+
+/** Lying face down along the facing, arms at the sides or reaching forward. */
+const prone = (
+  b: Build,
+  o: { reach?: boolean; ball?: Point; height?: number; air?: number } = {},
+): Figure => ({
+  lean: 4,
+  back: -5,
+  head: [8, 0],
+  right: o.reach
+    ? { elbow: [7.5, b.pad - 1], hand: [11, 4.5], high: true }
+    : { elbow: [1, b.pad + 1.2], hand: [3.5, b.pad + 2.2] },
+  left: o.reach
+    ? { elbow: [7.5, -(b.pad - 1)], hand: [11, -4.5], high: true }
+    : { elbow: [1, -(b.pad + 1.2)], hand: [3.5, -(b.pad + 2.2)] },
+  feet: [
+    [-11, 3],
+    [-11, -3],
+  ],
+  ...(o.ball ? { ball: o.ball, ballHigh: true } : {}),
+  height: o.height ?? 6,
+  ...(o.air ? { air: o.air } : {}),
+});
+
+/** Down on the right knee, left foot forward. */
+const kneeling = (
+  b: Build,
+  arms?: Pick<Figure, 'right' | 'left' | 'ball' | 'ballHigh' | 'ballRound'>,
+): Figure => ({
+  lean: 0.5,
+  head: [2, 0],
+  right: hanging(b, 1),
+  left: hanging(b, -1),
+  feet: [
+    [-7, 3],
+    [3.5, -3],
+  ],
+  height: 20,
+  ...arms,
+});
+
+/** Leaning into a block, hands on the man in front. */
+const blocking = (b: Build, step: 0 | 1): Figure => ({
+  lean: 2.5,
+  head: [5, 0],
+  right: { elbow: [5, b.pad + 0.5], hand: [9, 3.5], high: true },
+  left: { elbow: [5, -(b.pad + 0.5)], hand: [9, -3.5], high: true },
+  feet: step
+    ? [
+        [-3, 4.5],
+        [-6.5, -4.5],
+      ]
+    : [
+        [-6.5, 4.5],
+        [-3, -4.5],
+      ],
+  height: 26,
+});
+
+/** Arms up over the helmet (from above: hands just ahead of it). */
+const armsUp = (b: Build, wide = 2.5): Pick<Figure, 'right' | 'left'> => ({
+  right: { elbow: [2, b.pad - 1], hand: [3.5, wide], high: true },
+  left: { elbow: [2, -(b.pad - 1)], hand: [3.5, -wide], high: true },
+});
+
+/** The ball held at the chest in both hands: under the helmet, over the hands. */
+const holdingBall = (b: Build): Pick<Figure, 'right' | 'left' | 'ball' | 'ballHigh'> => ({
+  right: { elbow: [2.5, b.pad - 1], hand: [5.5, 1.6] },
+  left: { elbow: [2.5, -(b.pad - 1)], hand: [5.5, -1.6] },
+  ball: [6.5, 0],
+  ballHigh: false,
+});
+
+const crouch = (b: Build): Figure => ({
+  lean: 1,
+  head: [3, 0],
+  right: hanging(b, 1, 3),
+  left: hanging(b, -1, 3),
+  feet: [
+    [1, 3.5],
+    [1, -3.5],
+  ],
+  height: 24,
+});
+
+/** Kicking stance: arms out for balance. */
+const balance = (b: Build): Pick<Figure, 'right' | 'left'> => ({
+  right: { elbow: [0, b.pad + 2], hand: [0.5, out(b, 4.5)] },
+  left: { elbow: [1, -(b.pad + 2)], hand: [3, -out(b, 4.5)] },
+});
+
+/** The second list: snaps, footwork, contact, the ground, the air, kicks. */
+const SECOND = {
+  snap: {
+    title: 'snapping (center)',
+    loop: false,
+    frames: (b) => {
+      const stance = first.stance3.frames(b)[0]!.figure;
+      return [
+        {
+          figure: {
+            ...stance,
+            right: { elbow: [7.5, b.pad - 2], hand: [10.5, 1.8], high: true },
+            ball: [11.5, 0],
+          },
+          ticks: 30,
+        },
+        // The ball goes back between the legs, out of sight under the body.
+        {
+          figure: { ...stance, right: { elbow: [4, b.pad - 2], hand: [-1, 1] } },
+          ticks: 6,
+        },
+        { figure: blocking(b, 0), ticks: 20 },
+      ];
+    },
+  },
+  takeSnap: {
+    title: 'QB taking the snap',
+    loop: false,
+    frames: (b) => {
+      const under = first.underCenter.frames(b)[0]!.figure;
+      return [
+        { figure: { ...under, ball: [9.5, 0], ballHigh: true }, ticks: 8 },
+        { figure: { ...under, lean: 1, head: [3, 0], ...holdingBall(b) }, ticks: 10 },
+        { figure: { ...holdingBall(b), feet: standFeet }, ticks: 20 },
+      ];
+    },
+  },
+  backpedal: {
+    title: 'backpedal',
+    loop: true,
+    stride: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => {
+          const pump = [1, 0, -1, 0][i]!;
+          return {
+            lean: 1.5,
+            head: [3.5, 0],
+            right: { elbow: [-1.5, b.pad + 0.8], hand: [1.5 - pump, b.pad + 0.2] },
+            left: { elbow: [-1.5, -(b.pad + 0.8)], hand: [1.5 + pump, -(b.pad + 0.2)] },
+            // Steps ahead of the pads, where they show from above.
+            feet: [
+              [[5.5, 3.5, 1.5, 3.5][i]!, 3],
+              [[1.5, 3.5, 5.5, 3.5][i]!, -3],
+            ],
+            height: 28,
+          };
+        },
+        7,
+      ),
+  },
+  shuffle: {
+    title: 'shuffle (to the right)',
+    loop: true,
+    stride: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => {
+          const [r, l] = [
+            [7.5, -4.5],
+            [6, -3.5],
+            [4.5, -2.5],
+            [6, -3.5],
+          ][i]!;
+          return {
+            lean: 1.5,
+            head: [3.5, 0],
+            right: { elbow: [1.5, b.pad + 0.6], hand: [4, b.pad - 1.5] },
+            left: { elbow: [1.5, -(b.pad + 0.6)], hand: [4, -(b.pad - 1.5)] },
+            feet: [
+              [4.5, r!],
+              [4.5, l!],
+            ],
+            height: 28,
+          };
+        },
+        7,
+      ),
+  },
+  passSet: {
+    title: 'pass set (kick slide)',
+    loop: true,
+    stride: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => ({
+          lean: 1.5,
+          head: [3.5, 0],
+          right: { elbow: [2, b.pad], hand: [5.5, 3], high: true },
+          left: { elbow: [2, -b.pad], hand: [5.5, -3], high: true },
+          feet: [
+            [[-2, -4.5, -3, -2][i]!, [5.5, 6.5, 6, 5.5][i]!],
+            [[0, 0, -1.5, -1][i]!, -4.5],
+          ],
+          height: 28,
+        }),
+        8,
+      ),
+  },
+  block: {
+    title: 'blocking, engaged',
+    loop: true,
+    frames: (b) => [
+      { figure: blocking(b, 0), ticks: 14 },
+      { figure: blocking(b, 1), ticks: 14 },
+    ],
+  },
+  tackle: {
+    title: 'tackling (wrap)',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          lean: 2,
+          head: [4.5, 0],
+          right: { elbow: [4, b.pad + 1.5], hand: [8, b.pad], high: true },
+          left: { elbow: [4, -(b.pad + 1.5)], hand: [8, -b.pad], high: true },
+          feet: [
+            [-5, 3.5],
+            [2, -3.5],
+          ],
+          height: 26,
+        },
+        ticks: 8,
+      },
+      {
+        figure: {
+          lean: 3,
+          head: [6, 3],
+          right: { elbow: [6, b.pad], hand: [8.5, 1], high: true },
+          left: { elbow: [6, -b.pad], hand: [8.5, -1], high: true },
+          feet: [
+            [-6, 3.5],
+            [-1, -3.5],
+          ],
+          height: 22,
+        },
+        ticks: 10,
+      },
+      {
+        figure: {
+          lean: 3.5,
+          head: [6.5, 3],
+          right: { elbow: [6, b.pad], hand: [8.5, 1], high: true },
+          left: { elbow: [6, -b.pad], hand: [8.5, -1], high: true },
+          feet: [
+            [-8, 3],
+            [-3, -3.5],
+          ],
+          height: 22,
+        },
+        ticks: 12,
+      },
+    ],
+  },
+  diveTackle: {
+    title: 'diving tackle',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...crouch(b), lean: 2.5, head: [5, 0], height: 20 }, ticks: 6 },
+      { figure: prone(b, { reach: true, height: 10, air: 8 }), ticks: 10 },
+      { figure: prone(b, { reach: true }), ticks: 20 },
+    ],
+  },
+  tackled: {
+    title: 'tackled: stumble, fall',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          lean: 3,
+          head: [6, 1.5],
+          twist: 0.2,
+          right: { elbow: [1, b.pad + 2], hand: [2, out(b, 4.5)] },
+          left: { elbow: [2, -(b.pad + 2)], hand: [5, -out(b, 3.5)] },
+          feet: [
+            [-6, 4],
+            [1, -3],
+          ],
+          height: 26,
+        },
+        ticks: 8,
+      },
+      {
+        figure: {
+          lean: 4,
+          back: -3.5,
+          head: [8, 0.5],
+          right: { elbow: [7, b.pad], hand: [10.5, 4.5], high: true },
+          left: { elbow: [7, -b.pad], hand: [10.5, -4.5], high: true },
+          feet: [
+            [-9, 3],
+            [-7, -3],
+          ],
+          height: 14,
+        },
+        ticks: 8,
+      },
+      { figure: prone(b), ticks: 20 },
+    ],
+  },
+  down: {
+    title: 'down on the ground',
+    loop: true,
+    frames: (b) => [
+      { figure: prone(b), ticks: 80 },
+      { figure: { ...prone(b), head: [8, 1] }, ticks: 30 },
+    ],
+  },
+  getUp: {
+    title: 'getting up',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          ...prone(b, { height: 10 }),
+          right: { elbow: [3, b.pad + 1.5], hand: [5, b.pad + 0.5] },
+          left: { elbow: [3, -(b.pad + 1.5)], hand: [5, -(b.pad + 0.5)] },
+        },
+        ticks: 12,
+      },
+      {
+        figure: {
+          lean: 3,
+          back: -3,
+          head: [6.5, 0],
+          right: { elbow: [4, b.pad + 0.5], hand: [6.5, 5] },
+          left: { elbow: [4, -(b.pad + 0.5)], hand: [6.5, -5] },
+          feet: [
+            [-6, 3],
+            [-6, -3],
+          ],
+          height: 14,
+        },
+        ticks: 12,
+      },
+      { figure: kneeling(b), ticks: 12 },
+      { figure: { right: hanging(b, 1), left: hanging(b, -1), feet: standFeet }, ticks: 20 },
+    ],
+  },
+  jumpCatch: {
+    title: 'jumping catch',
+    loop: false,
+    frames: (b) => [
+      { figure: crouch(b), ticks: 6 },
+      { figure: { ...armsUp(b), feet: standFeet, air: 8 }, ticks: 6 },
+      {
+        figure: { ...armsUp(b), feet: standFeet, air: 16, ball: [4.5, 0], ballHigh: true },
+        ticks: 8,
+      },
+      { figure: { ...crouch(b), ...holdingBall(b) }, ticks: 8 },
+      { figure: carryFigure(b, 0), ticks: 8 },
+    ],
+  },
+  diveCatch: {
+    title: 'diving catch',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...crouch(b), lean: 2.5, head: [5, 0], height: 20, ...armsUp(b) }, ticks: 6 },
+      {
+        figure: {
+          ...prone(b, { height: 10, air: 8 }),
+          right: { elbow: [7.5, 4], hand: [11, 2], high: true },
+          left: { elbow: [7.5, -4], hand: [11, -2], high: true },
+          ball: [11.5, 0],
+          ballHigh: true,
+        },
+        ticks: 10,
+      },
+      {
+        figure: {
+          ...prone(b),
+          // The ball on the ground in front, under the helmet's brim.
+          right: { elbow: [7, 5], hand: [10, 2.8], high: true },
+          left: { elbow: [7, -5], hand: [10, -2.8], high: true },
+          ball: [11.5, 0],
+          ballHigh: false,
+        },
+        ticks: 24,
+      },
+    ],
+  },
+  cut: {
+    title: 'cut (to the right)',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          lean: 1.5,
+          twist: 0.3,
+          head: [3, 2.5],
+          right: { elbow: [-1, b.pad + 0.5], hand: [1, b.pad - 1] },
+          left: { elbow: [1, -(b.pad + 2)], hand: [3, -(b.pad + 4)] },
+          feet: [
+            [-3, 2],
+            [1, -7.5],
+          ],
+          height: 28,
+        },
+        ticks: 5,
+      },
+      {
+        figure: {
+          lean: 1.5,
+          twist: 0.6,
+          head: [3, 3.5],
+          right: { elbow: [-1, b.pad + 1], hand: [2, b.pad + 0.5] },
+          left: { elbow: [2, -(b.pad + 1.5)], hand: [5, -(b.pad + 1)] },
+          feet: [
+            [4, 3],
+            [-2, -5.5],
+          ],
+          height: 28,
+        },
+        ticks: 5,
+      },
+    ],
+  },
+  stiffArm: {
+    title: 'stiff arm',
+    loop: true,
+    stride: true,
+    frames: (b) =>
+      cycle(
+        6,
+        (i) => ({
+          ...carryFigure(b, i),
+          left: { elbow: [3.5, -(b.pad + 1.5)], hand: [7, -Math.min(b.pad + 2.5, 10)], high: true },
+        }),
+        6,
+      ),
+  },
+  huddle: {
+    title: 'huddle',
+    loop: true,
+    frames: (b) => {
+      const pose = (turn: number): Figure => ({
+        lean: 2,
+        head: [4.5, turn],
+        right: { elbow: [1.5, b.pad + 0.5], hand: [3.5, b.pad - 1] },
+        left: { elbow: [1.5, -(b.pad + 0.5)], hand: [3.5, -(b.pad - 1)] },
+        feet: [
+          [1.5, 4.5],
+          [1.5, -4.5],
+        ],
+        height: 24,
+      });
+      return [
+        { figure: pose(0), ticks: 70 },
+        { figure: pose(1), ticks: 30 },
+      ];
+    },
+  },
+  kneel: {
+    title: 'QB kneel',
+    loop: true,
+    frames: (b) => [
+      { figure: kneeling(b, holdingBall(b)), ticks: 80 },
+      { figure: { ...kneeling(b, holdingBall(b)), head: [2, 1] }, ticks: 30 },
+    ],
+  },
+  spike: {
+    title: 'spiking the ball',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...holdingBall(b), feet: standFeet }, ticks: 8 },
+      {
+        figure: {
+          twist: -0.2,
+          lean: 1.5,
+          head: [3, 0],
+          right: { elbow: [5, 3], hand: [9, 1.5] },
+          left: { elbow: [-1.5, -(b.pad + 0.5)], hand: [0.5, -(b.pad - 0.5)] },
+          ball: [10.5, 1],
+          feet: [
+            [-3, 4],
+            [4, -3],
+          ],
+        },
+        ticks: 8,
+      },
+      { figure: { right: hanging(b, 1), left: hanging(b, -1), feet: standFeet }, ticks: 20 },
+    ],
+  },
+  kick: {
+    title: 'kicking (place kick)',
+    loop: false,
+    frames: (b) => [
+      { figure: runFigure(b, 3), ticks: 8 },
+      {
+        figure: {
+          lean: 1,
+          head: [2.5, 0],
+          ...balance(b),
+          feet: [
+            [-7, 3],
+            [3, -4],
+          ],
+        },
+        ticks: 6,
+      },
+      {
+        figure: {
+          twist: -0.2,
+          head: [1.5, 0],
+          ...balance(b),
+          feet: [
+            [11, 1],
+            [2, -4],
+          ],
+        },
+        ticks: 6,
+      },
+      {
+        figure: {
+          head: [1.5, 0],
+          ...balance(b),
+          feet: [
+            [9, 0.5],
+            [1, -4],
+          ],
+          height: 30,
+        },
+        ticks: 16,
+      },
+    ],
+  },
+  punt: {
+    title: 'punting',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          right: { elbow: [4, 4], hand: [7, 1.5] },
+          left: { elbow: [4, -4], hand: [7, -1.5] },
+          ball: [8, 0],
+          ballHigh: true,
+          feet: [
+            [1, 3.5],
+            [3, -3],
+          ],
+        },
+        ticks: 10,
+      },
+      {
+        figure: {
+          lean: 1,
+          right: { elbow: [3, b.pad], hand: [5, b.pad + 1] },
+          left: { elbow: [4, -4], hand: [7, -1.5] },
+          ball: [9, 0.5],
+          feet: [
+            [-6, 3],
+            [3, -3.5],
+          ],
+        },
+        ticks: 6,
+      },
+      {
+        figure: {
+          ...balance(b),
+          head: [1.5, 0],
+          feet: [
+            [11.5, 0.5],
+            [2, -3.5],
+          ],
+        },
+        ticks: 6,
+      },
+      {
+        figure: {
+          ...balance(b),
+          head: [1.5, 0],
+          feet: [
+            [9, 0.5],
+            [1, -3.5],
+          ],
+          height: 30,
+        },
+        ticks: 16,
+      },
+    ],
+  },
+  hold: {
+    title: 'holding for a kick',
+    loop: true,
+    frames: (b) => {
+      const pose = (ball: boolean): Figure =>
+        kneeling(b, {
+          right: { elbow: [5, 3], hand: [8.5, 1] },
+          left: hanging(b, -1, 3),
+          ...(ball ? { ball: [9.5, 0] as Point, ballRound: true } : {}),
+        });
+      return [
+        { figure: pose(true), ticks: 60 },
+        { figure: pose(false), ticks: 30 },
+      ];
+    },
+  },
+  batDown: {
+    title: 'batting a pass down',
+    loop: false,
+    frames: (b) => [
+      { figure: crouch(b), ticks: 6 },
+      { figure: { ...armsUp(b, 3), feet: standFeet, air: 8 }, ticks: 8 },
+      {
+        figure: {
+          ...armsUp(b, 3),
+          right: { elbow: [3, b.pad - 1], hand: [6, 2.5], high: true },
+          feet: standFeet,
+          air: 12,
+        },
+        ticks: 8,
+      },
+      { figure: crouch(b), ticks: 10 },
+    ],
+  },
+  celebrate: {
+    title: 'celebrating',
+    loop: true,
+    frames: (b) => {
+      const up = (air: number): Figure => ({
+        right: { elbow: [0.5, b.pad + 2], hand: [1, out(b, 4.5)], high: true },
+        left: { elbow: [0.5, -(b.pad + 2)], hand: [1, -out(b, 4.5)], high: true },
+        feet: standFeet,
+        air,
+      });
+      return [
+        { figure: up(0), ticks: 14 },
+        { figure: up(8), ticks: 14 },
+      ];
+    },
+  },
+} satisfies Record<string, State>;
+
+export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };
+
+/** Still to come, beyond the player's own drawings. */
 export const LATER: readonly string[] = [
-  'snapping (center)',
-  'backpedal',
-  'shuffle / pass set',
-  'blocking, engaged',
-  'tackling: wrap, dive',
-  'tackled, falling, down, getting up',
-  'jumping catch',
-  'diving catch',
-  'cut / juke plant',
-  'stiff arm',
-  'pre-snap motion',
-  'huddle',
-  'QB kneel, spike',
-  'kicking, punting, holding',
-  'batting a pass down',
-  'celebrating',
+  'the ball in flight, as its own object (passes, kicks, snaps from shotgun)',
+  'officials',
+  'pre-snap motion: a jog (run or walk) in any facing; nothing new to draw',
 ];

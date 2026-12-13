@@ -46,6 +46,7 @@ export const kitFor = (team: TeamColours, side: Side, skin: number): Kit => {
     pants: home ? paint('ash', 4) : paint(primary),
     skin: SKINS[((skin % SKINS.length) + SKINS.length) % SKINS.length]!,
     cleat: paint('ink', 1),
-    ball: paint('clay', 1),
+    // A neutral brown, on no team's or skin's ramp, so it never vanishes into a hand or a jersey.
+    ball: paint('ink', 2),
   };
 };

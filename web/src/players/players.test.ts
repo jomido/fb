@@ -4,7 +4,16 @@ import { TEAM_COLOURS } from '../teams/colours';
 import { ANCHOR, FACINGS, MASK, cellAt, flipSides, orient, rasterise, turnLeft } from './body';
 import { type Kit, PLAYER_BUDGET, SKINS, kitFor } from './kit';
 import { CELL, type Tone, toneColour } from './light';
-import { frameAt, facingOf, stepHeading, strideFrame, turnToward } from './motion';
+import {
+  facingOf,
+  frameAt,
+  gaitFor,
+  sharpTurn,
+  stepHeading,
+  strideFrame,
+  turnBy,
+  turnToward,
+} from './motion';
 import { BUILDS, type BuildName, STATES, type StateName, figure } from './poses';
 import { type Hand, frameCount, playerTones } from './sprite';
 
@@ -157,5 +166,26 @@ describe('motion', () => {
     expect([0, 9, 10, 29, 30].map((t) => frameAt([10, 20], t, true))).toEqual([0, 0, 1, 1, 0]);
     expect(frameAt([10, 20], 99, false)).toBe(1);
     expect([0, 5, 6, 35, 36].map((px) => strideFrame(px, 6, 6))).toEqual([0, 0, 1, 5, 0]);
+  });
+
+  it('cuts on turns of 135 degrees or more, to the side of the turn', () => {
+    expect([
+      sharpTurn('E', 'NE'),
+      sharpTurn('E', 'N'),
+      sharpTurn('E', 'NW'),
+      sharpTurn('E', 'W'),
+      sharpTurn('E', 'SW'),
+    ]).toEqual([null, null, 'left', 'right', 'right']);
+    expect([turnBy('E', 2), turnBy('E', -2), turnBy('N', 7)]).toEqual(['N', 'S', 'NE']);
+  });
+
+  it('runs, backpedals or shuffles by the angle between facing and travel', () => {
+    // Facing E (upfield); screen y runs down, so +y is the player's right.
+    expect(gaitFor('E', 1, 0.3)).toEqual({ state: 'run', hand: 'right' });
+    expect(gaitFor('E', -1, 0.3)).toEqual({ state: 'backpedal', hand: 'right' });
+    expect(gaitFor('E', 0.1, 1)).toEqual({ state: 'shuffle', hand: 'right' });
+    expect(gaitFor('E', 0.1, -1)).toEqual({ state: 'shuffle', hand: 'left' });
+    // Facing N, the right is east.
+    expect(gaitFor('N', 1, 0)).toEqual({ state: 'shuffle', hand: 'right' });
   });
 });
