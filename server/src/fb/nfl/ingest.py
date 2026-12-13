@@ -1,0 +1,164 @@
+"""Imperative shell for NFL data: writes transformed rows and fictional identities.
+
+Rows come in as plain dicts (fetched by source.py); names are generated here
+for any id seen for the first time, and an existing name (generated or
+curated) is never changed.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlmodel import Session, col, delete, select
+
+from fb.nfl import names, transform
+from fb.nfl.franchises import FRANCHISES, franchise_of
+from fb.nfl.models import (
+    CatalogGame,
+    Franchise,
+    Person,
+    Play,
+    PlayParticipant,
+    RosterEntry,
+    Stadium,
+)
+
+Row = dict[str, Any]
+
+
+def _person_names(session: Session) -> set[str]:
+    return {f"{p.first} {p.last}".casefold() for p in session.exec(select(Person))}
+
+
+def ensure_franchises(session: Session) -> None:
+    existing = {f.key: f for f in session.exec(select(Franchise))}
+    taken = {v.casefold() for f in existing.values() for v in (f.city, f.nickname, f.abbr)}
+    for key in FRANCHISES:
+        if key in existing:
+            continue
+        city, nickname, abbr = names.team_identity(key, taken)
+        taken |= {city.casefold(), nickname.casefold(), abbr.casefold()}
+        session.add(Franchise(key=key, city=city, nickname=nickname, abbr=abbr))
+
+
+def ensure_people(
+    session: Session, ids: dict[str, str], banned: frozenset[str] = frozenset()
+) -> int:
+    """Create a fictional Person for each new id (id -> kind). Returns how many were made."""
+    known = set(session.exec(select(Person.id).where(col(Person.id).in_(list(ids)))))
+    fresh = sorted(i for i in ids if i not in known)
+    if not fresh:
+        return 0
+    taken = _person_names(session)
+    for pid in fresh:
+        first, last = names.person_name(pid, taken, banned)
+        taken.add(f"{first} {last}".casefold())
+        session.add(Person(id=pid, kind=ids[pid], first=first, last=last))
+    return len(fresh)
+
+
+def ensure_stadiums(session: Session, stadium_ids: set[str]) -> None:
+    existing = {s.id: s.name for s in session.exec(select(Stadium))}
+    taken = {n.casefold() for n in existing.values()}
+    for sid in sorted(stadium_ids - set(existing)):
+        name = names.stadium_name(sid, taken)
+        taken.add(name.casefold())
+        session.add(Stadium(id=sid, name=name))
+
+
+def refresh_catalog(session: Session, rows: list[Row], banned: frozenset[str] = frozenset()) -> int:
+    """Upsert every schedule row; selection and import state are kept. Returns rows written."""
+    ensure_franchises(session)
+    games = [transform.catalog_game(r) for r in rows]
+    current = {g.game_id: g for g in session.exec(select(CatalogGame))}
+    for g in games:
+        old = current.get(g.game_id)
+        if old is not None:
+            g.selected, g.plays_imported_at = old.selected, old.plays_imported_at
+        session.merge(g)
+    people: dict[str, str] = {}
+    for g in games:
+        for pid, kind in ((g.home_coach, "coach"), (g.away_coach, "coach"), (g.referee, "referee")):
+            if pid:
+                people[pid] = kind
+    ensure_people(session, people, banned)
+    ensure_stadiums(session, {g.stadium_id for g in games if g.stadium_id})
+    session.commit()
+    return len(games)
+
+
+def game_roster(game: CatalogGame, roster_rows: list[Row]) -> list[Row]:
+    """The rows for this game's two teams (and week, when rows are weekly). Pure."""
+    codes = {game.home_code, game.away_code}
+    return [
+        r
+        for r in roster_rows
+        if r.get("team") in codes
+        and r.get("gsis_id")
+        and (r.get("week") is None or int(r["week"]) == game.week)
+    ]
+
+
+def ensure_roster(session: Session, season: int, rows: list[Row]) -> None:
+    """A RosterEntry with a fictional number for each (franchise, player) not already entered."""
+    by_team: dict[str, list[Row]] = {}
+    for r in rows:
+        by_team.setdefault(franchise_of(r["team"]), []).append(r)
+    for franchise, team_rows in by_team.items():
+        entries = session.exec(
+            select(RosterEntry).where(
+                RosterEntry.season == season, RosterEntry.franchise == franchise
+            )
+        ).all()
+        have = {e.person_id for e in entries}
+        taken = {e.number for e in entries}
+        for r in sorted(team_rows, key=lambda r: r["gsis_id"]):
+            pid = r["gsis_id"]
+            if pid in have:
+                continue
+            position = r.get("position") or "?"
+            number = names.jersey_number(pid, position, taken)
+            taken.add(number)
+            have.add(pid)
+            session.add(
+                RosterEntry(
+                    season=season,
+                    franchise=franchise,
+                    person_id=pid,
+                    position=position,
+                    number=number,
+                )
+            )
+
+
+def import_game(
+    session: Session,
+    game_id: str,
+    pbp_rows: list[Row],
+    roster_rows: list[Row],
+    now: datetime,
+    banned: frozenset[str] = frozenset(),
+) -> int:
+    """Replace a catalog game's plays, create everyone in it, select it. Returns plays imported."""
+    game = session.get(CatalogGame, game_id)
+    if game is None:
+        raise LookupError(f"{game_id} is not in the catalog: run the catalog refresh first")
+    plays, parts = transform.game_plays([r for r in pbp_rows if r.get("game_id") == game_id])
+    if not plays:
+        raise LookupError(f"no plays for {game_id}")
+
+    session.exec(delete(PlayParticipant).where(col(PlayParticipant.game_id) == game_id))
+    session.exec(delete(Play).where(col(Play.game_id) == game_id))
+    roster = game_roster(game, roster_rows)
+    ensure_people(
+        session,
+        {p.person_id: "player" for p in parts} | {r["gsis_id"]: "player" for r in roster},
+        banned,
+    )
+    ensure_roster(session, game.season, roster)
+    session.add_all(plays)
+    session.add_all(parts)
+    game.selected = True
+    game.plays_imported_at = now
+    session.add(game)
+    session.commit()
+    return len(plays)

@@ -23,6 +23,15 @@ vp run gen:api    # server/openapi.json -> web/src/net/schema.ts
 vp run gen:fonts  # web/src/assets/fonts/*.ttf -> web/src/gfx/fonts/*.ts (exact pixel glyphs)
 ```
 
+NFL data (nflverse, under fictional names):
+
+```sh
+vp run server#nfl catalog                         # every game since 1999 (~4 s, 2 MB)
+vp run server#nfl candidates --season 2025        # games worth replaying, ranked
+vp run server#nfl select 2025_16_LA_SEA           # approve: import its plays (~70 KB)
+vp run server#nfl selected
+```
+
 Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
 `vp run server#migration "add thing"` autogenerates a migration; `vp run server#fix` applies ruff's fixes.
 
@@ -46,6 +55,7 @@ web/                  Vite+ app (pnpm package "web")
   scripts/            gen-api.ts (OpenAPI -> TS), gen-fonts.ts (TTF -> glyph tables)
 server/               uv project (also a workspace package, for vp tasks)
   src/fb/             app factory, models, functional core (saves.py), shell (store.py, hub.py)
+  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria, CLI
   migrations/         Alembic
   openapi.json        committed; the frontend's source of types
 tools/lint/house.js   oxlint plugin: house/no-class

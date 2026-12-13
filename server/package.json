@@ -9,6 +9,7 @@
     "fix": "uv run ruff format . && uv run ruff check --fix .",
     "migrate": "uv run alembic upgrade head",
     "migration": "uv run alembic revision --autogenerate -m",
-    "gen:api": "uv run python -m fb.openapi openapi.json"
+    "gen:api": "uv run python -m fb.openapi openapi.json",
+    "nfl": "uv run alembic upgrade head && uv run python -m fb.nfl"
   }
 }

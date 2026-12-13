@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlmodel import SQLModel
 
+import fb.nfl.models  # noqa: F401  (registers the NFL tables)
 from fb.app import create_app
 from fb.config import Settings
 from fb.db import make_engine

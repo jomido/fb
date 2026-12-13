@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.168.0",
+    "nflreadpy>=0.1.5",
     "pydantic-settings>=2.16.4",
     "sqlmodel>=0.0.50",
     "uvicorn[standard]>=0.56.0",

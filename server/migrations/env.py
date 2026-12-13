@@ -5,7 +5,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlmodel import SQLModel
 
-import fb.models  # noqa: F401  (registers the tables on SQLModel.metadata)
+import fb.models
+import fb.nfl.models  # noqa: F401
 from fb.config import Settings
 from fb.db import make_engine
 

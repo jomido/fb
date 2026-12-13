@@ -28,6 +28,15 @@ Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace)
 - WS messages are pydantic unions in `messages.py`, merged into OpenAPI as `ServerMessage` / `ClientMessage`.
 - After changing models or routes: `vp run server#migration "<msg>"` if tables changed, then `vp run gen:api`. Tests fail on migration drift and on a stale `openapi.json` or `schema.ts`.
 
+## NFL data (server/src/fb/nfl/)
+
+Real NFL games from nflverse (nflreadpy), replayed under fictional identities. Decided with Jon on 2026-12-13:
+- **IDs only.** Real identity is stored only as IDs (gsis ids, team codes, stadium ids, hashed coach and referee keys). No real name or real play text ever enters the DB: `transform.py` reads named fields only, and `test_ingest.py` dumps the whole DB to prove planted names never survive. Real names exist only in memory, in `source.real_names()`, as the banned set for generation.
+- **Identity sticks, names change.** Franchise identity follows relocations (`franchises.py`). Names, cities, nicknames, stadiums and jersey numbers are generated deterministically from the real ID (`names.py`); `curated=True` marks a hand-set value that regeneration never touches.
+- **Catalog all, plays on demand.** Every game's schedule and result is in `cataloggame`; plays are imported when a game is selected. Criteria propose candidates (`criteria.py`); a person approves with `select`.
+- **Pure core, thin shell.** `transform`, `names` and `criteria` are pure; `ingest` writes; `source` is the only network code.
+- **Next phase, not built yet:** on-demand live sessions. The server plays a selected game at broadcast pace (from each play's `wallclock`, adjustable speed, optional dead-time trim) and pushes plays over the WebSocket; the client never holds future plays. Play text is generated from structured fields. Never send a `game_id` to clients: it contains real team codes.
+
 ## Gotchas
 
 - Fonts are rasterised offline (`vp run gen:fonts`), because canvas text anti-aliases; tests fail if `gfx/fonts/*.ts` is stale.
