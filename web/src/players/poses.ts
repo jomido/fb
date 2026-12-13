@@ -84,6 +84,8 @@ export type Figure = {
   readonly air?: number;
   /** The ball stood on its tip (held for a kick): round from above. */
   readonly ballRound?: boolean;
+  /** The penalty flag, in a hand. */
+  readonly flag?: Point;
 };
 
 const Z = {
@@ -99,6 +101,7 @@ const Z = {
 };
 
 const HELMET = { rf: 4.3, rs: 3.6 };
+const CAP = { rf: 3, rs: 2.7 };
 const STANDING = 32;
 
 /**
@@ -109,7 +112,18 @@ const STANDING = 32;
 export const shadowOffset = (height: number, air = 0): number =>
   Math.min(4, Math.ceil(height / 8)) + Math.min(2, Math.ceil(air / 8));
 
-export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number; air: number } => {
+/** Who wears the figure: a player (helmet, pads, jersey) or an official (cap, striped shirt, no pads). */
+export type Outfit = 'player' | 'official';
+
+export const figure = (
+  b: Build,
+  g: Figure,
+  outfit: Outfit = 'player',
+): { shapes: Shape[]; height: number; air: number } => {
+  const official = outfit === 'official';
+  /** The top: a jersey, or a striped shirt. */
+  const top = (shape: Omit<Extract<Shape, { kind: 'blob' }>, 'm'>): Shape =>
+    official ? { ...shape, m: 'shirt', banded: true } : { ...shape, m: 'jersey' };
   const lean = g.lean ?? 0;
   const twist = g.twist ?? 0;
   const shapes: Shape[] = [];
@@ -122,7 +136,14 @@ export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number; 
     const side = i === 0 ? 1 : -1;
     const hip: Point = [lean - 1.5, side * b.hip];
     const knee = mix(hip, foot, 0.55);
-    add({ kind: 'limb', m: 'jersey', z: Z.leg, a: knee, b: foot, r: b.leg - 0.15 });
+    add({
+      kind: 'limb',
+      m: official ? 'pants' : 'jersey',
+      z: Z.leg,
+      a: knee,
+      b: foot,
+      r: b.leg - 0.15,
+    });
     add({ kind: 'limb', m: 'pants', z: Z.leg, a: hip, b: knee, r: b.leg });
     add({ kind: 'blob', m: 'cleat', z: Z.leg, at: foot, rf: 1.6, rs: 1.1 });
   });
@@ -131,15 +152,16 @@ export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number; 
     const rear: Point = [tail, 0];
     add({ kind: 'blob', m: 'pants', z: Z.hips, at: rear, rf: 2.6, rs: b.hip + 1.2 });
     const mid = (lean + tail) / 2;
-    add({
-      kind: 'blob',
-      m: 'jersey',
-      z: Z.back,
-      at: [mid, 0],
-      rf: (lean - tail) / 2 + 0.5,
-      rs: b.pad - 1.8,
-      power: 3,
-    });
+    add(
+      top({
+        kind: 'blob',
+        z: Z.back,
+        at: [mid, 0],
+        rf: (lean - tail) / 2 + 0.5,
+        rs: b.pad - 1.8,
+        power: 3,
+      }),
+    );
   }
   // Arms: sleeve to the elbow, skin to the hand.
   const shoulders: [Point, Point] = [
@@ -149,30 +171,52 @@ export const figure = (b: Build, g: Figure): { shapes: Shape[]; height: number; 
   [g.right, g.left].forEach((arm, i) => {
     const z = arm.high ? Z.armHigh : Z.armLow;
     const sh = shoulders[i]!;
-    add({ kind: 'limb', m: 'jersey', z, a: sh, b: arm.elbow, r: b.arm + 0.2 });
-    add({
-      kind: 'limb',
-      m: 'trim',
-      z,
-      a: mix(sh, arm.elbow, 0.62),
-      b: mix(sh, arm.elbow, 0.78),
-      r: b.arm + 0.2,
-    });
+    if (official) {
+      // Short sleeves: skin from just past the shoulder.
+      add({ kind: 'limb', m: 'shirt', z, a: sh, b: mix(sh, arm.elbow, 0.45), r: b.arm + 0.2 });
+      add({ kind: 'limb', m: 'skin', z, a: mix(sh, arm.elbow, 0.45), b: arm.elbow, r: b.arm });
+    } else {
+      add({ kind: 'limb', m: 'jersey', z, a: sh, b: arm.elbow, r: b.arm + 0.2 });
+      add({
+        kind: 'limb',
+        m: 'trim',
+        z,
+        a: mix(sh, arm.elbow, 0.62),
+        b: mix(sh, arm.elbow, 0.78),
+        r: b.arm + 0.2,
+      });
+    }
     add({ kind: 'limb', m: 'skin', z, a: arm.elbow, b: arm.hand, r: b.arm });
     add({ kind: 'blob', m: 'skin', z, at: arm.hand, rf: 1.25, rs: 1.25 });
   });
-  add({
-    kind: 'blob',
-    m: 'jersey',
-    z: Z.pads,
-    at: [lean, 0],
-    rf: b.padDepth,
-    rs: b.pad,
-    power: 2.6,
-    turn: twist,
-  });
-  // Helmet: shell, the stripe down its crown, the facemask across its front.
+  add(
+    top({
+      kind: 'blob',
+      z: Z.pads,
+      at: [lean, 0],
+      rf: b.padDepth,
+      rs: b.pad,
+      power: official ? 2.2 : 2.6,
+      turn: twist,
+    }),
+  );
   const [hf, hs] = g.head ?? [lean + 1, 0];
+  if (g.flag) add({ kind: 'blob', m: 'flag', z: Z.ballHigh, at: g.flag, rf: 1.3, rs: 1.6 });
+  if (official) {
+    // A cap: the crown, and a brim a little lower out front.
+    add({ kind: 'blob', m: 'cap', z: Z.helmet, at: [hf - 0.3, hs], rf: CAP.rf, rs: CAP.rs });
+    add({
+      kind: 'blob',
+      m: 'cap',
+      z: Z.helmet - 0.5,
+      at: [hf + CAP.rf - 0.2, hs],
+      rf: 1.6,
+      rs: 2.6,
+    });
+    if (g.ball) add({ kind: 'blob', m: 'ball', z: Z.ballLow, at: g.ball, rf: 2.1, rs: 1.3 });
+    return { shapes, height: g.height ?? STANDING, air: g.air ?? 0 };
+  }
+  // Helmet: shell, the stripe down its crown, the facemask across its front.
   add({ kind: 'blob', m: 'helmet', z: Z.helmet, at: [hf, hs], rf: HELMET.rf, rs: HELMET.rs });
   add({
     kind: 'limb',
@@ -221,11 +265,11 @@ export type State = {
 };
 
 /** Hands hanging at the sides. */
-const hanging = (b: Build, side: 1 | -1, forward = 1.5): Arm => ({
+export const hanging = (b: Build, side: 1 | -1, forward = 1.5): Arm => ({
   elbow: [-0.5, side * (b.pad + 0.4)],
   hand: [forward, side * (b.pad + 0.6)],
 });
-const standFeet: readonly [Point, Point] = [
+export const standFeet: readonly [Point, Point] = [
   [2.5, 3],
   [2.5, -3],
 ];
@@ -258,7 +302,7 @@ const tucked = (b: Build): Pick<Figure, 'right' | 'ball'> => ({
 });
 const carryFigure = (b: Build, phase: number): Figure => ({ ...runFigure(b, phase), ...tucked(b) });
 
-const cycle = (n: number, f: (i: number) => Figure, ticks: number): Frame[] =>
+export const cycle = (n: number, f: (i: number) => Figure, ticks: number): Frame[] =>
   Array.from({ length: n }, (_, i) => ({ figure: f(i), ticks }));
 
 /** The first list: standing, stances, running, the ball's main moments. */
@@ -575,7 +619,7 @@ const first: Readonly<Record<keyof typeof FIRST, State>> = FIRST;
 // ---- the second list ----------------------------------------------------------
 
 /** A hand held out to the side, `by` past the shoulder pad, kept inside the cell for every build. */
-const out = (b: Build, by: number): number => Math.min(b.pad + by, 11.8);
+export const out = (b: Build, by: number): number => Math.min(b.pad + by, 11.8);
 
 /** Lying face down along the facing, arms at the sides or reaching forward. */
 const prone = (
@@ -636,7 +680,7 @@ const blocking = (b: Build, step: 0 | 1): Figure => ({
 });
 
 /** Arms up over the helmet (from above: hands just ahead of it). */
-const armsUp = (b: Build, wide = 2.5): Pick<Figure, 'right' | 'left'> => ({
+export const armsUp = (b: Build, wide = 2.5): Pick<Figure, 'right' | 'left'> => ({
   right: { elbow: [2, b.pad - 1], hand: [3.5, wide], high: true },
   left: { elbow: [2, -(b.pad - 1)], hand: [3.5, -wide], high: true },
 });
@@ -649,7 +693,7 @@ const holdingBall = (b: Build): Pick<Figure, 'right' | 'left' | 'ball' | 'ballHi
   ballHigh: false,
 });
 
-const crouch = (b: Build): Figure => ({
+export const crouch = (b: Build): Figure => ({
   lean: 1,
   head: [3, 0],
   right: hanging(b, 1, 3),
@@ -1216,9 +1260,7 @@ const SECOND = {
 
 export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };
 
-/** Still to come, beyond the player's own drawings. */
+/** Notes on what isn't a drawing of its own. */
 export const LATER: readonly string[] = [
-  'the ball in flight, as its own object (passes, kicks, snaps from shotgun)',
-  'officials',
   'pre-snap motion: a jog (run or walk) in any facing; nothing new to draw',
 ];

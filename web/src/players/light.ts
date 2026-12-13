@@ -85,6 +85,11 @@ export const STEPS: Readonly<Record<Material, readonly [min: -1 | 0, max: 0 | 1]
   skin: [-1, 0],
   cleat: [0, 0],
   ball: [0, 1],
+  cap: [-1, 0],
+  shirt: [-1, 0],
+  band: [0, 0],
+  flag: [0, 0],
+  lace: [0, 0],
 };
 
 export const toneMask = (mask: Mask, shadowOffset: number): Toned => {

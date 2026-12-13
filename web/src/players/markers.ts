@@ -41,6 +41,8 @@ export type MarkerKey = {
   readonly build: BuildName;
   readonly facing: Facing;
   readonly ball: boolean;
+  /** An official: the disc striped in the kit's jersey and trim (white and black), no dot. */
+  readonly striped?: boolean;
 };
 
 export const drawMarker = (key: MarkerKey, kit: Kit): Marker => {
@@ -71,7 +73,11 @@ export const drawMarker = (key: MarkerKey, kit: Kit): Marker => {
         pixels.push(edge ? OUTLINE : null);
         continue;
       }
-      if (dot(x, y)) {
+      if (key.striped && ((x % 2) + 2) % 2 === 1) {
+        pixels.push(paint(kit.trim, 0));
+        continue;
+      }
+      if (!key.striped && dot(x, y)) {
         pixels.push(key.ball ? paint(kit.ball, 0) : paint(kit.trim, 0));
         continue;
       }
@@ -86,6 +92,49 @@ export const drawMarker = (key: MarkerKey, kit: Kit): Marker => {
   pixels.forEach((p, i) => {
     if (p === null) return;
     const [sx, sy] = [(i % size) + SHADOW, Math.floor(i / size) + SHADOW];
+    if (sx >= size || sy >= size || pixels[sy * size + sx] === null) shadow.push([sx, sy]);
+  });
+  return { pixmap: { width: size, height: size, pixels }, anchor: c, shadow };
+};
+
+/** The ball in flight at a far level: a short dash along its path, outlined, its shadow away by its height. */
+export const drawBallMarker = (
+  level: MarkerLevel,
+  facing: Facing,
+  height16: number,
+  kit: Kit,
+): Marker => {
+  // One pixel at 5 px per yard; three along the path at 8.
+  const k = FACINGS.indexOf(facing);
+  const [ux, uy] = [
+    Math.round(Math.cos((k * Math.PI) / 4)),
+    -Math.round(Math.sin((k * Math.PI) / 4)),
+  ];
+  const body =
+    level === 5
+      ? [[0, 0]]
+      : [
+          [-ux, -uy],
+          [0, 0],
+          [ux, uy],
+        ];
+  const size = 5;
+  const c = 2;
+  const has = (x: number, y: number): boolean => body.some(([bx, by]) => bx === x && by === y);
+  const pixels: (number | null)[] = [];
+  for (let y = -c; y <= c; y++)
+    for (let x = -c; x <= c; x++) {
+      if (has(x, y)) pixels.push(ramp(kit.ball.ramp, kit.ball.step + 1));
+      else if (has(x - 1, y) || has(x + 1, y) || has(x, y - 1) || has(x, y + 1))
+        pixels.push(OUTLINE);
+      else pixels.push(null);
+    }
+  // The same rule as at 16 px per yard, on this level's heights.
+  const off = Math.ceil(Math.max(0, (height16 * level) / 16) / 8);
+  const shadow: [number, number][] = [];
+  pixels.forEach((p, i) => {
+    if (p === null) return;
+    const [sx, sy] = [(i % size) + off, Math.floor(i / size) + off];
     if (sx >= size || sy >= size || pixels[sy * size + sx] === null) shadow.push([sx, sy]);
   });
   return { pixmap: { width: size, height: size, pixels }, anchor: c, shadow };

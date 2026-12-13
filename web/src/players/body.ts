@@ -25,7 +25,14 @@ export type Material =
   | 'pants'
   | 'skin'
   | 'cleat'
-  | 'ball';
+  | 'ball'
+  /** Officials: cap, striped shirt (white, with dark bands), the penalty flag. */
+  | 'cap'
+  | 'shirt'
+  | 'band'
+  | 'flag'
+  /** The laces on a ball drawn large (in flight, high). */
+  | 'lace';
 
 /** A body-frame point: forward, right. */
 export type Point = readonly [f: number, s: number];
@@ -41,6 +48,8 @@ export type Shape =
       readonly rs: number;
       readonly power?: number;
       readonly turn?: number;
+      /** Striped front to back in `band` and `m` (`stripe`). */
+      readonly banded?: boolean;
     }
   /** Every point within `r` of the segment a-b. */
   | {
@@ -108,11 +117,26 @@ export const rasterise = (shapes: readonly Shape[], diagonal: boolean): Mask => 
       const f = dx * ux + dy * uy;
       const s = dx * rx + dy * ry;
       let cell: Cell | null = null;
-      for (const { shape } of order) if (inside(shape, f, s)) cell = { m: shape.m, z: shape.z };
+      for (const { shape } of order)
+        if (inside(shape, f, s)) {
+          const band =
+            shape.kind === 'blob' && shape.banded && stripe(diagonal ? dx + dy : dy, diagonal);
+          cell = { m: band ? 'band' : shape.m, z: shape.z };
+        }
       cells.push(cell);
     }
   return { size: MASK, cells };
 };
+
+/**
+ * Whether line `v` across a banded shape is dark. Lines are counted in the
+ * mask, from the anchor (rows facing E, anti-diagonals facing NE), so the
+ * stripes are exact through every turn and flip. Facing E they alternate
+ * 1 px; facing NE they alternate in pairs (one diagonal pixel apart would
+ * be a checkerboard), which keeps about the same spacing.
+ */
+export const stripe = (v: number, diagonal: boolean): boolean =>
+  diagonal ? [1, 2].includes(Math.abs(v) % 4) : Math.abs(v) % 2 === 1;
 
 /** A new mask whose (x, y) is the old one's `from(x, y)`. */
 const remap = (mask: Mask, from: (x: number, y: number) => [number, number]): Mask => {

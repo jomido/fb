@@ -16,12 +16,31 @@
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../core/frame';
 import { drawField, fieldGeometry, midY, yardX } from '../field/field';
-import { darker, ramp } from '../gfx/palette';
+import { ramp } from '../gfx/palette';
 import type { Pixmap } from '../gfx/pixmap';
 import { ANCHOR, FACINGS, type Facing } from '../players/body';
-import { type Kit, SKINS, type Side, kitFor } from '../players/kit';
+import { type Kit, SKINS, type Side, kitFor, officialKit } from '../players/kit';
 import { MARKER_LEVELS, type MarkerLevel, drawMarker } from '../players/markers';
-import { CELL, type Lit } from '../players/light';
+import {
+  BIG_ABOVE,
+  type BallKey,
+  FLIGHTS,
+  type FlightKind,
+  type Point2,
+  SPIN_TICKS,
+  ballShadow,
+  ballSprite,
+  flightAt,
+  flightTicks,
+  spinFrames,
+} from '../players/ball';
+import {
+  OFFICIAL_BUILD,
+  OFFICIAL_STATES,
+  type Official,
+  type OfficialStateName,
+} from '../players/officials';
+import { CELL } from '../players/light';
 import {
   strideOf,
   gaitFor,
@@ -34,14 +53,27 @@ import {
   type Heading,
 } from '../players/motion';
 import { BUILDS, type BuildName, LATER, STATES, type StateName } from '../players/poses';
-import { type Hand, createSpriteCache } from '../players/sprite';
+import { type Hand, type SpriteKey, createSpriteCache } from '../players/sprite';
 import { TEAM_COLOURS } from '../teams/colours';
+import { type Placed, createGrid, createView } from './compose';
 import { ART, css, el, link } from './dom';
 
 const YARD = 16;
 const SCALES = [2, 3, 4, 6];
 
+/** The page's views: one at a time, so only one animates. */
+const VIEWS = {
+  sheet: 'Sheet',
+  officials: 'Officials',
+  field: 'Formation',
+  playground: 'Playground',
+  ball: 'Ball',
+  markers: 'Markers',
+} as const;
+type View = keyof typeof VIEWS;
+
 type Options = {
+  view: View;
   team: string;
   opponent: string;
   side: Side;
@@ -52,7 +84,7 @@ type Options = {
 };
 
 export const playersHref = (o: Options): string =>
-  `?page=players&team=${o.team}&opponent=${o.opponent}&side=${o.side}&build=${o.build}&skin=${o.skin}&hand=${o.hand}&scale=${o.scale}`;
+  `?page=players&view=${o.view}&team=${o.team}&opponent=${o.opponent}&side=${o.side}&build=${o.build}&skin=${o.skin}&hand=${o.hand}&scale=${o.scale}`;
 
 export const playerOptions = (params: URLSearchParams): Options => {
   const teams = Object.keys(TEAM_COLOURS);
@@ -60,7 +92,9 @@ export const playerOptions = (params: URLSearchParams): Options => {
   const opponent = (params.get('opponent') ?? '').toUpperCase();
   const build = params.get('build') ?? '';
   const scale = Number(params.get('scale'));
+  const view = params.get('view') ?? '';
   return {
+    view: view in VIEWS ? (view as View) : 'sheet',
     team: teams.includes(team) ? team : 'MON',
     opponent: teams.includes(opponent) ? opponent : 'CAP',
     side: params.get('side') === 'away' ? 'away' : 'home',
@@ -68,73 +102,6 @@ export const playerOptions = (params: URLSearchParams): Options => {
     skin: Math.abs(Number.parseInt(params.get('skin') ?? '', 10) || 0) % SKINS.length,
     hand: params.get('hand') === 'left' ? 'left' : 'right',
     scale: SCALES.includes(scale) ? scale : 3,
-  };
-};
-
-// ---- compositing ------------------------------------------------------------
-
-const rgba = (c: number): number =>
-  (0xff000000 | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)) >>> 0;
-
-/** Something drawn at (x, y): a sprite (anchor ANCHOR) or a marker (its own anchor). */
-type Placed = { lit: Pick<Lit, 'pixmap' | 'shadow'>; anchor?: number; x: number; y: number };
-
-/**
- * A window of `w` x `h` art px onto a ground pixmap at (gx, gy), shown at
- * `scale` device px per art px. `draw` composites sprites anchored at
- * window coordinates.
- */
-const createView = (
-  ground: Pixmap,
-  gx: number,
-  gy: number,
-  w: number,
-  h: number,
-  scale: number,
-): { canvas: HTMLCanvasElement; draw: (sprites: readonly Placed[]) => void } => {
-  const base = new Uint32Array(w * h);
-  const shaded = new Uint32Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const [fx, fy] = [gx + x, gy + y];
-      const inside = fx >= 0 && fy >= 0 && fx < ground.width && fy < ground.height;
-      const c = (inside ? ground.pixels[fy * ground.width + fx] : null) ?? ramp('ink', 0);
-      base[y * w + x] = rgba(c);
-      shaded[y * w + x] = rgba(darker(c));
-    }
-  const small = document.createElement('canvas');
-  [small.width, small.height] = [w, h];
-  const sctx = small.getContext('2d')!;
-  const image = sctx.createImageData(w, h);
-  const out = new Uint32Array(image.data.buffer);
-  const canvas = el('canvas', {
-    width: `${(w * scale) / devicePixelRatio}px`,
-    height: `${(h * scale) / devicePixelRatio}px`,
-    imageRendering: 'pixelated',
-    display: 'block',
-  });
-  [canvas.width, canvas.height] = [w * scale, h * scale];
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  return {
-    canvas,
-    draw: (sprites) => {
-      out.set(base);
-      for (const { lit, x, y, anchor = ANCHOR } of sprites)
-        for (const [sx, sy] of lit.shadow) {
-          const [px, py] = [x - anchor + sx, y - anchor + sy];
-          if (px >= 0 && py >= 0 && px < w && py < h) out[py * w + px] = shaded[py * w + px]!;
-        }
-      for (const { lit, x, y, anchor = ANCHOR } of sprites)
-        lit.pixmap.pixels.forEach((c, i) => {
-          if (c === null) return;
-          const pw = lit.pixmap.width;
-          const [px, py] = [x - anchor + (i % pw), y - anchor + Math.floor(i / pw)];
-          if (px >= 0 && py >= 0 && px < w && py < h) out[py * w + px] = rgba(c);
-        });
-      sctx.putImageData(image, 0, 0);
-      ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
-    },
   };
 };
 
@@ -178,65 +145,97 @@ const heading = (text: string, sub: string): HTMLElement[] => [
   el('div', { margin: '0 0 8px', color: css(ramp('ash', 2)) }, sub),
 ];
 
-const sheet = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLElement => {
-  const table = el('table', { borderCollapse: 'collapse' });
-  const head = el('tr');
-  head.append(
-    el('th'),
-    ...FACINGS.map((f) => el('th', { fontWeight: 'normal', color: css(ramp('ash', 2)) }, f)),
-  );
-  head.append(
-    el(
-      'th',
-      { fontWeight: 'normal', color: css(ramp('ash', 2)), textAlign: 'left', paddingLeft: '16px' },
-      'frames, facing E',
-    ),
-  );
-  table.append(head);
-  const name = kitName(o.team, o.side, o.skin);
+/** A row of a sheet: one state, in every facing, animated; then its frames facing E. */
+type Row = {
+  title: string;
+  loop: boolean;
+  durations: readonly number[];
+  key: (frame: number, facing: Facing) => SpriteKey;
+};
+
+/** Most frames any state has: the width of the strip after the facings. */
+const stripOf = (rows: readonly Row[]): number => Math.max(...rows.map((r) => r.durations.length));
+
+const sheetTable = (
+  rows: readonly Row[],
+  name: string,
+  kit: Kit,
+  ground: Pixmap,
+  scale: number,
+  steps: Step[],
+): HTMLElement => {
   // Plain turf: between two yard lines, and between the numbers and the hashes.
   const g = fieldGeometry(YARD);
-  const [gx, gy] = [yardX(g, 46) + 4, midY(g) - 100];
-  for (const state of Object.keys(STATES) as StateName[]) {
-    const row = el('tr');
-    row.append(el('td', { paddingRight: '12px', whiteSpace: 'nowrap' }, STATES[state].title));
-    for (const facing of FACINGS) {
-      const view = createView(ground, gx, gy, CELL, CELL, o.scale);
-      const td = el('td', { padding: '1px' });
-      td.append(view.canvas);
-      row.append(td);
-      steps.push((t, draw) => {
-        if (!draw) return;
-        const frame = frameOf(state, o.build, STATES[state].loop ? t : t % 150);
-        view.draw([
-          {
-            lit: cache.get({ state, frame, facing, build: o.build, hand: o.hand }, name, kit),
-            x: ANCHOR,
-            y: ANCHOR,
-          },
-        ]);
-      });
-    }
-    const strip = el('td', { paddingLeft: '16px' });
-    const frames = STATES[state].frames(BUILDS[o.build]);
-    const cells = el('div', { display: 'flex', gap: '2px' });
-    frames.forEach((_, frame) => {
-      const view = createView(ground, gx, gy, CELL, CELL, o.scale);
-      view.draw([
-        {
-          lit: cache.get({ state, frame, facing: 'E', build: o.build, hand: o.hand }, name, kit),
-          x: ANCHOR,
-          y: ANCHOR,
-        },
-      ]);
-      cells.append(view.canvas);
+  const strip = stripOf(rows);
+  const cols = FACINGS.length + 1 + strip;
+  const grid = createGrid(ground, yardX(g, 46) + 4, midY(g) - 100, cols, rows.length, CELL, scale);
+  const cssCell = (grid.pitch * scale) / devicePixelRatio;
+  const quiet = { color: css(ramp('ash', 2)) };
+  const head = el('div', { display: 'flex', marginLeft: '200px' });
+  for (const f of FACINGS)
+    head.append(el('div', { ...quiet, width: `${cssCell}px`, textAlign: 'center' }, f));
+  head.append(el('div', { ...quiet, width: `${cssCell}px` }), el('div', quiet, 'frames, facing E'));
+  const titles = el('div', { width: '200px', flex: 'none' });
+  for (const r of rows)
+    titles.append(
+      el('div', { height: `${cssCell}px`, display: 'flex', alignItems: 'center' }, r.title),
+    );
+  const body = el('div', { display: 'flex' });
+  body.append(titles, grid.canvas);
+  // The strip of frames, facing E, never changes.
+  rows.forEach((r, row) =>
+    r.durations.forEach((_, frame) =>
+      grid.set(FACINGS.length + 1 + frame, row, [
+        { lit: cache.get(r.key(frame, 'E'), name, kit), x: ANCHOR, y: ANCHOR },
+      ]),
+    ),
+  );
+  steps.push((t, draw) => {
+    if (!draw) return;
+    rows.forEach((r, row) => {
+      const frame = frameAt(r.durations, r.loop ? t : t % 150, r.loop);
+      FACINGS.forEach((facing, col) =>
+        grid.set(col, row, [
+          { lit: cache.get(r.key(frame, facing), name, kit), x: ANCHOR, y: ANCHOR },
+        ]),
+      );
     });
-    strip.append(cells);
-    row.append(strip);
-    table.append(row);
-  }
-  return table;
+    grid.flush();
+  });
+  const box = el('div');
+  box.append(head, body);
+  return box;
 };
+
+const sheet = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLElement =>
+  sheetTable(
+    (Object.keys(STATES) as StateName[]).map((state) => ({
+      title: STATES[state].title,
+      loop: STATES[state].loop,
+      durations: STATES[state].frames(BUILDS[o.build]).map((f) => f.ticks),
+      key: (frame, facing) => ({ state, frame, facing, build: o.build, hand: o.hand }),
+    })),
+    kitName(o.team, o.side, o.skin),
+    kit,
+    ground,
+    o.scale,
+    steps,
+  );
+
+const officialSheet = (o: Options, ground: Pixmap, referee: boolean, steps: Step[]): HTMLElement =>
+  sheetTable(
+    (Object.keys(OFFICIAL_STATES) as OfficialStateName[]).map((state) => ({
+      title: OFFICIAL_STATES[state].title,
+      loop: OFFICIAL_STATES[state].loop,
+      durations: OFFICIAL_STATES[state].frames(OFFICIAL_BUILD).map((f) => f.ticks),
+      key: (frame, facing) => ({ actor: 'official', state, frame, facing, hand: o.hand }),
+    })),
+    `official/${referee ? 'R' : 'U'}/${o.skin}`,
+    officialKit(referee, o.skin),
+    ground,
+    o.scale,
+    steps,
+  );
 
 type Spot = {
   yards: readonly [x: number, y: number];
@@ -281,6 +280,21 @@ const DEFENSE: readonly Spot[] = [
   { yards: [12, -4.5], build: 'light', state: 'idle', facing: 'W', skin: 0 },
   { yards: [12, 5], build: 'light', state: 'idle', facing: 'SW', skin: 2 },
 ];
+/** The officials at the snap, by position; the referee wears the white cap. */
+const OFFICIAL_SPOTS: readonly {
+  who: Official;
+  yards: readonly [number, number];
+  facing: Facing;
+  skin: number;
+}[] = [
+  { who: 'R', yards: [-12, 3], facing: 'E', skin: 1 },
+  { who: 'U', yards: [-8, -4.5], facing: 'E', skin: 3 },
+  { who: 'DJ', yards: [0, 27.5], facing: 'N', skin: 0 },
+  { who: 'LJ', yards: [0, -27.5], facing: 'S', skin: 2 },
+  { who: 'SJ', yards: [17, -10], facing: 'W', skin: 1 },
+  { who: 'FJ', yards: [17, 10], facing: 'W', skin: 2 },
+  { who: 'BJ', yards: [22, 1], facing: 'W', skin: 0 },
+];
 const LOS = 35;
 /** Where a field that fits the frame sits, as on the field page: room above for the scoreboard. */
 const MARKER_FIELD_Y = 64;
@@ -312,15 +326,37 @@ const formation = (o: Options, ground: Pixmap, steps: Step[]): HTMLElement => {
       team,
       side,
       offset: i * 17,
+      kit: kitFor(TEAM_COLOURS[team]!, side, s.skin),
       x: Math.round(yardX(g, LOS) + s.yards[0] * YARD) - view.origin[0],
       y: Math.round(midY(g) + s.yards[1] * YARD) - view.origin[1],
     })),
   );
+  const officials = OFFICIAL_SPOTS.map((s) => ({
+    ...s,
+    x: Math.round(yardX(g, LOS) + s.yards[0] * YARD) - view.origin[0],
+    y: Math.round(midY(g) + s.yards[1] * YARD) - view.origin[1],
+  }));
   steps.push((t, draw) => {
     if (!draw) return;
-    view.draw(
-      placed.map((p) => {
-        const kit = kitFor(TEAM_COLOURS[p.team]!, p.side, p.skin);
+    const zebras = officials.map((p) => ({
+      lit: cache.get(
+        {
+          actor: 'official',
+          state: 'idle',
+          frame: frameAt([70, 30, 50, 30], t + p.skin * 23, true),
+          facing: p.facing,
+          hand: 'right',
+        },
+        `official/${p.who}/${p.skin}`,
+        officialKit(p.who === 'R', p.skin),
+      ),
+      x: p.x,
+      y: p.y,
+    }));
+    view.draw([
+      ...zebras,
+      ...placed.map((p) => {
+        const kit = p.kit;
         const frame = frameOf(p.state, p.build, t + p.offset);
         return {
           lit: cache.get(
@@ -332,7 +368,7 @@ const formation = (o: Options, ground: Pixmap, steps: Step[]): HTMLElement => {
           y: p.y,
         };
       }),
-    );
+    ]);
   });
   return view.canvas;
 };
@@ -351,8 +387,21 @@ const markerField = (o: Options, level: MarkerLevel): HTMLElement => {
     [OFFENSE, o.team, o.side],
     [DEFENSE, o.opponent, other],
   ];
-  view.draw(
-    teams.flatMap(([spots, team, side]) =>
+  const zebras = OFFICIAL_SPOTS.map((p) => {
+    const m = drawMarker(
+      { level, build: 'light', facing: p.facing, ball: false, striped: true },
+      officialKit(p.who === 'R', 0),
+    );
+    return {
+      lit: m,
+      anchor: m.anchor,
+      x: Math.round(yardX(g, LOS) + p.yards[0] * level) - origin[0],
+      y: Math.round(midY(g) + p.yards[1] * level) - origin[1],
+    };
+  });
+  view.draw([
+    ...zebras,
+    ...teams.flatMap(([spots, team, side]) =>
       spots.map((s) => {
         const m = drawMarker(
           { level, build: s.build, facing: s.facing, ball: s.state === 'underCenter' },
@@ -366,7 +415,7 @@ const markerField = (o: Options, level: MarkerLevel): HTMLElement => {
         };
       }),
     ),
-  );
+  ]);
   return view.canvas;
 };
 
@@ -398,6 +447,143 @@ const markerSheet = (o: Options, ground: Pixmap): HTMLElement => {
       row.append(el('span', { minWidth: '150px' }, `${label}, ${level} px/yd`), view.canvas);
       box.append(row);
     }
+  return box;
+};
+
+// ---- the ball -----------------------------------------------------------------
+
+const BALL_KEYS: readonly FlightKind[] = [
+  'bullet',
+  'touch',
+  'lob',
+  'snap',
+  'pitch',
+  'punt',
+  'fieldGoal',
+  'kickoff',
+  'loose',
+  'flag',
+];
+
+/** Ball sprites, cached by key. */
+const balls = new Map<string, ReturnType<typeof ballSprite>>();
+const ballLit = (key: BallKey): ReturnType<typeof ballSprite> => {
+  const id = `${key.object}|${key.spin}|${key.facing}|${key.frame}|${key.big}|${key.shadow}`;
+  let lit = balls.get(id);
+  if (!lit) {
+    lit = ballSprite(key);
+    balls.set(id, lit);
+  }
+  return lit;
+};
+
+/** The ball (or flag) `tick` ticks into a flight, drawn at its ground point. */
+const ballAt = (kind: FlightKind, from: Point2, to: Point2, tick: number): Placed => {
+  const { x, y, height, done } = flightAt(kind, from, to, YARD, tick);
+  const spin = FLIGHTS[kind].spin;
+  const lit = ballLit({
+    object: kind === 'flag' ? 'flag' : 'ball',
+    spin: done ? 'spiral' : spin,
+    facing: facingOf(to[0] - from[0], to[1] - from[1]),
+    frame: done ? 0 : Math.floor(tick / SPIN_TICKS) % spinFrames(spin),
+    big: height > BIG_ABOVE * YARD,
+    shadow: ballShadow(height),
+  });
+  return { lit, x: Math.round(x), y: Math.round(y) };
+};
+
+/**
+ * A QB in the shotgun throws (or kicks) whichever kind is picked to where you
+ * click, again and again; a snap comes from the line to him. Shows each
+ * drawing too: every facing, small and large, and the tumble.
+ */
+const ballSection = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLElement => {
+  const view = fieldWindow(o, ground);
+  const name = kitName(o.team, o.side, o.skin);
+  const qb: Point2 = [260 - 5 * YARD, GAME_HEIGHT / 2];
+  const line: Point2 = [260, GAME_HEIGHT / 2];
+  let kind: FlightKind = 'lob';
+  let target: Point2 = [260 + 22 * YARD, GAME_HEIGHT / 2 - 7 * YARD];
+  let start = 0;
+  let now = 0;
+  const label = el('div', { margin: '0 0 6px', color: css(ramp('ash', 3)) });
+  const show = (): void => {
+    label.textContent = BALL_KEYS.map(
+      (k, i) => `${(i + 1) % 10} ${FLIGHTS[k].title}${k === kind ? ' ◂' : ''}`,
+    ).join(' · ');
+  };
+  show();
+  view.canvas.addEventListener('click', (e) => {
+    const r = view.canvas.getBoundingClientRect();
+    target = [
+      ((e.clientX - r.left) / r.width) * GAME_WIDTH,
+      ((e.clientY - r.top) / r.height) * GAME_HEIGHT,
+    ];
+    start = now;
+  });
+  addEventListener('keydown', (e) => {
+    const i = '1234567890'.indexOf(e.key);
+    if (i < 0 || i >= BALL_KEYS.length) return;
+    kind = BALL_KEYS[i]!;
+    start = now;
+    show();
+  });
+  steps.push((t, draw) => {
+    now = t;
+    const [from, to] = kind === 'snap' ? [line, qb] : [qb, target];
+    const n = flightTicks(kind, from, to, YARD);
+    if (t - start > n + 60) start = t;
+    if (!draw) return;
+    const qbLit = cache.get(
+      { state: 'shotgun', frame: 0, facing: 'E', build: 'normal', hand: 'right' },
+      name,
+      kit,
+    );
+    view.draw([{ lit: qbLit, x: qb[0], y: qb[1] }, ballAt(kind, from, to, t - start)]);
+  });
+  // Every drawing, on grass.
+  const g = fieldGeometry(YARD);
+  const placed: Placed[] = [];
+  let x = 12;
+  for (const big of [false, true]) {
+    for (const facing of FACINGS) {
+      placed.push({
+        lit: ballLit({
+          object: 'ball',
+          spin: 'spiral',
+          facing,
+          frame: 0,
+          big,
+          shadow: big ? 6 : 1,
+        }),
+        x,
+        y: 14,
+      });
+      x += 14;
+    }
+    x += 8;
+  }
+  for (let frame = 0; frame < spinFrames('tumble'); frame++) {
+    placed.push({
+      lit: ballLit({ object: 'ball', spin: 'tumble', facing: 'E', frame, big: false, shadow: 2 }),
+      x,
+      y: 14,
+    });
+    x += 14;
+  }
+  x += 8;
+  for (let frame = 0; frame < spinFrames('flutter'); frame++) {
+    placed.push({
+      lit: ballLit({ object: 'flag', spin: 'flutter', facing: 'E', frame, big: false, shadow: 2 }),
+      x,
+      y: 14,
+    });
+    x += 14;
+  }
+  const strip = createView(ground, yardX(g, 46) + 4, midY(g) - 100, x, 30, o.scale);
+  strip.draw(placed);
+  const box = el('div');
+  box.append(label, view.canvas, el('div', { height: '8px' }), strip.canvas);
   return box;
 };
 
@@ -574,34 +760,67 @@ export const renderPlayers = (root: HTMLElement, o: Options): void => {
   );
   const art = el('div');
   art.id = ART;
-  art.append(
-    ...heading(
-      'Sheet',
-      `${o.team} ${o.side}, ${o.build} build: every state in the 8 facings, animated; then its frames facing E`,
-    ),
-    sheet(o, ground, kit, steps),
-    ...heading(
-      'Formation',
-      `${o.team} (${o.side}) on offense, facing E, against ${o.opponent} on defense: heavy linemen, normal QB, TE and LBs, light backs, receivers and DBs`,
-    ),
-    formation(o, ground, steps),
-    ...heading(
-      'Playground',
-      'the player follows the pointer: turns sweep through each facing; a sharp turn at speed is a cut · hold Shift to keep facing E (upfield): backpedal and shuffle · B ball on/off · T throw · H hand off · K take a handoff · C catch · J jumping catch · D diving catch · A stiff arm · X tackle · Z diving tackle · F tackled, down, up · V bat a pass · S spike · N kneel · P punt · L place kick · E celebrate',
-    ),
-    playground(o, ground, kit, steps),
-    ...heading(
-      'Markers',
-      'players at the far zoom levels: a disc in the kit (jersey with a trim dot; the ball colour for the carrier) · at 8 px per yard lit, larger for linemen, with a nub for the facing · plain at 5 · light, normal, heavy; then the same carrying the ball',
-    ),
-    markerSheet(o, ground),
-    ...heading('Formation at 5 px per yard', 'the whole field in the frame'),
-    markerField(o, 5),
-    ...heading('Formation at 8 px per yard', 'a window onto the field'),
-    markerField(o, 8),
-    ...heading('Still to draw', 'the second list'),
-    el('div', { columns: '2', maxWidth: '520px' }, LATER.join(' · ')),
-  );
+  const views: Record<View, () => HTMLElement[]> = {
+    sheet: () => [
+      ...heading(
+        'Sheet',
+        `${o.team} ${o.side}, ${o.build} build: every state in the 8 facings, animated; then its frames facing E`,
+      ),
+      sheet(o, ground, kit, steps),
+      ...heading('Notes', ''),
+      el('div', { maxWidth: '720px' }, LATER.join(' · ')),
+    ],
+    officials: () => [
+      ...heading(
+        'Officials',
+        'the referee (white cap), then the other six (black caps): standing, moving, and the signals that read from above · signals to one side are drawn to the right; to the left is the flip (hand)',
+      ),
+      officialSheet(o, ground, true, steps),
+      el('div', { height: '8px' }),
+      officialSheet(o, ground, false, steps),
+    ],
+    field: () => [
+      ...heading(
+        'Formation',
+        `${o.team} (${o.side}) on offense, facing E, against ${o.opponent} on defense, with the officials: heavy linemen, normal QB, TE and LBs, light backs, receivers and DBs`,
+      ),
+      formation(o, ground, steps),
+    ],
+    playground: () => [
+      ...heading(
+        'Playground',
+        'the player follows the pointer: turns sweep through each facing; a sharp turn at speed is a cut · hold Shift to keep facing E (upfield): backpedal and shuffle · B ball on/off · T throw · H hand off · K take a handoff · C catch · J jumping catch · D diving catch · A stiff arm · X tackle · Z diving tackle · F tackled, down, up · V bat a pass · S spike · N kneel · P punt · L place kick · E celebrate',
+      ),
+      playground(o, ground, kit, steps),
+    ],
+    ball: () => [
+      ...heading(
+        'The ball in flight',
+        'click to throw or kick to that spot; keys pick the kind · height shows as the shadow, offset ceil(h / 8) px with no cap, and the ball is drawn larger above 3 yd · kicks tumble end over end · then every drawing: small and large in each facing, the tumble, the flag',
+      ),
+      ballSection(o, ground, kit, steps),
+    ],
+    markers: () => [
+      ...heading(
+        'Markers',
+        'players at the far zoom levels: a disc in the kit (jersey with a trim dot; the ball colour for the carrier) · at 8 px per yard lit, larger for linemen, with a nub for the facing · plain at 5 · officials striped · light, normal, heavy; then the same carrying the ball',
+      ),
+      markerSheet(o, ground),
+      ...heading('Formation at 5 px per yard', 'the whole field in the frame'),
+      markerField(o, 5),
+      ...heading('Formation at 8 px per yard', 'a window onto the field'),
+      markerField(o, 8),
+    ],
+  };
+  art.append(...views[o.view]());
+  const tabs = el('div', { display: 'flex', gap: '14px', margin: '4px 0 8px', fontWeight: 'bold' });
+  for (const [view, title] of Object.entries(VIEWS) as [View, string][]) {
+    const a = link(playersHref({ ...o, view }));
+    a.textContent = title;
+    a.style.color = css(view === o.view ? ramp('ash', 4) : ramp('ash', 2));
+    if (view === o.view) a.style.textDecoration = 'underline';
+    tabs.append(a);
+  }
   root.append(
     el('h1', { fontSize: '18px', margin: '0 0 4px' }, 'Players'),
     el(
@@ -609,6 +828,7 @@ export const renderPlayers = (root: HTMLElement, o: Options): void => {
       { marginBottom: '12px', color: css(ramp('ash', 2)) },
       'overhead, at 16 px per yard · each pose is drawn facing E and NE as an unlit mask; the other facings are exact turns of it, lit from the top left afterwards · G toggles grayscale',
     ),
+    tabs,
     bar,
     art,
   );

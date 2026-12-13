@@ -46,7 +46,32 @@ export const kitFor = (team: TeamColours, side: Side, skin: number): Kit => {
     pants: home ? paint('ash', 4) : paint(primary),
     skin: SKINS[((skin % SKINS.length) + SKINS.length) % SKINS.length]!,
     cleat: paint('ink', 1),
-    // A neutral brown, on no team's or skin's ramp, so it never vanishes into a hand or a jersey.
-    ball: paint('ink', 2),
+    ...SHARED,
   };
 };
+
+/** Paints every kit shares: the ball, the flag, and the officials' pieces (unused on players). */
+const SHARED = {
+  // A neutral brown, on no team's or skin's ramp, so it never vanishes into a hand or a jersey.
+  ball: paint('ink', 2),
+  lace: paint('ash', 4),
+  flag: paint('flame', 4),
+  cap: paint('ink', 2),
+  shirt: paint('ash', 4),
+  band: paint('ink', 1),
+} as const;
+
+/**
+ * Officials: striped shirt (white with dark bands), black pants and shoes,
+ * a black cap, or white for the referee. Their markers (markers.ts) read
+ * `jersey` and `trim`, so those are the shirt's white and its band.
+ */
+export const officialKit = (referee: boolean, skin: number): Kit => ({
+  ...kitFor({ primary: 'ash', secondary: 'ink' }, 'home', skin),
+  helmet: paint('ash', 4),
+  jersey: paint('ash', 4),
+  trim: paint('ink', 1),
+  pants: paint('ink', 2),
+  cleat: paint('ink', 1),
+  cap: referee ? paint('ash', 4) : paint('ink', 2),
+});
