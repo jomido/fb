@@ -5,6 +5,7 @@
 - CatalogGame: every game since 1999 (schedule and result), for browsing and selection.
 - RosterEntry: who played for whom in a season, with a fictional jersey number.
 - Play, PlayParticipant: a selected game's plays, imported on demand. No play text.
+- SessionRecord: a live session's durable state; the server resumes unfinished ones.
 """
 
 from datetime import datetime
@@ -133,3 +134,18 @@ class PlayParticipant(SQLModel, table=True):
     play_id: int = Field(primary_key=True)
     role: str = Field(primary_key=True, max_length=32)  # nflverse '<role>_player_id', e.g. passer
     person_id: str = Field(index=True, max_length=40)
+
+
+class SessionRecord(SQLModel, table=True):
+    """A live session as the server last saved it. On start the server resumes
+    every unfinished one from `position`; downtime is not played through."""
+
+    id: str = Field(primary_key=True, max_length=16)
+    game_ref: str = Field(index=True, max_length=16)
+    speed: float
+    trim: bool
+    position: float  # game seconds reached
+    emitted: int
+    ended: bool = Field(default=False, index=True)
+    created_at: datetime
+    updated_at: datetime

@@ -71,7 +71,13 @@ const boot = async (): Promise<() => void> => {
     session ? [{ type: 'join', session }] : [],
   );
 
-  const scene = createPlayScene({ width: stage.width, height: stage.height, keys, inbox });
+  const scene = createPlayScene({
+    width: stage.width,
+    height: stage.height,
+    keys,
+    inbox,
+    live: session !== null,
+  });
   return run(stage, keys, detachKeys, scene, () => socket.close());
 };
 

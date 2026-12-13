@@ -1,8 +1,8 @@
 /**
- * The scaffold's demo scene: a player block (arrows / WASD) among bouncing
- * pixels, and a connection dot fed by the server's socket. It exists to
- * show the shape: build a world, spawn, compose systems in order, and run
- * them per fixed step. Replace freely.
+ * The play scene: a live game's scoreboard and feed, and the connection dot.
+ * Without a live game it shows the scaffold's demo (a player block on arrows
+ * / WASD among bouncing pixels), which exists to show the shape: build a
+ * world, spawn, compose systems in order, and run them per fixed step.
  */
 
 import { Container } from 'pixi.js';
@@ -28,10 +28,19 @@ export type PlayDeps = {
   height: number;
   keys: Keys;
   inbox: Inbox<NetEvent>;
+  /** A live game is playing: leave out the demo player and bouncers, which would cross the feed. */
+  live?: boolean;
   seed?: number;
 };
 
-export const createPlayScene = ({ width, height, keys, inbox, seed = 1 }: PlayDeps): Scene => {
+export const createPlayScene = ({
+  width,
+  height,
+  keys,
+  inbox,
+  live = false,
+  seed = 1,
+}: PlayDeps): Scene => {
   const container = new Container();
   const entities = new Container();
   const hud = new Container();
@@ -41,8 +50,10 @@ export const createPlayScene = ({ width, height, keys, inbox, seed = 1 }: PlayDe
   const detachCleanup = attachViewCleanup(world);
   const rng = createRng(seed);
 
-  spawnPlayer(world, width / 2 - 4, height / 2 - 4);
-  for (let i = 0; i < 48; i++) spawnBouncer(world, rng, width, height);
+  if (!live) {
+    spawnPlayer(world, width / 2 - 4, height / 2 - 4);
+    for (let i = 0; i < 48; i++) spawnBouncer(world, rng, width, height);
+  }
 
   const render = renderSystem(world, entities);
   // ORDER IS THE DESIGN: inputs in, intent, motion, constraints, outputs.

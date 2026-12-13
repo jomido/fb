@@ -5,8 +5,9 @@ const GENERATED = ['src/net/schema.ts', 'src/gfx/fonts/m*.ts'];
 export default defineConfig({
   server: {
     // The FastAPI server (server/, `vp run dev` from the root starts both).
+    // FB_API_PORT points elsewhere, so a second stack can run beside yours.
     proxy: {
-      '/api': { target: 'http://localhost:8000', ws: true },
+      '/api': { target: `http://localhost:${process.env.FB_API_PORT ?? '8000'}`, ws: true },
     },
   },
   fmt: {

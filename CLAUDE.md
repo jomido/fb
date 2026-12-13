@@ -35,7 +35,8 @@ Real NFL games from nflverse (nflreadpy), replayed under fictional identities. D
 - **Identity sticks, names change.** Franchise identity follows relocations (`franchises.py`). Names, cities, nicknames, stadiums and jersey numbers are generated deterministically from the real ID (`names.py`); `curated=True` marks a hand-set value that regeneration never touches.
 - **Catalog all, plays on demand.** Every game's schedule and result is in `cataloggame`; plays are imported when a game is selected. Criteria propose candidates (`criteria.py`); a person approves with `select`.
 - **Pure core, thin shell.** `transform`, `names` and `criteria` are pure; `ingest` writes; `source` is the only network code.
-- **Live sessions** (`pacing`, `text`, `live`, `sessions`, `api`). POST /api/sessions starts one on a selected game; a runner task paces plays from each play's `wallclock` (speed 0.25-64, optional dead-time trim) and pushes them over the WebSocket; `join` answers with everything so far. The client never holds future plays. Play text is generated from structured fields only (`text.describe`).
+- **Live sessions** (`pacing`, `text`, `live`, `sessions`, `durable`, `api`). POST /api/sessions starts one on a selected game; a runner task paces plays from each play's `wallclock` (speed 0.25-64, optional dead-time trim) and pushes them over the WebSocket; `join` answers with everything so far. The client never holds future plays. Play text is generated from structured fields only (`text.describe`).
+- **The server owns each game** (Jon, 2026-12-13). It is multiplayer: clients only watch, and joining or leaving never changes a running game. Sessions are saved in `sessionrecord` (after plays, every 5 s, and exactly on shutdown); on start the server resumes every unfinished one where it left off, without playing through the downtime. Changing a running game belongs to a future admin view; today only PATCH speed exists.
 - **Clients see only opaque handles.** A game is its `ref` (random, set on selection), a player is `p1..` per game, a session a random id. Never send `game_id` (real team codes), franchise keys or gsis ids; `wire.py` holds every client shape, and `test_live.py` checks for leaks.
 - Pacing is pure over a monotonic clock; `create_app` takes `monotonic` and `sleep` so tests drive time. Routes that start tasks must be `async` (the loop lives there, not in the threadpool).
 
@@ -45,4 +46,6 @@ Real NFL games from nflverse (nflreadpy), replayed under fictional identities. D
 - `typescript` is 7 (Go), which has no compiler JS API. `.pnpmfile.cjs` gives openapi-typescript its own TS 5.9; leave it.
 - `vp check` passes on lint warnings, so web's `check` script is `vp fmt --check && vp lint --deny-warnings` instead.
 - `fb` (server/src/fb/cli.py, Typer) is installed editable via `vp run cli:install`; the default DB is anchored to `server/fb.db` via `config.SERVER_DIR`, so it must stay editable. New dependencies need a reinstall.
+- Format from `web/`, never the root: a root `.prettierignore` makes a root `vp fmt` a no-op, because it would restyle hand-formatted files and generated ones.
+- `FB_API_PORT` points Vite's `/api` proxy at another port, so a second stack (an agent's) can run beside Jon's 8000/5173 without taking them over.
 - `vp test` / `vp check` are built-ins; `vp run test` / `vp run check` are the project's tasks.

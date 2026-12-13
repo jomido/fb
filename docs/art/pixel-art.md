@@ -2,35 +2,35 @@
 
 How every pixel in fb is made. These are rules, not taste: each one is a number or a yes/no that can be checked. An exception is allowed only by name, written here, with its reason. Taste (composition, subject, charm) comes after the rules, never instead of them.
 
-Baseline reference: Mopan, *How to Make Real Pixel Art Games with AI* (Dec 2026). Its eight principles are adapted below for this game: a top-down tactical region inside a 3/4 world, pastoral and cozy, with painted light.
+Baseline reference: Mopan, _How to Make Real Pixel Art Games with AI_ (Dec 2026). Its eight principles are adapted below for this game: a top-down tactical region inside a 3/4 world, pastoral and cozy, with painted light.
 
 ## The brief
 
-| | |
-|---|---|
-| Canvas | 640×360 art pixels. Scaled only by whole numbers, nearest-neighbour; letterbox bars fill the rest (`core/frame.ts`, `core/stage.ts`). |
-| View | Two projections on one screen: the **tactical region** is pure overhead; the **world** around it is classic 3/4. Units cross between them. See Projections. |
-| Tiles | 16×16. 40×22.5 tiles on screen. |
-| Actors | Fit a 32×32 cell. 3/4: about 16 px wide, 24–32 px tall. Overhead: bodies 16–20 px across. Tools and limbs may reach the cell edge. |
-| Palette | Resurrect 64, strict (`gfx/palette.ts`). No other colour on screen, ever. |
-| Light | Painted, from the top left, in both projections. Flat clusters, no gradients. Cast shadows fall down-right. |
-| Outlines | 1 px, selective, on actors only (characters, creatures, pickups). None on terrain or props. |
-| Motion | Sprites on whole art pixels; the camera pans at screen-pixel precision. Fixed 60 Hz step. |
-| Text | m5x7 or m6x11, rasterised exactly into glyph tables, drawn at whole-number scales (`gfx/label.ts`). |
-| Alpha | 0 or 1. Nothing is ever partly transparent. |
-| Mood | Pastoral, cozy: daylight, nature, settlements; warm and high-key. |
-| Avoid | Bloom and glow, gradients, vignettes, CRT and scanlines, neon, pure black, black outlines on everything, pillow shading, fades through transparency, rotated or stretched sprites, system fonts. |
+|          |                                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Canvas   | 640×360 art pixels. Scaled only by whole numbers, nearest-neighbour; letterbox bars fill the rest (`core/frame.ts`, `core/stage.ts`).                                                            |
+| View     | Two projections on one screen: the **tactical region** is pure overhead; the **world** around it is classic 3/4. Units cross between them. See Projections.                                      |
+| Tiles    | 16×16. 40×22.5 tiles on screen.                                                                                                                                                                  |
+| Actors   | Fit a 32×32 cell. 3/4: about 16 px wide, 24–32 px tall. Overhead: bodies 16–20 px across. Tools and limbs may reach the cell edge.                                                               |
+| Palette  | Resurrect 64, strict (`gfx/palette.ts`). No other colour on screen, ever.                                                                                                                        |
+| Light    | Painted, from the top left, in both projections. Flat clusters, no gradients. Cast shadows fall down-right.                                                                                      |
+| Outlines | 1 px, selective, on actors only (characters, creatures, pickups). None on terrain or props.                                                                                                      |
+| Motion   | Sprites on whole art pixels; the camera pans at screen-pixel precision. Fixed 60 Hz step.                                                                                                        |
+| Text     | m5x7 or m6x11, rasterised exactly into glyph tables, drawn at whole-number scales (`gfx/label.ts`).                                                                                              |
+| Alpha    | 0 or 1. Nothing is ever partly transparent.                                                                                                                                                      |
+| Mood     | Pastoral, cozy: daylight, nature, settlements; warm and high-key.                                                                                                                                |
+| Avoid    | Bloom and glow, gradients, vignettes, CRT and scanlines, neon, pure black, black outlines on everything, pillow shading, fades through transparency, rotated or stretched sprites, system fonts. |
 
 ## Projections
 
 fb draws two projections, side by side on one screen, sharing everything except how upright things are drawn.
 
-| | Tactical region | World |
-|---|---|---|
-| Projection | Pure overhead: straight down, no front faces | Classic 3/4: ground straight down, upright things show their front (south) face |
-| Why | Positions, ranges and adjacency are unambiguous; nothing hides behind anything | Character: faces, doors, buildings, people |
-| Depth | Height layers (section 5) | Upright things y-sorted by their anchor (section 5) |
-| Height shown by | Cast-shadow offset and top-face value | Drawn front faces, plus cast shadows |
+|                 | Tactical region                                                                | World                                                                           |
+| --------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Projection      | Pure overhead: straight down, no front faces                                   | Classic 3/4: ground straight down, upright things show their front (south) face |
+| Why             | Positions, ranges and adjacency are unambiguous; nothing hides behind anything | Character: faces, doors, buildings, people                                      |
+| Depth           | Height layers (section 5)                                                      | Upright things y-sorted by their anchor (section 5)                             |
+| Height shown by | Cast-shadow offset and top-face value                                          | Drawn front faces, plus cast shadows                                            |
 
 - **Shared across both:** the 640×360 grid and scale, 16 px tiles, the palette, the light direction, outline rules, and **ground tiles**. Classic 3/4 already draws ground straight down, so terrain is identical on both sides of the boundary; only upright things change.
 - **The region sits on the world's tile grid.** Its edges fall on 16 px tile lines. A tactical cell is a whole number of tiles (16 or 32 px; to decide with the tactical design).
@@ -62,19 +62,19 @@ fb draws two projections, side by side on one screen, sharing everything except 
 - **Ramps are the unit.** The 64 form 13 ramps, dark to light, each rising in value (tested). Shading, shadow, highlight, hit flash and particle decay all walk a ramp (`darker`/`lighter`). Never darken, lighten, tint or blend in RGB. Pixi `tint`, alpha and blend modes are banned on art because each one invents colours.
 - **Material ramps, starting assignments** (they may change; record changes here):
 
-  | Material | Ramp | Notes |
-  |---|---|---|
-  | Grass | `leaf` | Base at steps 1–3; 4 for sunlit tips |
-  | Dry grass, wheat, straw | `olive` | |
-  | Foliage, canopies | `leaf` + `sage` | `sage` for the shaded side |
-  | Earth, paths, wood | `clay` | |
-  | Stone, walls | `ash`, `sage` | |
-  | Water | `sea`, `sky` | `sky` for depth |
-  | Roof tile, brick | `brick` | |
-  | Skin | `clay` 2–4, `blush` 3–5 | A range across characters |
-  | Cloth | `rose`, `sky`, `plum`, `olive` | |
-  | Flowers | `flame`, `plum`, `blush`, `ash` 4 | Accents, sparingly |
-  | Outlines, deepest shadow | `ink` 0–1 | Never pure black; the palette has none |
+  | Material                 | Ramp                              | Notes                                  |
+  | ------------------------ | --------------------------------- | -------------------------------------- |
+  | Grass                    | `leaf`                            | Base at steps 1–3; 4 for sunlit tips   |
+  | Dry grass, wheat, straw  | `olive`                           |                                        |
+  | Foliage, canopies        | `leaf` + `sage`                   | `sage` for the shaded side             |
+  | Earth, paths, wood       | `clay`                            |                                        |
+  | Stone, walls             | `ash`, `sage`                     |                                        |
+  | Water                    | `sea`, `sky`                      | `sky` for depth                        |
+  | Roof tile, brick         | `brick`                           |                                        |
+  | Skin                     | `clay` 2–4, `blush` 3–5           | A range across characters              |
+  | Cloth                    | `rose`, `sky`, `plum`, `olive`    |                                        |
+  | Flowers                  | `flame`, `plum`, `blush`, `ash` 4 | Accents, sparingly                     |
+  | Outlines, deepest shadow | `ink` 0–1                         | Never pure black; the palette has none |
 
 - **Colour budgets:** a tile uses 8 colours or fewer; an actor 12 or fewer, outline included; a whole screen draws on the 64 and no more.
 - **Value first.** Players read a scene by light and dark before hue. Actors and anything interactive must stand apart from the ground in **grayscale**. Grass sits mid-value, so actors get their contrast from outlines and from value steps away from it.
@@ -85,8 +85,8 @@ fb draws two projections, side by side on one screen, sharing everything except 
 - One light for the whole game: **top left**, high, warm. Every asset agrees.
 - **Form:** shade with flat clusters, 2–4 values per surface, lit on the top-left edges and dark on the bottom-right. Lone pixels are noise; remove them unless they are a deliberate highlight. Avoid pillow shading (darkening every edge toward the outline), banding (parallel stair-steps of colour) and uneven jaggies.
 - **Height in the tactical region (overhead, no front faces):**
-  - *cast shadows:* down-right, offset by `ceil(height / 8)` px, capped at 4 px; shadow length grows with height;
-  - *top-face value:* a raised surface is one ramp step lighter than the surface under it, per storey.
+  - _cast shadows:_ down-right, offset by `ceil(height / 8)` px, capped at 4 px; shadow length grows with height;
+  - _top-face value:_ a raised surface is one ramp step lighter than the surface under it, per storey.
 - **Height in the world (3/4):** upright things show their faces, lit from the top left: **top faces lightest, west faces next, south (front) faces one step darker than the top, east faces darkest.** Each upright thing gets a 1–2 px contact shadow at its base (a ramp step down on the ground, not alpha), plus a down-right cast shadow if it is tall.
 - **Shadows are ramp steps, not black alpha.** Ground under a shadow takes its own ramp's next-darker colour. Until a palette-remap pass exists (a shadow mask that steps the pixels beneath it down their ramp, still pixel-exact), shadows are baked: tiles get shadowed variants.
 - **Lamps and glows:** 2–3 flat rings, each one ramp step darker going outward. Never a translucent circle.
@@ -136,14 +136,14 @@ Every source must end in the same thing: pixels on the 640×360 grid, palette co
   2. **Sample** each cell's most common colour (the mode, never the average, because averaging invents colours).
   3. **Snap** each colour to the palette with `nearest()` (OKLab distance).
   4. **Harden alpha** at 50%: each pixel is fully opaque or fully clear.
-  5. **Fit** the result to its target size *at its own density*. Match the grid to the art: never crush a detailed picture into a tiny sprite. If it doesn't fit 32×32 at its density, regenerate smaller, don't downsample.
+  5. **Fit** the result to its target size _at its own density_. Match the grid to the art: never crush a detailed picture into a tiny sprite. If it doesn't fit 32×32 at its density, regenerate smaller, don't downsample.
   6. **Check** the colour budget, then hand-fix stray pixels and outlines.
 - Reference tools for the pipeline: Pixel Snapper, unfake.js, proper-pixel-art (MIT). Ours is still to be built (`tools/art/snap`).
 - **Consistency:** one style sentence, reused word for word, plus the first approved asset as the reference image for every later request. Judge assets side by side at 1:1 and at game scale.
 - **Style sentences (drafts; fix them once the first asset of each kind is approved).** One per projection, identical except for the view clause, so the two sets stay one world:
-  > World: *Classic three-quarter top-down view, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette.*
+  > World: _Classic three-quarter top-down view, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette._
   >
-  > Tactical: *Pure top-down overhead view, seen straight down, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette.*
+  > Tactical: _Pure top-down overhead view, seen straight down, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette._
 - Image models default to a 3/4 view, which suits the world. Pure overhead must be asked for explicitly and checked on every output. A unit's tactical drawing uses its approved world drawing as the reference image, so the two read as one character. Terrain tiles are usually better drawn in code.
 - Raw generations and prompts live in `art/src/` (outside the bundle). Only snapped results go into the game.
 

@@ -3,13 +3,13 @@ name = "fb"
 version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
-    "alembic>=1.20.1",
-    "fastapi>=0.168.0",
-    "nflreadpy>=0.1.5",
-    "pydantic-settings>=2.16.4",
-    "sqlmodel>=0.0.50",
-    "typer>=0.29.3",
-    "uvicorn[standard]>=0.56.0",
+  "alembic>=1.20.1",
+  "fastapi>=0.168.0",
+  "nflreadpy>=0.1.5",
+  "pydantic-settings>=2.16.4",
+  "sqlmodel>=0.0.50",
+  "typer>=0.29.3",
+  "uvicorn[standard]>=0.56.0",
 ]
 
 [project.scripts]
@@ -34,9 +34,4 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 include = ["src", "tests", "migrations"]
 
 [dependency-groups]
-dev = [
-    "httpx2>=2.18.1",
-    "pytest>=9.2.0",
-    "ruff>=0.17.7",
-    "ty>=1.4.0",
-]
+dev = ["httpx2>=2.18.1", "pytest>=9.2.0", "ruff>=0.17.7", "ty>=1.4.0"]

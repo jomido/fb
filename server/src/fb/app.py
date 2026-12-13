@@ -1,8 +1,12 @@
-"""The app factory: routes are closures over the engine, hub and clock it is given."""
+"""The app factory: routes are closures over the engine, hub and clock it is given.
+
+On start the app resumes unfinished live sessions; on shutdown it saves them.
+"""
 
 import asyncio
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -28,6 +32,7 @@ from fb.messages import (
     ServerMessage,
 )
 from fb.models import Health, SaveIn, SaveOut
+from fb.nfl import durable
 from fb.nfl import sessions as live_sessions
 from fb.nfl.api import nfl_router
 from fb.saves import to_out, valid_slot
@@ -50,8 +55,15 @@ def create_app(
 ) -> FastAPI:
     engine = engine or make_engine(settings.database_url)
     hub = Hub()
-    live = live_sessions.Sessions()
-    app = FastAPI(title="fb", version="0.0.0")
+    live = durable.Live(engine=engine, clock=monotonic, sleep=sleep, now=now)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        durable.resume_all(live)
+        yield
+        await durable.stop_all(live)
+
+    app = FastAPI(title="fb", version="0.0.0", lifespan=lifespan)
 
     def session() -> Iterator[Session]:
         with Session(engine) as s:
@@ -100,22 +112,22 @@ def create_app(
                     case Ping(t=t):
                         await send(socket, Pong(t=t))
                     case Join(session=sid):
-                        joined = live.by_id.get(sid)
+                        joined = durable.find(live, sid)
                         if joined is None:
                             await send(socket, ErrorMessage(message="no such session"))
                         else:
                             joined.subscribers.add(socket)
                             await send(socket, live_sessions.joined(joined))
                     case Leave(session=sid):
-                        if sid in live.by_id:
-                            live.by_id[sid].subscribers.discard(socket)
+                        if sid in live.held.by_id:
+                            live.held.by_id[sid].subscribers.discard(socket)
         except WebSocketDisconnect:
             pass
         finally:
             hub.sockets.discard(socket)
-            live_sessions.leave_all(live, socket)
+            live_sessions.leave_all(live.held, socket)
 
-    app.include_router(nfl_router(session, live, monotonic, sleep))
+    app.include_router(nfl_router(session, live))
     app.openapi = lambda: openapi_with_messages(app)
     return app
 

@@ -112,3 +112,33 @@ def test_eviction_drops_oldest_ended() -> None:
     sessions.evict(live)
     assert len(live.by_id) == sessions.KEEP
     assert "s0" not in live.by_id and "s5" in live.by_id
+
+
+def test_restore_carries_on_from_the_saved_position() -> None:
+    s = sessions.restore(
+        "s1", view([0, 30, 45]), 2.0, False, position=40.0, emitted=2, ended=False, now=500.0
+    )
+    assert sessions.position_of(s, 500.0) == 40.0
+    assert sessions.position_of(s, 505.0) == 50.0  # 5 s at 2x
+    t = FakeTime()
+    t.now = 500.0
+    asyncio.run(sessions.run(s, t.clock, t.sleep, t.send))
+    # play 2 sits at 75: 35 game-seconds on, 17.5 s at 2x. Plays 0 and 1 are not resent.
+    assert t.log == [(517.5, "play 2"), (517.5, "ended")]
+
+
+def test_runner_saves_after_plays_periodically_and_at_the_end() -> None:
+    t = FakeTime()
+    saves: list[tuple[float, int, bool]] = []
+    s = sessions.new_session("s1", view([0, 30]), speed=1.0, trim=False, now=0.0)
+
+    def save(x: sessions.LiveSession) -> None:
+        saves.append((round(t.now, 2), x.emitted, x.ended))
+
+    asyncio.run(sessions.run(s, t.clock, t.sleep, t.send, save=save))
+    assert saves[0] == (0.0, 1, False)  # straight after play 0
+    periodic = [at for at, n, _ in saves[1:-1] if n == 1]
+    assert periodic and all(
+        b - a >= sessions.SAVE_EVERY for a, b in zip([0.0, *periodic], periodic, strict=False)
+    )
+    assert saves[-1] == (30.0, 2, True)

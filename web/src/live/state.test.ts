@@ -97,6 +97,14 @@ describe('applyMessage', () => {
   });
 });
 
+describe('notices', () => {
+  it('shows a server error, and a join clears it', () => {
+    const lost = applyMessage(EMPTY, { type: 'error', message: 'no such session' });
+    expect(situationLine(lost)).toBe('no such session');
+    expect(applyMessage(lost, joined([])).notice).toBeNull();
+  });
+});
+
 describe('text', () => {
   it('formats the clock, quarter and down', () => {
     expect(clockText(754)).toBe('12:34');

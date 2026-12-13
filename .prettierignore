@@ -1,0 +1,3 @@
+# Format from web/ (its config is web/vite.config.ts). Run from the root, vp fmt must touch
+# nothing: the rest is hand-formatted, or generated and compared byte for byte by tests.
+*

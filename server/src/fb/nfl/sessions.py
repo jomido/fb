@@ -1,9 +1,10 @@
 """Live sessions: a selected game played out at broadcast pace, on demand.
 
-The server holds the whole game; a client only ever receives plays whose time
-has come. Anyone with the session id can join; late joiners get every play so
-far, then the rest live. Session state is data; the runner and the publisher
-are the shell, with clock and sleep injected so tests run in fake time.
+The server owns each game: it runs whether or not anyone watches, and clients
+joining or leaving never change it. A client only ever receives plays whose
+time has come; late joiners get every play so far, then the rest live.
+Session state is data; the runner and the publisher are the shell, with
+clock, sleep and save injected so tests run in fake time (durable.py saves).
 """
 
 import asyncio
@@ -23,8 +24,10 @@ Sleep = Callable[[float], Awaitable[None]]
 
 # Longest the runner sleeps at once, so a speed change takes effect promptly.
 TICK = 0.25
-# Most sessions kept; the oldest ended ones go first.
+# Most sessions kept in memory; the oldest ended ones go first (they stay saved).
 KEEP = 64
+# Longest the runner goes without saving its position (a crash loses at most this).
+SAVE_EVERY = 5.0
 
 
 @dataclass
@@ -55,6 +58,24 @@ def new_session(sid: str, view: GameView, speed: float, trim: bool, now: float) 
         trim=trim,
         origin=now,
     )
+
+
+def restore(
+    sid: str,
+    view: GameView,
+    speed: float,
+    trim: bool,
+    position: float,
+    emitted: int,
+    ended: bool,
+    now: float,
+) -> LiveSession:
+    """A saved session, carrying on from `position` game-seconds at `now`."""
+    s = new_session(sid, view, speed, trim, now)
+    s.origin = now - position / s.speed
+    s.emitted = min(emitted, len(s.offsets))
+    s.ended = ended
+    return s
 
 
 def session_out(s: LiveSession) -> SessionOut:
@@ -98,25 +119,40 @@ async def publish(s: LiveSession, message: ServerMessage) -> None:
             s.subscribers.discard(ws)
 
 
+def position_of(s: LiveSession, now: float) -> float:
+    return pacing.position(s.origin, now, s.speed)
+
+
+def no_save(_: LiveSession) -> None:
+    pass
+
+
 async def run(
     s: LiveSession,
     clock: Clock,
     sleep: Sleep,
     send: Callable[[LiveSession, ServerMessage], Awaitable[None]] = publish,
+    save: Callable[[LiveSession], None] = no_save,
 ) -> None:
-    """Emit each play when its time comes, then end."""
+    """Emit each play when its time comes, then end. Saves after each batch of
+    plays, at least every SAVE_EVERY seconds, and at the end."""
     total = len(s.offsets)
+    saved_at = clock()
     while s.emitted < total:
-        at = pacing.position(s.origin, clock(), s.speed)
-        upto = pacing.due(s.offsets, s.emitted, at)
+        before = s.emitted
+        upto = pacing.due(s.offsets, s.emitted, position_of(s, clock()))
         for i in range(s.emitted, upto):
             s.emitted = i + 1
             await send(s, PlayEvent(session=s.id, play=s.view.plays[i]))
         if s.emitted >= total:
             break
-        wait = (s.offsets[s.emitted] - pacing.position(s.origin, clock(), s.speed)) / s.speed
+        if s.emitted > before or clock() - saved_at >= SAVE_EVERY:
+            save(s)
+            saved_at = clock()
+        wait = (s.offsets[s.emitted] - position_of(s, clock())) / s.speed
         await sleep(min(TICK, max(0.0, wait)))
     s.ended = True
+    save(s)
     await send(s, SessionEnded(session=s.id))
 
 
@@ -125,10 +161,19 @@ async def change_speed(s: LiveSession, speed: float, now: float) -> None:
     await publish(s, SpeedChanged(session=s.id, speed=s.speed))
 
 
-def start(sessions: Sessions, s: LiveSession, clock: Clock, sleep: Sleep) -> None:
+def start(
+    sessions: Sessions,
+    s: LiveSession,
+    clock: Clock,
+    sleep: Sleep,
+    save: Callable[[LiveSession], None] = no_save,
+) -> None:
+    """Hold the session and, unless it has ended, run it on the current loop."""
     evict(sessions)
     sessions.by_id[s.id] = s
-    task = asyncio.get_running_loop().create_task(run(s, clock, sleep))
+    if s.ended:
+        return
+    task = asyncio.get_running_loop().create_task(run(s, clock, sleep, save=save))
     sessions.tasks.add(task)
     task.add_done_callback(sessions.tasks.discard)
 

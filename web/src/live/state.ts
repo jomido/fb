@@ -25,6 +25,8 @@ export type LiveState = {
   /** Play text, oldest first, at most FEED_KEEP. */
   readonly feed: readonly string[];
   readonly lastSeq: number;
+  /** A server error to show in place of the situation (e.g. no such session). */
+  readonly notice: string | null;
 };
 
 export const FEED_KEEP = 64;
@@ -40,6 +42,7 @@ export const EMPTY: LiveState = {
   ended: false,
   feed: [],
   lastSeq: -1,
+  notice: null,
 };
 
 const addPlays = (state: LiveState, plays: readonly Play[]): LiveState => {
@@ -77,6 +80,8 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
       return message.session === state.session ? { ...state, speed: message.speed } : state;
     case 'session_ended':
       return message.session === state.session ? { ...state, ended: true } : state;
+    case 'error':
+      return { ...state, notice: message.message };
     default:
       return state;
   }
@@ -98,8 +103,9 @@ export const downText = (down: number, distance: number | null): string =>
 export const scoreLine = (s: LiveState): string =>
   s.home && s.away ? `${s.away.abbr} ${s.awayScore}  ${s.home.abbr} ${s.homeScore}` : '';
 
-/** 'Q2 3:12  3rd & 4 at THR 30  DRV ball', or 'Final'. Missing parts drop out. */
+/** 'Q2 3:12  3rd & 4 at THR 30  DRV ball', or 'Final', or the server's notice. Missing parts drop out. */
 export const situationLine = (s: LiveState): string => {
+  if (s.notice) return s.notice;
   const parts: string[] = [];
   if (s.ended) parts.push('Final');
   const p = s.last;
