@@ -1,0 +1,20 @@
+/**
+ * TEAM COLOURS: each team's identity as palette ramps, keyed by its fictional
+ * abbreviation. Logos draw from these (plus the neutrals: ink for outlines
+ * and darks, ash for whites); jerseys and UI will too. No two teams share a
+ * primary and secondary pair (colours.test.ts).
+ */
+
+import type { RampName } from '../gfx/palette';
+
+export type TeamColours = {
+  readonly primary: RampName;
+  readonly secondary: RampName;
+};
+
+/** Ramps any team may use: outlines, darks and whites. */
+export const NEUTRALS: readonly RampName[] = ['ink', 'ash'];
+
+export const TEAM_COLOURS: Readonly<Record<string, TeamColours>> = {
+  BBB: { primary: 'sky', secondary: 'clay' },
+};

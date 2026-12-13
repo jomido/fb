@@ -175,3 +175,15 @@ Agents are good at checking numbers and bad at noticing what looks off, so the r
   - a grayscale toggle shows actors and hazards apart.
 - **Review:** crop the busiest area at 1× and zoomed, and have someone (or an agent) who hasn't seen the game list problems against these rules.
 - The first working version is a blockout, not the deliverable. Polish comes in rounds over something that already works.
+
+## 10. Team logos
+
+One per team, judged in the lab (`/lab.html` under `vp dev`; dev only, never built). Decided with Jon, 2026-12-13.
+
+- **64×64**, imagery only, never text. The picture is the team's nickname (Bluebirds: a bluebird). A free silhouette on clear, not a badge.
+- **Team colours are data** (`teams/colours.ts`): a primary and a secondary ramp per team, no two teams sharing a pair. A logo draws only from its two ramps plus `ink` and `ash`; jerseys and UI will reuse them.
+- **Outline: named exception.** Logos are emblems, not actors, but carry a full 1 px `ink` 0 outline so they read on grass, light UI and dark UI. Inside, seams and shadow lines are ramp steps, as on actors.
+- **Budget: 12 colours**, outline included, as for actors. Light, shading and lone-pixel rules as in 4.
+- **Authored as pixel maps** (`gfx/pixmap.ts`): one string per row, a legend of `ramp()` colours, `.` clear. `teams/logos.test.ts` checks size, budget, ramps, outline, and that each logo's key and nickname match `server/curated/teams.json`.
+- Keyed by the fictional abbreviation, which is what the wire sends; real team codes never appear in client code.
+- Logos are drawn for 64 px and never scaled down. A scoreboard-sized mark would be its own drawing.
