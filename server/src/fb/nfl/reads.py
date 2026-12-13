@@ -1,54 +1,49 @@
-"""Imperative shell: load what live.py needs from the DB."""
+"""Imperative shell: load what clients and sessions need from the DB."""
 
 from sqlmodel import Session, col, select
 
-from fb.nfl.live import GameView, build_view, game_out
-from fb.nfl.models import (
-    CatalogGame,
-    Franchise,
-    Person,
-    Play,
-    PlayParticipant,
-    RosterEntry,
-    Stadium,
-)
+from fb.nfl.live import game_out
+from fb.nfl.models import BuiltGame, CatalogGame, Franchise, Stadium
+from fb.nfl.timeline import Timeline
 from fb.nfl.wire import GameOut
 
 
-def _franchises(session: Session) -> dict[str, Franchise]:
+def franchises(session: Session) -> dict[str, Franchise]:
     return {f.key: f for f in session.exec(select(Franchise))}
 
 
+def latest_build(session: Session, game_id: str) -> BuiltGame | None:
+    return session.exec(
+        select(BuiltGame).where(BuiltGame.game_id == game_id).order_by(col(BuiltGame.id).desc())
+    ).first()
+
+
 def selected_games(session: Session) -> list[GameOut]:
-    franchises = _franchises(session)
+    """Selected games that have a build, newest first."""
+    teams = franchises(session)
     stadiums = {s.id: s for s in session.exec(select(Stadium))}
+    built = set(session.exec(select(BuiltGame.game_id)))
     games = session.exec(
         select(CatalogGame)
-        .where(
-            CatalogGame.selected,
-            col(CatalogGame.ref).is_not(None),
-            col(CatalogGame.plays_imported_at).is_not(None),
-        )
+        .where(CatalogGame.selected, col(CatalogGame.ref).is_not(None))
         .order_by(col(CatalogGame.season).desc(), col(CatalogGame.week).desc())
     )
-    return [game_out(g, franchises, stadiums.get(g.stadium_id or "")) for g in games]
+    return [
+        game_out(g, teams, stadiums.get(g.stadium_id or "")) for g in games if g.game_id in built
+    ]
 
 
-def game_view(session: Session, ref: str) -> GameView | None:
+def current_build(session: Session, ref: str) -> tuple[int, Timeline] | None:
+    """The newest build of the selected game with this public ref."""
     game = session.exec(select(CatalogGame).where(CatalogGame.ref == ref)).first()
-    if game is None or game.plays_imported_at is None:
+    if game is None or not game.selected:
         return None
-    plays = session.exec(select(Play).where(Play.game_id == game.game_id)).all()
-    parts = session.exec(
-        select(PlayParticipant).where(PlayParticipant.game_id == game.game_id)
-    ).all()
-    roster = session.exec(
-        select(RosterEntry).where(
-            RosterEntry.season == game.season,
-            col(RosterEntry.franchise).in_([game.home, game.away]),
-        )
-    ).all()
-    ids = {p.person_id for p in parts} | {r.person_id for r in roster}
-    people = {p.id: p for p in session.exec(select(Person).where(col(Person.id).in_(list(ids))))}
-    stadium = session.get(Stadium, game.stadium_id) if game.stadium_id else None
-    return build_view(game, plays, parts, people, roster, _franchises(session), stadium)
+    row = latest_build(session, game.game_id)
+    if row is None or row.id is None:
+        return None
+    return row.id, Timeline.model_validate(row.timeline)
+
+
+def build_by_id(session: Session, built_id: int) -> Timeline | None:
+    row = session.get(BuiltGame, built_id)
+    return Timeline.model_validate(row.timeline) if row else None

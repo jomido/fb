@@ -60,6 +60,8 @@ class PlayOut(BaseModel):
     home_score: int | None
     away_score: int | None
     home_wp: float | None
+    home_timeouts: int | None = None  # remaining, after this play
+    away_timeouts: int | None = None
     players: list[PlayerRole]
 
 

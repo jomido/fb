@@ -4,17 +4,17 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
-from fb.nfl import ingest
+from fb.nfl import build, ingest
 from fb.nfl.models import (
+    BuiltGame,
     CatalogGame,
     Franchise,
+    GameSource,
     Person,
-    Play,
-    PlayParticipant,
     RosterEntry,
     Stadium,
 )
-from tests.nfl.fixtures import REAL_NAMES, pbp_rows, roster_rows, schedule_row
+from tests.nfl.fixtures import GAME, REAL_NAMES, pbp_rows, roster_rows, schedule_row
 
 NOW = datetime(2026, 12, 13, tzinfo=UTC)
 
@@ -36,27 +36,29 @@ def test_catalog_refresh_creates_identities_and_keeps_selection(engine: Engine) 
         assert len(s.exec(select(Franchise)).all()) == 32
         assert {p.kind for p in s.exec(select(Person))} == {"coach", "referee"}
         assert s.get(Stadium, "LON00") is not None
-        game = s.get(CatalogGame, "2019_05_OAK_CHI")
+        game = s.get(CatalogGame, GAME)
         assert game is not None
         game.selected = True
         s.add(game)
         s.commit()
         ingest.refresh_catalog(s, [schedule_row(home_score=22)])
-        again = s.get(CatalogGame, "2019_05_OAK_CHI")
+        again = s.get(CatalogGame, GAME)
         assert again is not None and again.selected and again.home_score == 22
 
 
-def test_import_game(engine: Engine) -> None:
+def test_import_game_captures_builds_and_selects(engine: Engine) -> None:
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
-        assert ingest.import_game(s, "2019_05_OAK_CHI", pbp_rows(), roster_rows(), NOW) == 3
-        game = s.get(CatalogGame, "2019_05_OAK_CHI")
-        assert game is not None and game.selected and game.plays_imported_at is not None
-        assert len(s.exec(select(Play)).all()) == 3
-        assert len(s.exec(select(PlayParticipant)).all()) == 3
+        result = ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
+        assert isinstance(result, BuiltGame) and result.version == build.VERSION
+        game = s.get(CatalogGame, GAME)
+        assert game is not None and game.selected and game.ref
+        source = s.get(GameSource, GAME)
+        assert source is not None and len(source.rows) == len(pbp_rows())
+        assert result.source_digest == source.digest
         players = {p.id for p in s.exec(select(Person).where(Person.kind == "player"))}
         # Participants plus this week's roster for the two teams; not week 6, not GB.
-        assert players == {"00-0000001", "00-0000002", "00-0000003", "00-0000004"}
+        assert players == {f"00-000000{n}" for n in range(1, 8)}
         roster = s.exec(select(RosterEntry)).all()
         assert {(r.franchise, r.person_id) for r in roster} == {
             ("LV", "00-0000001"), ("LV", "00-0000004"), ("CHI", "00-0000002"),
@@ -65,14 +67,35 @@ def test_import_game(engine: Engine) -> None:
         assert len(set(lv)) == len(lv) and all(20 <= n < 50 for n in lv)
 
 
-def test_reimport_replaces_plays_and_keeps_names(engine: Engine) -> None:
+def test_a_failed_build_stores_nothing_and_keeps_the_last_good_one(engine: Engine) -> None:
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
-        ingest.import_game(s, "2019_05_OAK_CHI", pbp_rows(), roster_rows(), NOW)
+        good = ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
+        assert isinstance(good, BuiltGame)
+        ingest.refresh_catalog(s, [schedule_row(home_score=13)])
+        failed = ingest.build_game(s, GAME, NOW)
+        assert isinstance(failed, build.Failed)
+        assert failed.errors == ["the plays end 10-15, the result was 13-15"]
+        assert [b.id for b in s.exec(select(BuiltGame))] == [good.id]
+
+
+def test_an_unselected_game_that_fails_stays_unselected(engine: Engine) -> None:
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row(home_score=13)])
+        assert isinstance(ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW), build.Failed)
+        game = s.get(CatalogGame, GAME)
+        assert game is not None and not game.selected
+        assert s.get(GameSource, GAME) is not None  # captured: a later method may build it
+
+
+def test_reimport_keeps_names(engine: Engine) -> None:
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
         before = {p.id: (p.first, p.last) for p in s.exec(select(Person))}
-        ingest.import_game(s, "2019_05_OAK_CHI", pbp_rows(), roster_rows(), NOW)
-        assert len(s.exec(select(Play)).all()) == 3
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
         assert {p.id: (p.first, p.last) for p in s.exec(select(Person))} == before
+        assert len(s.exec(select(BuiltGame)).all()) == 2
 
 
 def test_banned_names_are_never_generated(engine: Engine) -> None:
@@ -81,7 +104,7 @@ def test_banned_names_are_never_generated(engine: Engine) -> None:
     first = " ".join(person_name("00-0000001", set())).casefold()
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
-        ingest.import_game(s, "2019_05_OAK_CHI", pbp_rows(), roster_rows(), NOW, frozenset({first}))
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW, frozenset({first}))
         p = s.get(Person, "00-0000001")
         assert p is not None and f"{p.first} {p.last}".casefold() != first
 
@@ -89,7 +112,7 @@ def test_banned_names_are_never_generated(engine: Engine) -> None:
 def test_no_real_name_or_play_text_reaches_the_database(engine: Engine) -> None:
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
-        ingest.import_game(s, "2019_05_OAK_CHI", pbp_rows(), roster_rows(), NOW)
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
     everything = dump(engine).casefold()
     for name in (*REAL_NAMES, "Realname", "Real Famous Stadium", "right tackle"):
         assert name.casefold() not in everything, name

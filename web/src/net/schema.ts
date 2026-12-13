@@ -109,7 +109,70 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BreakEvent */
+        BreakEvent: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "halftime" | "quarter" | "timeout" | "two_minute_warning" | "review" | "injury" | "suspension" | "tv";
+            /** Session */
+            session: string;
+            /**
+             * Side
+             * @default null
+             */
+            side: ("home" | "away") | null;
+            /** Started */
+            started: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "break";
+        };
+        /** BreakState */
+        BreakState: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "halftime" | "quarter" | "timeout" | "two_minute_warning" | "review" | "injury" | "suspension" | "tv";
+            /**
+             * Side
+             * @default null
+             */
+            side: ("home" | "away") | null;
+        };
         ClientMessage: components["schemas"]["Ping"] | components["schemas"]["Join"] | components["schemas"]["Leave"];
+        /**
+         * ClockEvent
+         * @description The game clock starting or stopping. Clients count down while it runs.
+         */
+        ClockEvent: {
+            /** Clock */
+            clock: number;
+            /** Qtr */
+            qtr: number;
+            /** Running */
+            running: boolean;
+            /** Session */
+            session: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "clock";
+        };
+        /** ClockState */
+        ClockState: {
+            /** Clock */
+            clock: number;
+            /** Qtr */
+            qtr: number;
+            /** Running */
+            running: boolean;
+        };
         /** ErrorMessage */
         ErrorMessage: {
             /** Message */
@@ -212,6 +275,11 @@ export interface components {
         PlayOut: {
             /** Away Score */
             away_score: number | null;
+            /**
+             * Away Timeouts
+             * @default null
+             */
+            away_timeouts: number | null;
             /** Clock */
             clock: number | null;
             /** Distance */
@@ -220,6 +288,11 @@ export interface components {
             down: number | null;
             /** Home Score */
             home_score: number | null;
+            /**
+             * Home Timeouts
+             * @default null
+             */
+            home_timeouts: number | null;
             /** Home Wp */
             home_wp: number | null;
             /** Kind */
@@ -315,7 +388,7 @@ export interface components {
              */
             updated_at: string;
         };
-        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
+        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["BreakEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */
         SessionEnded: {
             /** Session */
@@ -343,9 +416,14 @@ export interface components {
         };
         /**
          * SessionJoined
-         * @description Sent on join: the session, its roster, and every play so far (never one ahead).
+         * @description The whole game so far, never a moment ahead: sent on every join, so a
+         *     client that fell behind (a reconnect) is simply refreshed in full.
          */
         SessionJoined: {
+            /** @default null */
+            brk: components["schemas"]["BreakState"] | null;
+            /** @default null */
+            clock: components["schemas"]["ClockState"] | null;
             /** Plays */
             plays: components["schemas"]["PlayOut"][];
             /** Roster */

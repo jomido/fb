@@ -1,0 +1,674 @@
+"""Source rows to a built game (timeline.Timeline). Pure.
+
+The builder explains the game clock from the data; it never simulates the
+rules. For every gap between two rows it knows how far the clock moved and how
+much real time passed, and it places the running time by one rule:
+
+- the clock runs while the ball is live (the play's real length, from
+  end_clock_time, or DEFAULT_PLAY when nflverse lacks it);
+- any further run-off happens just before the next snap (the clock restarting
+  when the ball is set, or simply running throughout);
+- in between, the clock is stopped, and the stop gets a reason from the row
+  that caused it.
+
+Plus what the data never states: quarter ends are placed where the clock ran
+out, and the two-minute warning stops the clock at 2:00 (or at the end of the
+play that crossed it).
+
+Checks that the data obeys the method are facts (the clock, timeouts, scores):
+a failed one means no build, and a list of reasons. Labels the data does not
+state (why a stop happened, TV breaks) are warnings. Bump VERSION whenever
+the output for the same source would change.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from fb.nfl import transform
+from fb.nfl.live import game_out, yardline_text
+from fb.nfl.models import CatalogGame, Franchise, Play, PlayParticipant, RosterEntry, Stadium
+from fb.nfl.text import describe
+from fb.nfl.timeline import (
+    Break,
+    BreakKind,
+    BreakMoment,
+    ClockMoment,
+    ClockSpan,
+    Moment,
+    PlayMoment,
+    Stop,
+    StopReason,
+    Timeline,
+)
+from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
+
+VERSION = 1
+
+DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
+MAX_PLAY = 60.0  # longer than this, end_clock_time is a glitch: use DEFAULT_PLAY
+TOLERANCE = (
+    2.5  # the clock may beat real time by this much (p99.5 of 2025 is 1.9s); +1s for coarse times
+)
+SLACK = 3.0  # a gap this close to the clock's run-off is one continuous run (timestamp noise)
+BACKWARDS = 1.0  # real time may go backwards this much between rows (coarse times)
+TV_BREAK = 100.0  # a stop this long, not otherwise explained, is a TV break
+LONG_INJURY = 60.0  # an injury stop this long is a break
+WARNING_AT = 120.0  # the two-minute warning
+QUARTER = 900
+
+SNAPS = frozenset({
+    "PASS", "RUSH", "SACK", "INTERCEPTION", "KICK_OFF", "PUNT", "FIELD_GOAL", "XP_KICK", "PAT2",
+    "FUMBLE_RECOVERED_BY_OPPONENT", "FREE_KICK",
+})  # fmt: skip
+
+Kind = Literal["snap", "foul", "timeout", "start", "quarter_end", "game_end", "comment"]
+
+
+class BuildError(Exception):
+    """The data does not fit the method."""
+
+
+@dataclass
+class Placed:
+    play: Play
+    kind: Kind
+    at: float = 0.0
+    dur: float = 0.0  # seconds the ball was live
+
+
+@dataclass
+class Built:
+    timeline: Timeline
+
+
+@dataclass
+class Failed:
+    errors: list[str]
+    warnings: list[str] = field(default_factory=list)
+
+
+def mmss(seconds: float) -> str:
+    s = max(0, round(seconds))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def where(p: Play) -> str:
+    return f"Q{p.qtr} {mmss(p.clock or 0)} (play {p.play_id})"
+
+
+def kind_of(p: Play) -> Kind:
+    t = p.play_type_nfl
+    if t in SNAPS:
+        return "snap"
+    if t in ("PENALTY", "UNSPECIFIED"):
+        # Pre-snap fouls cancel the play; anything else is a play (fakes from kick formation).
+        if p.play_type == "no_play":
+            return "foul"
+        if p.play_type is not None:
+            return "snap"
+    match t:
+        case "TIMEOUT":
+            return "timeout"
+        case "GAME_START":
+            return "start"
+        case "END_QUARTER":
+            return "quarter_end"
+        case "END_GAME":
+            return "game_end"
+        case "COMMENT":
+            return "comment"
+    raise BuildError(f"{where(p)}: unknown row type {t!r} (play_type {p.play_type!r})")
+
+
+def duration(p: Play, kind: Kind) -> float:
+    if kind != "snap":
+        return 0.0
+    if p.wallclock and p.end_wallclock:
+        live = (p.end_wallclock - p.wallclock).total_seconds()
+        if 0 < live <= MAX_PLAY:
+            return live
+    return DEFAULT_PLAY
+
+
+def in_order(plays: Sequence[Play]) -> list[Play]:
+    """Rows in the order they happened.
+
+    nflverse's order is the authority for everything but timeouts, grouped by
+    quarter (a quarter's first play can be listed before the previous quarter's
+    end). A timeout row is listed late, after the snap it preceded, but its real
+    time is right: it goes before the first row of its quarter that happened
+    after it. Rows without a clock reading (comments) carry the one before.
+    """
+    rows: list[Play] = []
+    qtr, clock = 1, QUARTER
+    for p in plays:
+        qtr = p.qtr or qtr
+        clock = p.clock if p.clock is not None else clock
+        rows.append(p.model_copy(update={"qtr": qtr, "clock": clock}))
+    main = sorted((p for p in rows if p.play_type_nfl != "TIMEOUT"), key=lambda p: p.qtr or 0)
+    for t in (p for p in rows if p.play_type_nfl == "TIMEOUT"):
+        later = (
+            i for i, p in enumerate(main)
+            if p.qtr == t.qtr and p.wallclock and t.wallclock and p.wallclock > t.wallclock
+        )  # fmt: skip
+        at = next(later, None)
+        if at is None:  # nothing later in its quarter: before its quarter's end row
+            ends = [
+                i for i, p in enumerate(main)
+                if p.qtr == t.qtr and p.play_type_nfl in ("END_QUARTER", "END_GAME")
+            ]  # fmt: skip
+            at = ends[0] if ends else sum(1 for p in main if (p.qtr or 0) <= (t.qtr or 0))
+        main.insert(at, t)
+    return [p.model_copy(update={"seq": seq}) for seq, p in enumerate(main)]
+
+
+def coarse(p: Play) -> bool:
+    """A whole-second timestamp: hand-entered, and less reliable."""
+    return p.wallclock is not None and p.wallclock.microsecond == 0
+
+
+def fits(x: Placed, y: Play, y_at: float) -> bool:
+    """Can y happen at y_at, after x? Real time runs forward, and the clock never beats it."""
+    slack = TOLERANCE + (1.0 if coarse(x.play) or coarse(y) else 0.0)
+    if y_at < x.at - BACKWARDS:
+        return False
+    if x.play.qtr != y.qtr:
+        return True
+    return float((x.play.clock or 0) - (y.clock or 0)) <= y_at - x.at + slack
+
+
+def place(plays: Sequence[Play], warnings: list[str]) -> list[Placed]:
+    """Each row on the broadcast time axis (seconds from the first timed row).
+
+    A timestamp is trusted when it fits the row before and doesn't break the
+    next timed row (which fits without it). An untrusted one, and untimed rows,
+    go where the clock implies: after the row before, once its run-off and its
+    play are done. Repairs are warnings.
+    """
+    rows = [Placed(p, kind_of(p)) for p in plays]
+    for r in rows:
+        r.dur = duration(r.play, r.kind)
+    # Time zero is the first timed row, as listed: a garbage stamp elsewhere
+    # (hours early) must not move it.
+    t0 = next((r.play.wallclock for r in rows if r.play.wallclock), None)
+    if t0 is None:
+        raise BuildError("no row has a real time")
+
+    def raw(p: Play) -> float | None:
+        return (p.wallclock - t0).total_seconds() if p.wallclock else None
+
+    for i, r in enumerate(rows):
+        prev = rows[i - 1] if i else None
+        at = raw(r.play)
+        if prev is None:
+            r.at = at or 0.0
+            continue
+        nxt = next((x.play for x in rows[i + 1 :] if x.play.wallclock), None)
+        nxt_at = raw(nxt) if nxt else None
+        if at is not None:
+            here = Placed(r.play, r.kind, at, r.dur)
+            breaks_next = (
+                nxt is not None and nxt_at is not None
+                and not fits(here, nxt, nxt_at) and fits(prev, nxt, nxt_at)
+            )  # fmt: skip
+            if fits(prev, r.play, at) and not breaks_next:
+                r.at = max(at, prev.at)
+                continue
+            warnings.append(f"{where(r.play)}: its real time does not fit; placed by the clock")
+        if r.kind == "comment":
+            r.at = nxt_at if r.play.resumed and nxt_at is not None else prev.at + prev.dur
+        else:
+            ran = (
+                float((prev.play.clock or 0) - (r.play.clock or 0))
+                if prev.play.qtr == r.play.qtr
+                else 0.0
+            )
+            r.at = prev.at + max(ran, prev.dur)
+        if nxt is not None and nxt_at is not None and r.at > nxt_at and fits(prev, nxt, nxt_at):
+            r.at = nxt_at
+        r.at = max(r.at, prev.at)
+    return rows
+
+
+def quarter_length(game: CatalogGame, qtr: int) -> set[int]:
+    if qtr <= 4:
+        return {QUARTER}
+    # Regular-season overtime has been 10 minutes since 2017; playoff overtime is 15.
+    return {600} if game.game_type == "REG" and game.season >= 2017 else {QUARTER}
+
+
+def stop_reason(r: Placed) -> StopReason:
+    p = r.play
+    if r.kind == "timeout":
+        return "timeout"
+    if r.kind == "foul":
+        return "foul"
+    if r.kind == "comment":
+        return "suspension"
+    if p.replay:
+        return "review"
+    if (
+        p.touchdown
+        or p.safety
+        or p.field_goal_result == "made"
+        or p.play_type_nfl in ("XP_KICK", "PAT2")
+    ):
+        return "score"
+    if p.penalty:
+        return "foul"
+    if p.incomplete_pass:
+        return "incomplete"
+    if p.out_of_bounds:
+        return "out_of_bounds"
+    if (
+        p.interception
+        or p.fumble_lost
+        or p.fourth_down_failed
+        or p.play_type_nfl in ("PUNT", "KICK_OFF", "FIELD_GOAL")
+    ):
+        return "change_of_possession"
+    if p.qb_spike:
+        return "spike"
+    if p.injury:
+        return "injury"
+    return "unknown"
+
+
+@dataclass
+class Gap:
+    spans: list[ClockSpan]
+    warning_at: float | None = None  # the two-minute warning, if it fell in this gap
+
+
+def gap(a: Placed, b: Placed, warn: bool) -> Gap:
+    """How the clock ran between two rows of one quarter."""
+    qtr, ca, cb = a.play.qtr or 0, float(a.play.clock or 0), float(b.play.clock or 0)
+    dc, dw = ca - cb, b.at - a.at
+    if dc < 0:
+        raise BuildError(f"{where(b.play)}: the clock went up, from {mmss(ca)} to {mmss(cb)}")
+    if dc > dw + TOLERANCE + (1.0 if coarse(a.play) or coarse(b.play) else 0.0):
+        raise BuildError(f"{where(b.play)}: the clock ran {dc:.0f}s in {dw:.1f}s of real time")
+    if dc == 0:
+        return Gap([])
+
+    def span(start: float, end: float, c_from: float, c_to: float) -> ClockSpan:
+        return ClockSpan(qtr=qtr, start=start, end=end, clock_from=c_from, clock_to=c_to)
+
+    if dw - dc <= SLACK:
+        spans = [span(a.at, b.at, ca, cb)]  # one run, snap to snap
+    else:
+        live = min(a.dur, dc)
+        rest = dc - live
+        spans = []
+        if live > 0:
+            spans.append(span(a.at, a.at + live, ca, ca - live))
+        if rest > 0:
+            spans.append(span(b.at - rest, b.at, ca - live, cb))
+
+    if not (warn and ca > WARNING_AT >= cb):
+        return Gap(spans)
+    if a.kind == "snap" and stop_reason(a) == "unknown":
+        # Nothing stopped the clock after the play: it ran on from the snap and
+        # stopped at 2:00, or at the end of the play if the ball was still live.
+        reach = a.at + (ca - WARNING_AT)
+        cut = min(max(reach, a.at + a.dur), b.at)
+        cut_clock = max(ca - (cut - a.at), cb)
+        kept = [span(a.at, cut, ca, cut_clock)]
+        left = cut_clock - cb
+        if left > 0:
+            kept.append(span(max(cut, b.at - left), b.at, cut_clock, cb))
+        return Gap(kept, warning_at=cut)
+    # The two-minute warning: the clock stops at 2:00, or at the end of a play
+    # that was live when it got there. Any later run-off restarts before the snap.
+    for i, s in enumerate(spans):
+        if not s.clock_from > WARNING_AT >= s.clock_to:
+            continue
+        rate = (s.end - s.start) / (s.clock_from - s.clock_to)
+        t = s.start + (s.clock_from - WARNING_AT) * rate
+        play_end = a.at + a.dur
+        cut = min(s.end, play_end) if a.kind == "snap" and t < play_end else t
+        cut_clock = s.clock_from - (cut - s.start) / rate
+        kept = (
+            [*spans[:i], span(s.start, cut, s.clock_from, cut_clock)]
+            if cut > s.start
+            else spans[:i]
+        )
+        left = cut_clock - cb
+        if left > 0:
+            kept.append(span(max(cut, b.at - left), b.at, cut_clock, cb))
+        return Gap(kept, warning_at=cut)
+    return Gap(spans)
+
+
+def stopped(spans: Sequence[ClockSpan], start: float, end: float) -> list[tuple[float, float]]:
+    """The stretches of [start, end] when no span ran."""
+    out: list[tuple[float, float]] = []
+    t = start
+    for s in sorted(spans, key=lambda s: s.start):
+        if s.start > t:
+            out.append((t, s.start))
+        t = max(t, s.end)
+    if end > t:
+        out.append((t, end))
+    return [(a, b) for a, b in out if b - a > 0.5]
+
+
+def side_of(game: CatalogGame, key: str | None) -> Side | None:
+    return "home" if key == game.home else "away" if key == game.away else None
+
+
+def check_timeouts(
+    game: CatalogGame, rows: Sequence[Placed], warnings: list[str]
+) -> list[tuple[int, int] | None]:
+    """Timeouts remaining after each row, checked: they drop by one on a team's
+    timeout (or a lost challenge), and reset only at the half and in overtime."""
+    out: list[tuple[int, int] | None] = []
+    state: tuple[int, int] | None = None
+    last_qtr = 0
+    for r in rows:
+        p = r.play
+        q = p.qtr or last_qtr
+        reset = (q != last_qtr and q in (1, 3)) or (q >= 5 and q != last_qtr)
+        last_qtr = q
+        if p.home_timeouts is None or p.away_timeouts is None:
+            out.append(state)
+            continue
+        new = (p.home_timeouts, p.away_timeouts)
+        if not all(0 <= n <= 3 for n in new):
+            raise BuildError(f"{where(p)}: timeouts remaining out of range: {new}")
+        if state is None or reset:
+            state = new
+            out.append(state)
+            continue
+        drop = (state[0] - new[0], state[1] - new[1])
+        if r.kind == "timeout":
+            side = side_of(game, p.timeout_team)
+            expect = (1, 0) if side == "home" else (0, 1) if side == "away" else (0, 0)
+            if drop == (0, 0) and expect != (0, 0):
+                warnings.append(f"{where(p)}: a timeout by {side} was not charged")
+            elif drop != expect:
+                raise BuildError(
+                    f"{where(p)}: a timeout by {side or 'officials'} "
+                    f"moved timeouts {state} -> {new}"
+                )
+        elif drop != (0, 0):
+            if sorted(drop) != [0, 1]:
+                raise BuildError(
+                    f"{where(p)}: timeouts changed without a timeout: {state} -> {new}"
+                )
+            if not p.replay:  # a lost challenge costs one; otherwise the row is missing
+                warnings.append(f"{where(p)}: a timeout was charged with no timeout row")
+        state = new
+        out.append(state)
+    return out
+
+
+def check_scores(game: CatalogGame, rows: Sequence[Placed]) -> list[tuple[int, int]]:
+    """The score after each row. Only snaps and fouls carry it (other rows can be
+    stale); it never goes down, and it ends at the catalog's final score."""
+    score = (0, 0)
+    out: list[tuple[int, int]] = []
+    for r in rows:
+        p = r.play
+        if r.kind in ("snap", "foul") and p.home_score is not None and p.away_score is not None:
+            new = (p.home_score, p.away_score)
+            if new[0] < score[0] or new[1] < score[1]:
+                raise BuildError(f"{where(p)}: the score went down, {score} -> {new}")
+            score = new
+        out.append(score)
+    final = (game.home_score, game.away_score)
+    if final != score:
+        raise BuildError(
+            f"the plays end {score[0]}-{score[1]}, the result was {final[0]}-{final[1]}"
+        )
+    return out
+
+
+def trim_map(stops: Sequence[tuple[float, float]], cap: float) -> Callable[[float], float]:
+    """Broadcast time with every stop longer than `cap` cut to `cap` (dead-time trim)."""
+    long = sorted((s, e) for s, e in stops if e - s > cap)
+
+    def f(t: float) -> float:
+        cut = 0.0
+        for s, e in long:
+            if t <= s + cap:
+                break
+            cut += min(t, e) - (s + cap)
+        return t - cut
+
+    return f
+
+
+def build(
+    game: CatalogGame,
+    source: list[transform.Row],
+    franchises: Mapping[str, Franchise],
+    stadium: Stadium | None,
+    name_of: Callable[[str], tuple[str, str] | None],
+    roster: Sequence[RosterEntry] = (),
+) -> Built | Failed:
+    """The game as fb plays it, or why it can't be built. `name_of` gives a
+    person's fictional (full, short) name."""
+    plays, parts = transform.game_plays(list(source))
+    warnings: list[str] = []
+    try:
+        rows = place(in_order(plays), warnings)
+        timeouts = check_timeouts(game, rows, warnings)
+        scores = check_scores(game, rows)
+        spans, stops, breaks, warns = clock(game, rows)
+        warnings += warns
+    except BuildError as e:
+        return Failed([str(e)], warnings)
+
+    roster_out, refs = players(game, parts, roster, name_of)
+    by_play: dict[int, list[PlayParticipant]] = {}
+    for part in parts:
+        by_play.setdefault(part.play_id, []).append(part)
+    nick = {k: f.nickname for k, f in franchises.items()}
+    abbrs = {k: f.abbr for k, f in franchises.items()}
+
+    plays_out: list[PlayOut] = []
+    for i, r in enumerate(rows):
+        p = r.play
+        mine = [x for x in by_play.get(p.play_id, []) if x.person_id in refs]
+        who = {x.role: short for x in mine if (short := (name_of(x.person_id) or ("", ""))[1])}
+        t = timeouts[i]
+        plays_out.append(
+            PlayOut(
+                seq=p.seq,
+                qtr=p.qtr,
+                clock=p.clock,
+                down=p.down,
+                distance=p.ydstogo,
+                yardline=yardline_text(p.yardline_100, p.posteam, p.defteam, abbrs),
+                possession=side_of(game, p.posteam),
+                kind=(p.play_type_nfl or p.play_type or "play").lower(),
+                text=describe(p, who, nick),
+                yards=p.yards_gained,
+                scoring=(
+                    p.touchdown
+                    or p.safety
+                    or p.field_goal_result == "made"
+                    or p.extra_point_result == "good"
+                    or p.two_point_conv_result == "success"
+                ),
+                home_score=scores[i][0],
+                away_score=scores[i][1],
+                home_wp=p.home_wp,
+                home_timeouts=t[0] if t else None,
+                away_timeouts=t[1] if t else None,
+                players=[PlayerRole(ref=refs[x.person_id], role=x.role) for x in mine],
+            )
+        )
+
+    moments = moments_of(rows, spans, breaks)
+    return Built(
+        Timeline(
+            version=VERSION,
+            game=game_out(game, franchises, stadium),
+            roster=roster_out,
+            plays=plays_out,
+            moments=moments,
+            clock=spans,
+            stops=stops,
+            breaks=breaks,
+            warnings=warnings,
+            end=max((m.at for m in moments), default=0.0),
+        )
+    )
+
+
+def clock(
+    game: CatalogGame, rows: Sequence[Placed]
+) -> tuple[list[ClockSpan], list[Stop], list[Break], list[str]]:
+    """The running clock, every stop with its reason, and the breaks."""
+    spans: list[ClockSpan] = []
+    stops: list[Stop] = []
+    breaks: list[Break] = []
+    warnings: list[str] = []
+    warned: set[int] = set()
+    seen_quarters: set[int] = set()
+    suspended_at: float | None = None
+
+    for i, r in enumerate(rows):
+        p = r.play
+        q = p.qtr or 0
+        if r.kind not in ("start", "comment") and q not in seen_quarters:
+            seen_quarters.add(q)
+            if p.clock not in quarter_length(game, q):
+                raise BuildError(f"{where(p)}: quarter {q} starts at {mmss(p.clock or 0)}")
+        if r.kind == "comment":
+            if p.suspended:
+                suspended_at = r.at
+            elif p.resumed and suspended_at is not None:
+                breaks.append(Break(kind="suspension", start=suspended_at, end=r.at))
+                suspended_at = None
+        if i + 1 == len(rows):
+            break
+        b = rows[i + 1]
+        if r.kind == "start" or b.kind == "start":
+            continue
+        if (b.play.qtr or 0) != q:
+            if r.kind != "quarter_end" or (p.clock or 0) != 0:
+                raise BuildError(f"{where(p)}: quarter {q} does not end at 0:00")
+            reason: StopReason = "halftime" if q == 2 else "quarter_end"
+            stops.append(Stop(qtr=q, start=r.at, end=b.at, reason=reason))
+            kind: BreakKind = "halftime" if q == 2 else "quarter"
+            if b.at > r.at:
+                breaks.append(Break(kind=kind, start=r.at, end=b.at))
+            continue
+        warn = q in (2, 4) or q >= 5
+        g = gap(r, b, warn and q not in warned)
+        spans += g.spans
+        for s, e in stopped(g.spans, r.at, b.at):
+            why: StopReason = (
+                "two_minute_warning" if g.warning_at is not None and abs(s - g.warning_at) < 0.01
+                else stop_reason(r)
+            )  # fmt: skip
+            stops.append(Stop(qtr=q, start=s, end=e, reason=why))
+        if g.warning_at is not None:
+            warned.add(q)
+            nxt = next((x.at for x in rows[i + 1 :] if x.kind in ("snap", "foul")), b.at)
+            breaks.append(Break(kind="two_minute_warning", start=g.warning_at, end=nxt))
+
+    for s in stops:
+        length = s.end - s.start
+        match s.reason:
+            case "timeout":
+                row = next(
+                    (r for r in rows if r.kind == "timeout" and abs(r.at - s.start) < 0.01), None
+                )
+                team = side_of(game, row.play.timeout_team) if row else None
+                breaks.append(Break(kind="timeout", start=s.start, end=s.end, side=team))
+            case "review":
+                breaks.append(Break(kind="review", start=s.start, end=s.end))
+            case "injury" if length >= LONG_INJURY:
+                breaks.append(Break(kind="injury", start=s.start, end=s.end))
+            case (
+                "score"
+                | "change_of_possession"
+                | "foul"
+                | "incomplete"
+                | "out_of_bounds"
+                | "unknown"
+            ) if length >= TV_BREAK:
+                breaks.append(Break(kind="tv", start=s.start, end=s.end, inferred=True))
+            case _:
+                pass
+        if s.reason == "unknown":
+            warnings.append(
+                f"Q{s.qtr}: clock stopped {length:.0f}s at {s.start:.0f}s, reason unknown"
+            )
+    breaks.sort(key=lambda b: b.start)
+    return spans, stops, breaks, warnings
+
+
+def players(
+    game: CatalogGame,
+    parts: Sequence[PlayParticipant],
+    roster: Sequence[RosterEntry],
+    name_of: Callable[[str], tuple[str, str] | None],
+) -> tuple[list[PlayerOut], dict[str, str]]:
+    """Everyone in the game as an opaque per-game ref (p1, p2...), with their fictional names."""
+    entries = {
+        r.person_id: r for r in roster if r.season == game.season and side_of(game, r.franchise)
+    }
+    ids = sorted({p.person_id for p in parts} | set(entries))
+    named = [(pid, n) for pid in ids if (n := name_of(pid))]
+    refs = {pid: f"p{i + 1}" for i, (pid, _) in enumerate(named)}
+    out = [
+        PlayerOut(
+            ref=refs[pid],
+            side=side_of(game, entries[pid].franchise) if pid in entries else None,
+            name=full,
+            short=short,
+            number=entries[pid].number if pid in entries else None,
+            position=entries[pid].position if pid in entries else None,
+        )
+        for pid, (full, short) in named
+    ]
+    return out, refs
+
+
+def moments_of(
+    rows: Sequence[Placed], spans: Sequence[ClockSpan], breaks: Sequence[Break]
+) -> list[Moment]:
+    """What a session sends, in order. At one instant: breaks end, the clock
+    changes, plays land, then breaks start."""
+    ranked: list[tuple[float, int, Moment]] = []
+    for i, r in enumerate(rows):
+        nxt = rows[i + 1].at if i + 1 < len(rows) else r.at + r.dur
+        ranked.append((min(r.at + r.dur, max(nxt, r.at)), 2, PlayMoment(at=0, play=i)))
+    first_of_quarter: dict[int, Placed] = {}
+    for r in rows:
+        if r.kind not in ("start", "comment") and r.play.qtr:
+            first_of_quarter.setdefault(r.play.qtr, r)
+    for q, r in first_of_quarter.items():
+        ranked.append(
+            (r.at, 1, ClockMoment(at=0, qtr=q, clock=float(r.play.clock or 0), running=False))
+        )
+    last: ClockSpan | None = None
+    for s in sorted(spans, key=lambda s: s.start):
+        joined = (
+            last is not None
+            and abs(last.end - s.start) < 1e-6
+            and abs(last.clock_to - s.clock_from) < 1e-6
+        )
+        if joined:
+            ranked.pop()  # the stop that the previous span ended with
+        else:
+            ranked.append(
+                (s.start, 1, ClockMoment(at=0, qtr=s.qtr, clock=s.clock_from, running=True))
+            )
+        ranked.append((s.end, 1, ClockMoment(at=0, qtr=s.qtr, clock=s.clock_to, running=False)))
+        last = s
+    for b in breaks:
+        ranked.append((b.start, 3, BreakMoment(at=0, brk=b.kind, side=b.side, started=True)))
+        ranked.append((b.end, 0, BreakMoment(at=0, brk=b.kind, side=b.side, started=False)))
+    ranked.sort(key=lambda x: (x[0], x[1]))
+    out: list[Moment] = []
+    for at, _, m in ranked:
+        m.at = at
+        out.append(m)
+    return out

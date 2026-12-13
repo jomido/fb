@@ -4,12 +4,18 @@
   `curated` marks a value someone set by hand: regeneration never touches it.
 - CatalogGame: every game since 1999 (schedule and result), for browsing and selection.
 - RosterEntry: who played for whom in a season, with a fictional jersey number.
-- Play, PlayParticipant: a selected game's plays, imported on demand. No play text.
-- SessionRecord: a live session's durable state; the server resumes unfinished ones.
+- GameSource: a selected game's nflverse rows, name-free (capture.py), kept so a
+  game can be rebuilt offline whenever the method changes.
+- BuiltGame: the game as fb plays it (build.py): a full timeline of plays, clock,
+  breaks and timeouts, stamped with the builder version and source digest.
+- SessionRecord: a live session: which build, when it started, at what speed.
+- Play, PlayParticipant: not tables. The builder's normalised view of source rows.
 """
 
 from datetime import datetime
+from typing import Any
 
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 
@@ -76,21 +82,24 @@ class RosterEntry(SQLModel, table=True):
     number: int  # fictional, unique within the franchise-season
 
 
-class Play(SQLModel, table=True):
-    game_id: str = Field(primary_key=True, max_length=24)
-    play_id: int = Field(primary_key=True)
+class Play(SQLModel):
+    """One source row, normalised for the builder. Not stored."""
+
+    game_id: str
+    play_id: int
     seq: int  # order within the game
     drive: int | None = None
     qtr: int | None = None
     clock: int | None = None  # seconds left in the quarter
-    wallclock: datetime | None = None  # when it really happened (pacing)
+    wallclock: datetime | None = None  # the snap, in real time
+    end_wallclock: datetime | None = None  # the whistle, in real time
     down: int | None = None
     ydstogo: int | None = None
     yardline_100: int | None = None  # yards from the opponent's goal line
-    posteam: str | None = Field(default=None, max_length=4)  # franchise keys
-    defteam: str | None = Field(default=None, max_length=4)
-    play_type: str | None = Field(default=None, max_length=16)
-    play_type_nfl: str | None = Field(default=None, max_length=32)
+    posteam: str | None = None  # franchise keys
+    defteam: str | None = None
+    play_type: str | None = None
+    play_type_nfl: str | None = None
     yards_gained: int | None = None
     pass_length: str | None = None
     pass_location: str | None = None
@@ -107,7 +116,7 @@ class Play(SQLModel, table=True):
     safety: bool = False
     first_down: bool = False
     penalty: bool = False
-    penalty_team: str | None = Field(default=None, max_length=4)
+    penalty_team: str | None = None
     penalty_type: str | None = None
     penalty_yards: int | None = None
     field_goal_result: str | None = None
@@ -117,7 +126,16 @@ class Play(SQLModel, table=True):
     return_yards: int | None = None
     touchback: bool = False
     timeout: bool = False
-    timeout_team: str | None = Field(default=None, max_length=4)
+    timeout_team: str | None = None
+    home_timeouts: int | None = None  # remaining, after this row
+    away_timeouts: int | None = None
+    out_of_bounds: bool = False
+    incomplete_pass: bool = False
+    fourth_down_failed: bool = False
+    replay: bool = False  # a review or challenge
+    injury: bool = False  # the description mentions one (keyword flag, captured)
+    suspended: bool = False  # a weather suspension starts (keyword flag)
+    resumed: bool = False
     qb_kneel: bool = False
     qb_spike: bool = False
     qb_scramble: bool = False
@@ -129,23 +147,44 @@ class Play(SQLModel, table=True):
     epa: float | None = None
 
 
-class PlayParticipant(SQLModel, table=True):
-    game_id: str = Field(primary_key=True, max_length=24)
-    play_id: int = Field(primary_key=True)
-    role: str = Field(primary_key=True, max_length=32)  # nflverse '<role>_player_id', e.g. passer
-    person_id: str = Field(index=True, max_length=40)
+class PlayParticipant(SQLModel):
+    """Who took part in a row, by role (nflverse '<role>_player_id'). Not stored."""
+
+    play_id: int
+    role: str  # e.g. passer, rusher, solo_tackle_1
+    person_id: str
+
+
+class GameSource(SQLModel, table=True):
+    """A game's nflverse rows with every name and description removed (capture.py)."""
+
+    game_id: str = Field(primary_key=True, foreign_key="cataloggame.game_id", max_length=24)
+    captured_at: datetime
+    digest: str = Field(max_length=64)  # sha256 of the rows, to spot upstream revisions
+    rows: list[dict[str, Any]] = Field(sa_column=Column(JSON, nullable=False))
+
+
+class BuiltGame(SQLModel, table=True):
+    """A game as fb plays it. Never changed once made: a rebuild adds a row, and
+    sessions keep the build they started with."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    game_id: str = Field(index=True, foreign_key="cataloggame.game_id", max_length=24)
+    version: int  # build.VERSION that made it
+    source_digest: str = Field(max_length=64)
+    built_at: datetime
+    timeline: dict[str, Any] = Field(sa_column=Column(JSON, nullable=False))  # timeline.Timeline
 
 
 class SessionRecord(SQLModel, table=True):
-    """A live session as the server last saved it. On start the server resumes
-    every unfinished one from `position`; downtime is not played through."""
+    """A live session. Where it is depends only on real time: position in game
+    seconds = (now - origin) * speed. Changing speed moves origin so the
+    position holds. Nothing else is saved as it plays."""
 
     id: str = Field(primary_key=True, max_length=16)
-    game_ref: str = Field(index=True, max_length=16)
+    built_id: int = Field(foreign_key="builtgame.id", index=True)
     speed: float
     trim: bool
-    position: float  # game seconds reached
-    emitted: int
-    ended: bool = Field(default=False, index=True)
+    origin: datetime  # when game-second 0 happened, at the current speed
+    ends_at: datetime = Field(index=True)  # when the last moment happens, at the current speed
     created_at: datetime
-    updated_at: datetime

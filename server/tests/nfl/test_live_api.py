@@ -12,41 +12,27 @@ from sqlmodel import Session
 from fb.app import create_app
 from fb.config import Settings
 from fb.nfl import ingest
-from tests.nfl.fixtures import pbp_rows, roster_rows, schedule_row
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
+from tests.nfl.fixtures import GAME, Wall, pbp_rows, roster_rows, schedule_row, timeline
 
 
 @pytest.fixture
-def clock() -> Clock:
-    return Clock()
+def wall() -> Wall:
+    return Wall()
 
 
 @pytest.fixture
-def live_client(engine: Engine, clock: Clock) -> Iterator[TestClient]:
+def live_client(engine: Engine, wall: Wall) -> Iterator[TestClient]:
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
         ingest.import_game(
-            s,
-            "2019_05_OAK_CHI",
-            pbp_rows(),
-            roster_rows(),
-            datetime(2026, 1, 1, tzinfo=UTC),
+            s, GAME, pbp_rows(), roster_rows(), datetime(2026, 1, 1, tzinfo=UTC),
             make_ref=lambda: "ref123",
-        )
+        )  # fmt: skip
 
     async def sleep(_: float) -> None:
-        await asyncio.sleep(0.002)  # real time barely moves; the test moves `clock`
+        await asyncio.sleep(0.002)  # real time barely moves; the test moves `wall`
 
-    app = create_app(
-        Settings(database_url="sqlite://"), engine=engine, monotonic=clock, sleep=sleep
-    )
+    app = create_app(Settings(database_url="sqlite://"), engine=engine, now=wall, sleep=sleep)
     with TestClient(app) as c:
         yield c
 
@@ -62,30 +48,40 @@ def test_unknown_game_and_session(live_client: TestClient) -> None:
     assert live_client.get("/api/sessions/nope").status_code == 404
 
 
-def test_session_plays_out_live_over_the_socket(live_client: TestClient, clock: Clock) -> None:
+def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: Wall) -> None:
     created = live_client.post("/api/sessions", json={"game": "ref123", "speed": 1}).json()
     sid = created["id"]
-    assert created["plays_total"] == 3 and created["game"]["ref"] == "ref123"
+    plays = len(timeline().plays)
+    assert created["plays_total"] == plays and created["game"]["ref"] == "ref123"
 
     with live_client.websocket_connect("/api/ws") as ws:
         assert ws.receive_json()["type"] == "hello"
         ws.send_json({"type": "join", "session": sid})
         joined = ws.receive_json()
         assert joined["type"] == "session"
-        # At game-second 0 only the two untimed/opening plays are due; the run (46.5 s) is not.
-        assert [p["seq"] for p in joined["plays"]] == [0, 1]
+        # At game-second 0: only the game start. The clock reads 15:00, stopped.
+        assert [p["seq"] for p in joined["plays"]] == [0]
+        assert joined["clock"] == {"qtr": 1, "clock": 900.0, "running": False}
+        assert joined["brk"] is None
         assert len(joined["roster"]) >= 3
 
-        clock.now = 60.0
-        play = ws.receive_json()
-        assert play == {"type": "play", "session": sid, "play": play["play"]}
-        assert play["play"]["seq"] == 2 and play["play"]["kind"] == "run"
-        assert ws.receive_json() == {"type": "session_ended", "session": sid}
+        wall.at = 50.0
+        kickoff, start, run = ws.receive_json(), ws.receive_json(), ws.receive_json()
+        assert kickoff["type"] == "play" and kickoff["play"]["kind"] == "kick_off"
+        assert start == {"type": "clock", "session": sid, "qtr": 1, "clock": 900.0, "running": True}
+        assert run["play"]["seq"] == 2 and run["play"]["kind"] == "rush"
+
+        wall.at = timeline().end + 1
+        at_start = sum(1 for m in timeline().moments if m.at == 0)
+        rest = len(timeline().moments) - at_start - 3
+        seen = [ws.receive_json() for _ in range(rest + 1)]
+        assert seen[-1] == {"type": "session_ended", "session": sid}
+        assert {m["type"] for m in seen} == {"play", "clock", "break", "session_ended"}
 
     assert live_client.get(f"/api/sessions/{sid}").json()["ended"] is True
 
 
-def test_speed_change_is_broadcast(live_client: TestClient, clock: Clock) -> None:
+def test_speed_change_is_broadcast(live_client: TestClient) -> None:
     sid = live_client.post("/api/sessions", json={"game": "ref123"}).json()["id"]
     with live_client.websocket_connect("/api/ws") as ws:
         ws.receive_json()

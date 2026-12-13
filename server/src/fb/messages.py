@@ -9,7 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from fb.nfl.wire import PlayerOut, PlayOut, SessionOut
+from fb.nfl.timeline import BreakKind
+from fb.nfl.wire import PlayerOut, PlayOut, SessionOut, Side
 
 
 class Hello(BaseModel):
@@ -28,13 +29,45 @@ class Pong(BaseModel):
     t: float
 
 
+class ClockState(BaseModel):
+    qtr: int
+    clock: float  # seconds left in the quarter
+    running: bool
+
+
+class BreakState(BaseModel):
+    kind: BreakKind
+    side: Side | None = None
+
+
 class SessionJoined(BaseModel):
-    """Sent on join: the session, its roster, and every play so far (never one ahead)."""
+    """The whole game so far, never a moment ahead: sent on every join, so a
+    client that fell behind (a reconnect) is simply refreshed in full."""
 
     type: Literal["session"] = "session"
     session: SessionOut
     roster: list[PlayerOut]
     plays: list[PlayOut]
+    clock: ClockState | None = None
+    brk: BreakState | None = None  # a break under way
+
+
+class ClockEvent(BaseModel):
+    """The game clock starting or stopping. Clients count down while it runs."""
+
+    type: Literal["clock"] = "clock"
+    session: str
+    qtr: int
+    clock: float
+    running: bool
+
+
+class BreakEvent(BaseModel):
+    type: Literal["break"] = "break"
+    session: str
+    kind: BreakKind
+    side: Side | None = None
+    started: bool
 
 
 class PlayEvent(BaseModel):
@@ -80,6 +113,8 @@ ServerMessage = Annotated[
     | Pong
     | SessionJoined
     | PlayEvent
+    | ClockEvent
+    | BreakEvent
     | SpeedChanged
     | SessionEnded
     | ErrorMessage,

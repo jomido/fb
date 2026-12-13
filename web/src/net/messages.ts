@@ -23,6 +23,8 @@ const SERVER_TYPES: ReadonlySet<string> = new Set<ServerMessage['type']>([
   'pong',
   'session',
   'play',
+  'clock',
+  'break',
   'speed',
   'session_ended',
   'error',

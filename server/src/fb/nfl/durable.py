@@ -1,18 +1,18 @@
-"""The server's hold on live sessions: create, find, save, resume, stop.
+"""The server's hold on live sessions: create, find, resume, stop.
 
-Sessions live in memory while they run and in `SessionRecord` always. On start
-the server resumes every unfinished session where it was saved; on shutdown it
-saves each one's exact position. Clients only ever watch: nothing here depends
-on who is connected.
+A session is a build, a start time and a speed (SessionRecord); where it is
+follows from real time alone. So nothing is saved as it plays: on start the
+server resumes every session not yet over, at wherever it now is, and
+watchers who reconnect are refreshed in full. Clients only ever watch.
 """
 
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from fb.nfl import reads, sessions
 from fb.nfl.models import SessionRecord
@@ -22,45 +22,50 @@ from fb.nfl.sessions import LiveSession
 @dataclass
 class Live:
     engine: Engine
-    clock: sessions.Clock  # monotonic: paces the runners
+    now: Callable[[], datetime]  # real time: paces sessions and stamps records
     sleep: sessions.Sleep
-    now: Callable[[], datetime]  # wall time: record stamps
     held: sessions.Sessions = field(default_factory=sessions.Sessions)
 
 
+def clock(live: Live) -> float:
+    return live.now().timestamp()
+
+
+def _stamp(seconds: float) -> datetime:
+    return datetime.fromtimestamp(seconds, UTC)
+
+
 def save(live: Live, s: LiveSession) -> None:
-    stamp = live.now()
     with Session(live.engine) as db:
         record = db.get(SessionRecord, s.id) or SessionRecord(
             id=s.id,
-            game_ref=s.view.game.ref,
+            built_id=s.built_id,
             speed=s.speed,
             trim=s.trim,
-            position=0.0,
-            emitted=0,
-            created_at=stamp,
-            updated_at=stamp,
+            origin=_stamp(s.origin),
+            ends_at=_stamp(sessions.ends_at(s)),
+            created_at=live.now(),
         )
         record.speed = s.speed
-        record.position = sessions.position_of(s, live.clock())
-        record.emitted = s.emitted
-        record.ended = s.ended
-        record.updated_at = stamp
+        record.origin = _stamp(s.origin)
+        record.ends_at = _stamp(sessions.ends_at(s))
         db.add(record)
         db.commit()
 
 
 def _run(live: Live, s: LiveSession) -> None:
-    sessions.start(live.held, s, live.clock, live.sleep, save=lambda x: save(live, x))
+    sessions.start(live.held, s, lambda: clock(live), live.sleep)
 
 
 def create(live: Live, ref: str, speed: float, trim: bool, sid: str) -> LiveSession | None:
-    """Start a session on a selected game, or None if there is no such game."""
+    """Start a session on a selected game's newest build, or None if there is none."""
     with Session(live.engine) as db:
-        view = reads.game_view(db, ref)
-    if view is None:
+        found = reads.current_build(db, ref)
+    if found is None:
         return None
-    s = sessions.new_session(sid, view, speed, trim, live.clock())
+    built_id, timeline = found
+    now = clock(live)
+    s = sessions.new_session(sid, built_id, timeline, speed, trim, origin=now, now=now)
     save(live, s)
     _run(live, s)
     return s
@@ -68,18 +73,12 @@ def create(live: Live, ref: str, speed: float, trim: bool, sid: str) -> LiveSess
 
 def _restore(live: Live, record: SessionRecord) -> LiveSession | None:
     with Session(live.engine) as db:
-        view = reads.game_view(db, record.game_ref)
-    if view is None:  # the game was deselected or its plays dropped
+        timeline = reads.build_by_id(db, record.built_id)
+    if timeline is None:
         return None
-    return sessions.restore(
-        record.id,
-        view,
-        record.speed,
-        record.trim,
-        record.position,
-        record.emitted,
-        record.ended,
-        live.clock(),
+    origin = record.origin.replace(tzinfo=record.origin.tzinfo or UTC).timestamp()
+    return sessions.new_session(
+        record.id, record.built_id, timeline, record.speed, record.trim, origin, clock(live)
     )
 
 
@@ -96,9 +95,11 @@ def find(live: Live, sid: str) -> LiveSession | None:
 
 
 def resume_all(live: Live) -> int:
-    """Carry on every unfinished session from where it was saved."""
+    """Every session not yet over carries on from wherever real time puts it."""
     with Session(live.engine) as db:
-        records = db.exec(select(SessionRecord).where(SessionRecord.ended == False)).all()  # noqa: E712
+        records = db.exec(
+            select(SessionRecord).where(col(SessionRecord.ends_at) > live.now())
+        ).all()
     n = 0
     for record in records:
         s = _restore(live, record)
@@ -109,10 +110,6 @@ def resume_all(live: Live) -> int:
 
 
 async def stop_all(live: Live) -> None:
-    """Save every running session's exact position, then stop the runners."""
-    for s in live.held.by_id.values():
-        if not s.ended:
-            save(live, s)
     tasks = list(live.held.tasks)
     for task in tasks:
         task.cancel()
@@ -120,5 +117,5 @@ async def stop_all(live: Live) -> None:
 
 
 async def change_speed(live: Live, s: LiveSession, speed: float) -> None:
-    await sessions.change_speed(s, speed, live.clock())
+    await sessions.change_speed(s, speed, clock(live))
     save(live, s)

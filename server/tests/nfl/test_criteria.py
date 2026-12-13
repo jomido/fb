@@ -2,9 +2,11 @@ from fb.nfl.criteria import candidates, reasons
 from fb.nfl.transform import catalog_game
 from tests.nfl.fixtures import schedule_row
 
+CLOSE = {"home_score": 21, "away_score": 24}
+
 
 def tags(**over: object) -> set[str]:
-    return {r.tag for r in reasons(catalog_game(schedule_row(**over)))}
+    return {r.tag for r in reasons(catalog_game(schedule_row(**(CLOSE | over))))}
 
 
 def test_close_upset() -> None:
@@ -23,8 +25,8 @@ def test_unplayed_has_no_reasons() -> None:
 
 def test_candidates_rank_and_skip_selected() -> None:
     dull = catalog_game(schedule_row(game_id="a", home_score=40, away_score=3, spread_line=10.0))
-    good = catalog_game(schedule_row(game_id="b"))
-    great = catalog_game(schedule_row(game_id="c", game_type="SB", overtime=1))
-    chosen = catalog_game(schedule_row(game_id="d", game_type="SB", overtime=1))
+    good = catalog_game(schedule_row(game_id="b", **CLOSE))
+    great = catalog_game(schedule_row(game_id="c", game_type="SB", overtime=1, **CLOSE))
+    chosen = catalog_game(schedule_row(game_id="d", game_type="SB", overtime=1, **CLOSE))
     chosen.selected = True
     assert [c.game.game_id for c in candidates([dull, good, great, chosen])] == ["c", "b"]

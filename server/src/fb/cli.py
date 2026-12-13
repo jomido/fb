@@ -16,8 +16,8 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import criteria, ingest
-from fb.nfl.models import CatalogGame, Franchise
+from fb.nfl import build, criteria, ingest, reads
+from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource
 
 app = typer.Typer(
     help="fb: NFL games replayed under fictional names.",
@@ -97,11 +97,26 @@ def candidates(
             typer.echo(f"{c.score:>2}  {c.game.game_id:<16} {label(c.game, teams)}  [{tags}]")
 
 
+def report_build(game_id: str, result: BuiltGame | build.Failed) -> None:
+    if isinstance(result, build.Failed):
+        typer.echo(f"{game_id}: does not fit the method (v{build.VERSION}), not built:")
+        for e in result.errors:
+            typer.echo(f"    {e}")
+        return
+    warnings = len(result.timeline["warnings"])
+    plays = len(result.timeline["plays"])
+    ref = result.timeline["game"]["ref"]
+    typer.echo(
+        f"{game_id}: built v{result.version}, {plays} rows, {warnings} warnings"
+        f"  {CLIENT}/?game={ref}"
+    )
+
+
 @app.command("select")
 def select_games(
     game_ids: Annotated[list[str], typer.Argument(help="Game ids, as `fb candidates` lists them.")],
 ) -> None:
-    """Approve games: import their plays and give each a public ref."""
+    """Approve games: capture their data, build them, and give each a public ref."""
     from fb.nfl import source
 
     with Session(database()) as session:
@@ -110,7 +125,7 @@ def select_games(
             game = session.get(CatalogGame, game_id)
             if game is None:
                 raise SystemExit(f"{game_id} is not in the catalog: run `fb catalog` first")
-            n = ingest.import_game(
+            result = ingest.import_game(
                 session,
                 game_id,
                 source.game_pbp(game.season, game_id),
@@ -118,13 +133,76 @@ def select_games(
                 now=datetime.now(UTC),
                 banned=banned,
             )
-            session.refresh(game)
-            typer.echo(f"selected {game_id} as {game.ref}: {n} plays  {CLIENT}/?game={game.ref}")
+            report_build(game_id, result)
+
+
+@app.command("build")
+def build_games(
+    game_ids: Annotated[
+        list[str] | None, typer.Argument(help="Games to rebuild (default: --all).")
+    ] = None,
+    all_games: Annotated[bool, typer.Option("--all", help="Every captured game.")] = False,
+    force: Annotated[bool, typer.Option("--force", help="Rebuild even when up to date.")] = False,
+) -> None:
+    """Rebuild games from their stored data with the current method (no network)."""
+    with Session(database()) as session:
+        ids = game_ids or (list(session.exec(select(GameSource.game_id))) if all_games else [])
+        if not ids:
+            raise SystemExit("name games to rebuild, or pass --all")
+        for game_id in ids:
+            source = session.get(GameSource, game_id)
+            latest = reads.latest_build(session, game_id)
+            if (
+                not force and source and latest
+                and latest.version == build.VERSION and latest.source_digest == source.digest
+            ):  # fmt: skip
+                typer.echo(f"{game_id}: up to date (v{latest.version})")
+                continue
+            report_build(game_id, ingest.build_game(session, game_id, datetime.now(UTC)))
+
+
+@app.command()
+def audit(
+    season: Annotated[int, typer.Option("--season", "-s", help="The season to check.")],
+    show: Annotated[int, typer.Option("--show", "-n", help="Failed games to list.")] = 10,
+) -> None:
+    """How well the current method fits a whole season (in memory; nothing is stored)."""
+    from fb.nfl import source, transform
+    from fb.nfl.audit import audit as run_audit
+    from fb.nfl.franchises import FRANCHISES
+
+    rows_by_game: dict[str, list[transform.Row]] = {}
+    for r in source.season_pbp(season):
+        rows_by_game.setdefault(r["game_id"], []).append(r)
+    schedule = {r["game_id"]: r for r in source.schedules() if r["season"] == season}
+    placeholder = {
+        k: Franchise(key=k, city="City", nickname="Team", abbr=k[:3]) for k in FRANCHISES
+    }
+    games = (
+        (transform.catalog_game(schedule[gid]), rows)
+        for gid, rows in sorted(rows_by_game.items())
+        if gid in schedule
+    )
+    report = run_audit(games, placeholder)
+    pct = 100 * report.built / max(1, report.total)
+    typer.echo(
+        f"{season}: {report.built}/{report.total} games fit method v{build.VERSION} ({pct:.0f}%)"
+    )
+    if report.failures:
+        typer.echo("failures:")
+        for k, n in report.failures.most_common():
+            typer.echo(f"  {n:4d}  {k}")
+    if report.warnings:
+        typer.echo("warnings:")
+        for k, n in report.warnings.most_common(8):
+            typer.echo(f"  {n:4d}  {k}")
+    for game_id, error in report.failed[:show]:
+        typer.echo(f"    {game_id}  {error}")
 
 
 @app.command()
 def selected() -> None:
-    """List selected games with their public refs (for /?game=<ref>)."""
+    """List selected games with their builds and links."""
     with Session(database()) as session:
         teams = {f.key: f for f in session.exec(select(Franchise))}
         chosen = session.exec(
@@ -135,7 +213,14 @@ def selected() -> None:
                 "no games selected yet: pick one from `fb candidates`, then `fb select GAME_ID`"
             )
         for g in chosen:
-            typer.echo(f"{g.game_id:<16} {label(g, teams)}\n    {CLIENT}/?game={g.ref}")
+            latest = reads.latest_build(session, g.game_id)
+            stale = latest is not None and latest.version < build.VERSION
+            status = (
+                f"v{latest.version}{' (stale: fb build --all)' if stale else ''}"
+                if latest
+                else "not built"
+            )
+            typer.echo(f"{g.game_id:<16} {label(g, teams)}  [{status}]\n    {CLIENT}/?game={g.ref}")
         if chosen:
             typer.echo(f"\nOr open {CLIENT} and pick one.")
 

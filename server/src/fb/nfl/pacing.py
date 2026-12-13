@@ -1,51 +1,20 @@
-"""When each play happens in a live session. Pure.
+"""Session time. Pure.
 
-A play's offset is its real wall-clock time from the game's first timed play,
-so a replay keeps the broadcast's rhythm: huddles, reviews, half-time. Plays
-nflverse left untimed (quarter ends, some kicks) slot in just after the play
-before. Offsets never run backwards. Then:
+A session's position, in seconds of the built game's timeline, is
+(now - origin) * speed, from real wall-clock time alone: the server can stop
+and start and the game is wherever it would have been. A speed change moves
+the origin (`rebase`) so the position holds.
 
-- `trim` caps every gap at TRIM_GAP (dead time: half-time, reviews, injuries),
-- every gap is capped at MAX_GAP regardless (data glitches),
-- `speed` divides everything.
-
-Session time: a session's position is (now - origin) * speed, in game seconds;
-`rebase` keeps that position continuous when the speed changes.
+Dead-time trim cuts every clock stoppage longer than TRIM_GAP down to it
+(build.trim_map): half-time, reviews, TV breaks. The clock never runs during
+a cut, so trimmed or not, it ticks at one second per second of speed.
 """
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from itertools import pairwise
 
-UNTIMED_GAP = 5.0
 TRIM_GAP = 40.0
-MAX_GAP = 20 * 60.0
 MIN_SPEED = 0.25
 MAX_SPEED = 64.0
-
-
-def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
-
-
-def offsets(wallclocks: Sequence[datetime | None], trim: bool = False) -> list[float]:
-    """Game-seconds offset of each play from the first, at speed 1."""
-    if not wallclocks:
-        return []
-    known = [_aware(w) for w in wallclocks if w is not None]
-    zero = min(known) if known else None
-    raw: list[float] = []
-    for w in wallclocks:
-        prev = raw[-1] if raw else 0.0
-        if w is None or zero is None:
-            raw.append(prev + UNTIMED_GAP if raw else 0.0)
-        else:
-            raw.append(max(prev, (_aware(w) - zero).total_seconds()))
-    cap = min(TRIM_GAP, MAX_GAP) if trim else MAX_GAP
-    out = [0.0]
-    for a, b in pairwise(raw):
-        out.append(out[-1] + min(b - a, cap))
-    return out
 
 
 def clamp_speed(speed: float) -> float:
@@ -62,9 +31,9 @@ def rebase(origin: float, now: float, old_speed: float, new_speed: float) -> flo
     return now - position(origin, now, old_speed) / new_speed
 
 
-def due(offsets: Sequence[float], emitted: int, at: float) -> int:
-    """How many plays should have been emitted by game-second `at` (never fewer than `emitted`)."""
+def due(ats: Sequence[float], emitted: int, at: float) -> int:
+    """How many moments are due by `at` (never fewer than `emitted`)."""
     n = emitted
-    while n < len(offsets) and offsets[n] <= at:
+    while n < len(ats) and ats[n] <= at:
         n += 1
     return n

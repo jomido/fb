@@ -19,7 +19,7 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_help_lists_commands() -> None:
     out = runner.invoke(app, ["help"]).output
-    for name in ("catalog", "candidates", "select", "selected", "migrate"):
+    for name in ("catalog", "candidates", "select", "selected", "build", "audit", "migrate"):
         assert name in out
 
 
@@ -28,3 +28,26 @@ def test_selected_migrates_and_explains_an_empty_list(db: Path) -> None:
     assert result.exit_code == 0, result.output
     assert db.exists()
     assert "no games selected yet" in result.output
+
+
+def test_build_and_selected_from_stored_data(db: Path) -> None:
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+
+    from fb.db import make_engine
+    from fb.nfl import ingest
+    from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
+
+    assert runner.invoke(app, ["migrate"]).exit_code == 0
+    engine = make_engine(f"sqlite:///{db}")
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), datetime(2026, 1, 1, tzinfo=UTC))
+    engine.dispose()
+
+    assert "up to date (v1)" in runner.invoke(app, ["build", "--all"]).output
+    rebuilt = runner.invoke(app, ["build", GAME, "--force"])
+    assert rebuilt.exit_code == 0 and f"{GAME}: built v1" in rebuilt.output
+    assert "[v1]" in runner.invoke(app, ["selected"]).output
+    assert runner.invoke(app, ["build"]).exit_code != 0  # names or --all

@@ -1,0 +1,172 @@
+"""The builder: the clock explained from the data, and data that doesn't fit refused."""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+from fb.nfl import build, capture, transform
+from fb.nfl.build import trim_map
+from fb.nfl.franchises import FRANCHISES
+from fb.nfl.models import Franchise, Play
+from fb.nfl.timeline import BreakMoment, ClockMoment, PlayMoment, Timeline
+from tests.nfl.fixtures import GAME, T0, iso, pbp_rows, schedule_row, timeline
+
+Row = dict[str, Any]
+TEAMS = {k: Franchise(key=k, city=f"C{k}", nickname=f"N{k}", abbr=k) for k in FRANCHISES}
+
+
+def attempt(rows: list[Row], **schedule: Any) -> build.Built | build.Failed:
+    game = transform.catalog_game(schedule_row(**schedule)).model_copy(update={"ref": "r"})
+    return build.build(
+        game, capture.source_rows(rows, GAME), TEAMS, None, lambda _: ("A Bee", "A. Bee")
+    )
+
+
+def built(rows: list[Row], **schedule: Any) -> Timeline:
+    result = attempt(rows, **schedule)
+    assert isinstance(result, build.Built), result
+    return result.timeline
+
+
+def failure(rows: list[Row], **schedule: Any) -> str:
+    result = attempt(rows, **schedule)
+    assert isinstance(result, build.Failed), "expected the build to fail"
+    return result.errors[0]
+
+
+def row(rows: list[Row], qtr: int, clock: str, nfl: str) -> Row:
+    (found,) = [
+        r for r in rows if r["qtr"] == qtr and r["time"] == clock and r["play_type_nfl"] == nfl
+    ]
+    return found
+
+
+def at(seconds: float) -> str:
+    return iso(T0 + timedelta(seconds=seconds))
+
+
+def test_the_fixture_game_builds_without_warnings() -> None:
+    t = timeline()
+    assert t.version == build.VERSION and t.warnings == []
+    assert len(t.plays) == len(pbp_rows())
+    last = t.plays[-1]
+    assert (last.kind, last.home_score, last.away_score) == ("end_game", 10, 15)
+    assert t.end == 5811.0  # the last kneel at 5780, then 31 clock-seconds run out
+
+
+def test_a_late_listed_timeout_goes_where_it_happened() -> None:
+    kinds = [p.kind for p in timeline().plays[5:9]]
+    assert kinds == ["kick_off", "rush", "timeout", "pass"]
+    to = timeline().plays[7]
+    assert (to.home_timeouts, to.away_timeouts) == (2, 3)
+
+
+def test_breaks() -> None:
+    got = [(b.kind, b.side, round(b.start), round(b.end)) for b in timeline().breaks]
+    assert got == [
+        ("timeout", "home", 256, 330),
+        ("quarter", None, 1244, 1364),
+        ("two_minute_warning", None, 2146, 2290),  # the clock ran on to 2:00
+        ("halftime", None, 2555, 3335),
+        ("quarter", None, 4569, 4689),
+        ("two_minute_warning", None, 5476, 5600),  # a play was live at 2:00: its end
+        ("timeout", "away", 5606, 5700),
+    ]
+
+
+def test_the_clock_runs_during_plays_and_before_snaps() -> None:
+    spans = [(round(s.start), round(s.end), s.clock_from, s.clock_to) for s in timeline().clock]
+    assert (40, 80, 900, 860) in spans  # one run, snap to snap
+    assert (80, 86, 860, 854) in spans  # the touchdown: only while live
+    assert (1182, 1190, 30, 22) in spans  # the punt
+    assert (1222, 1244, 22, 0) in spans  # runs out: the quarter ends where the clock does
+    assert (5469, 5476, 123, 116) in spans  # live through 2:00, stopped at the whistle
+    assert all(s.end > s.start for s in timeline().clock)
+
+
+def test_stop_reasons() -> None:
+    reasons = {s.reason for s in timeline().stops}
+    assert reasons == {
+        "change_of_possession", "score", "timeout", "incomplete", "quarter_end",
+        "two_minute_warning", "foul", "halftime",
+    }  # fmt: skip
+
+
+def test_moments_are_ordered_and_breaks_frame_the_clock() -> None:
+    moments = timeline().moments
+    assert [m.at for m in moments] == sorted(m.at for m in moments)
+    at_256 = [m for m in moments if m.at == 256]
+    assert isinstance(at_256[0], ClockMoment) and not at_256[0].running
+    assert isinstance(at_256[-1], BreakMoment) and at_256[-1].started
+    plays = [m.play for m in moments if isinstance(m, PlayMoment)]
+    assert plays == list(range(len(timeline().plays)))
+
+
+def test_a_timestamp_that_does_not_fit_is_placed_by_the_clock() -> None:
+    rows = pbp_rows()
+    row(rows, 1, "14:00", "RUSH")["time_of_day"] = at(-7200)  # two hours early
+    t = built(rows)
+    assert t.warnings[0] == "Q1 14:00 (play 181): its real time does not fit; placed by the clock"
+    assert t.end == 5811.0  # nothing else moved
+
+
+def test_a_weather_suspension_is_a_break() -> None:
+    rows = pbp_rows()
+    i = rows.index(row(rows, 3, "0:15", "KICK_OFF"))
+    rows[i:i] = [
+        {"game_id": GAME, "play_id": 531.0, "qtr": 3.0, "play_type_nfl": "COMMENT",
+         "time_of_day": at(4475), "desc": "Game suspended: lightning"},
+        {"game_id": GAME, "play_id": 532.0, "qtr": 3.0, "play_type_nfl": "COMMENT",
+         "time_of_day": at(4500), "desc": "Play resumed"},
+    ]  # fmt: skip
+    for n, r in enumerate(rows):
+        r["play_id"] = float(n + 1)  # nflverse order (play_id) is the order listed
+    got = [(b.kind, round(b.start), round(b.end)) for b in built(rows).breaks]
+    assert ("suspension", 4475, 4500) in got
+
+
+def test_an_uncharged_timeout_is_a_warning() -> None:
+    rows = pbp_rows()
+    for r in rows:
+        if r["qtr"] == 1:
+            r["home_timeouts_remaining"] = 3.0
+    assert "Q1 14:00 (play 161): a timeout by home was not charged" in built(rows).warnings
+
+
+def test_facts_that_do_not_fit_fail_the_build() -> None:
+    rows = pbp_rows()
+    row(rows, 1, "14:00", "RUSH")["time"] = "14:30"
+    assert "the clock went up, from 14:00 to 14:30" in failure(rows)
+
+    rows = pbp_rows()
+    row(rows, 3, "15:00", "PASS")["total_away_score"] = 0.0
+    assert "the score went down" in failure(rows)
+
+    assert failure(pbp_rows(), home_score=13) == "the plays end 10-15, the result was 13-15"
+
+    rows = pbp_rows()
+    row(rows, 1, "14:00", "RUSH")["play_type_nfl"] = "MYSTERY"
+    assert "unknown row type 'MYSTERY'" in failure(rows)
+
+    rows = pbp_rows()
+    row(rows, 2, "1:55", "RUSH")["away_timeouts_remaining"] = 1.0
+    assert "timeouts changed without a timeout" in failure(rows)
+
+    rows = pbp_rows()
+    rows.remove(row(rows, 1, "0:00", "END_QUARTER"))
+    assert "quarter 1 does not end at 0:00" in failure(rows)
+
+
+def test_the_clock_cannot_beat_real_time() -> None:
+    a = build.Placed(Play(game_id=GAME, play_id=1, seq=0, qtr=1, clock=840), "snap", 0, 5)
+    b = build.Placed(Play(game_id=GAME, play_id=2, seq=1, qtr=1, clock=600), "snap", 40, 5)
+    with pytest.raises(build.BuildError, match=r"the clock ran 240s in 40\.0s of real time"):
+        build.gap(a, b, warn=False)
+
+
+def test_trim_cuts_long_stops_to_the_cap() -> None:
+    cut = trim_map([(10, 100), (200, 230), (300, 400)], 40)
+    assert [cut(t) for t in (0, 10, 50, 100, 120, 230, 300, 340, 400, 410)] == [
+        0, 10, 50, 50, 70, 180, 250, 290, 290, 300,
+    ]  # fmt: skip

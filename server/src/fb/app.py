@@ -4,7 +4,6 @@ On start the app resumes unfinished live sessions; on shutdown it saves them.
 """
 
 import asyncio
-import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -50,12 +49,11 @@ def create_app(
     settings: Settings,
     engine: Engine | None = None,
     now: Clock = utc_now,
-    monotonic: live_sessions.Clock = time.monotonic,
     sleep: live_sessions.Sleep = asyncio.sleep,
 ) -> FastAPI:
     engine = engine or make_engine(settings.database_url)
     hub = Hub()
-    live = durable.Live(engine=engine, clock=monotonic, sleep=sleep, now=now)
+    live = durable.Live(engine=engine, now=now, sleep=sleep)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -117,7 +115,7 @@ def create_app(
                             await send(socket, ErrorMessage(message="no such session"))
                         else:
                             joined.subscribers.add(socket)
-                            await send(socket, live_sessions.joined(joined))
+                            await send(socket, live_sessions.joined(joined, durable.clock(live)))
                     case Leave(session=sid):
                         if sid in live.held.by_id:
                             live.held.by_id[sid].subscribers.discard(socket)

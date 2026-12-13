@@ -1,6 +1,100 @@
 {
   "components": {
     "schemas": {
+      "BreakEvent": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "halftime",
+              "quarter",
+              "timeout",
+              "two_minute_warning",
+              "review",
+              "injury",
+              "suspension",
+              "tv"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Side"
+          },
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          },
+          "type": {
+            "const": "break",
+            "default": "break",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "kind",
+          "started"
+        ],
+        "title": "BreakEvent",
+        "type": "object"
+      },
+      "BreakState": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "halftime",
+              "quarter",
+              "timeout",
+              "two_minute_warning",
+              "review",
+              "injury",
+              "suspension",
+              "tv"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Side"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "BreakState",
+        "type": "object"
+      },
       "ClientMessage": {
         "discriminator": {
           "mapping": {
@@ -21,6 +115,64 @@
             "$ref": "#/components/schemas/Leave"
           }
         ]
+      },
+      "ClockEvent": {
+        "description": "The game clock starting or stopping. Clients count down while it runs.",
+        "properties": {
+          "clock": {
+            "title": "Clock",
+            "type": "number"
+          },
+          "qtr": {
+            "title": "Qtr",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "clock",
+            "default": "clock",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "qtr",
+          "clock",
+          "running"
+        ],
+        "title": "ClockEvent",
+        "type": "object"
+      },
+      "ClockState": {
+        "properties": {
+          "clock": {
+            "title": "Clock",
+            "type": "number"
+          },
+          "qtr": {
+            "title": "Qtr",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "qtr",
+          "clock",
+          "running"
+        ],
+        "title": "ClockState",
+        "type": "object"
       },
       "ErrorMessage": {
         "properties": {
@@ -234,6 +386,18 @@
             ],
             "title": "Away Score"
           },
+          "away_timeouts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Away Timeouts"
+          },
           "clock": {
             "anyOf": [
               {
@@ -277,6 +441,18 @@
               }
             ],
             "title": "Home Score"
+          },
+          "home_timeouts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Home Timeouts"
           },
           "home_wp": {
             "anyOf": [
@@ -548,6 +724,8 @@
       "ServerMessage": {
         "discriminator": {
           "mapping": {
+            "break": "#/components/schemas/BreakEvent",
+            "clock": "#/components/schemas/ClockEvent",
             "error": "#/components/schemas/ErrorMessage",
             "hello": "#/components/schemas/Hello",
             "play": "#/components/schemas/PlayEvent",
@@ -574,6 +752,12 @@
           },
           {
             "$ref": "#/components/schemas/PlayEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ClockEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BreakEvent"
           },
           {
             "$ref": "#/components/schemas/SpeedChanged"
@@ -629,8 +813,30 @@
         "type": "object"
       },
       "SessionJoined": {
-        "description": "Sent on join: the session, its roster, and every play so far (never one ahead).",
+        "description": "The whole game so far, never a moment ahead: sent on every join, so a\nclient that fell behind (a reconnect) is simply refreshed in full.",
         "properties": {
+          "brk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClockState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "plays": {
             "items": {
               "$ref": "#/components/schemas/PlayOut"

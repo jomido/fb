@@ -26,14 +26,21 @@ def test_clock_and_wallclock() -> None:
 
 
 def test_game_plays_orders_and_extracts_participants() -> None:
-    plays, parts = game_plays(pbp_rows())
-    assert [p.play_id for p in plays] == [1, 40, 63]
-    assert [p.seq for p in plays] == [0, 1, 2]
+    plays, parts = game_plays(list(reversed(pbp_rows())))
+    assert [p.play_id for p in plays[:3]] == [1, 21, 41]
+    assert [p.seq for p in plays] == list(range(len(plays)))
     run = plays[2]
-    assert (run.posteam, run.defteam, run.yards_gained, run.clock) == ("LV", "CHI", 3, 896)
+    assert (run.posteam, run.defteam, run.yards_gained, run.clock) == ("LV", "CHI", 3, 900)
+    assert (run.home_timeouts, run.away_timeouts, run.home_score) == (3, 3, 0)
+    assert run.end_wallclock is not None and run.wallclock is not None
     assert run.epa is None and run.touchdown is False
-    assert {(p.play_id, p.role, p.person_id) for p in parts} == {
-        (40, "kickoff_returner", "00-0000003"),
-        (63, "rusher", "00-0000001"),
-        (63, "solo_tackle_1", "00-0000002"),
+    assert {(p.role, p.person_id) for p in parts if p.play_id in (21, 41)} == {
+        ("kickoff_returner", "00-0000003"),
+        ("rusher", "00-0000001"),
+        ("solo_tackle_1", "00-0000002"),
     }
+
+
+def test_flags_from_the_capture() -> None:
+    (p,), _ = game_plays([{"game_id": "g", "play_id": 1, "fb_injury": 1, "fb_resumed": 1}])
+    assert (p.injury, p.resumed, p.suspended) == (True, True, False)

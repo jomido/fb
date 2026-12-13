@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { m5x7 } from '../gfx/fonts';
+import { m5x7, m6x11 } from '../gfx/fonts';
 import { lineWidth } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
 import {
@@ -7,12 +7,15 @@ import {
   FEED_KEEP,
   type Play,
   applyMessage,
+  breakLine,
   clockText,
   downText,
   feedLines,
   quarterText,
   scoreLine,
   situationLine,
+  tick,
+  timeoutDots,
 } from './state';
 import { parseTarget } from './target';
 
@@ -31,11 +34,13 @@ const play = (seq: number, over: Partial<Play> = {}): Play => ({
   home_score: 0,
   away_score: 0,
   home_wp: null,
+  home_timeouts: null,
+  away_timeouts: null,
   players: [],
   ...over,
 });
 
-const joined = (plays: Play[]): ServerMessage => ({
+const joined = (plays: Play[], extra: Partial<ServerMessage> = {}): ServerMessage => ({
   type: 'session',
   session: {
     id: 's1',
@@ -56,6 +61,9 @@ const joined = (plays: Play[]): ServerMessage => ({
   },
   roster: [],
   plays,
+  clock: null,
+  brk: null,
+  ...(extra as object),
 });
 
 describe('applyMessage', () => {
@@ -159,5 +167,90 @@ describe('parseTarget', () => {
       trim: false,
     });
     expect(parseTarget('')).toBeNull();
+  });
+});
+
+describe('the game clock', () => {
+  const running = (clock: number) =>
+    applyMessage(EMPTY, joined([play(0)], { clock: { qtr: 2, clock, running: true } }));
+
+  it('counts down while running, at the session speed', () => {
+    let s = running(130);
+    s = tick(s, 1);
+    expect(s.clock?.clock).toBe(129);
+    s = applyMessage(s, { type: 'speed', session: 's1', speed: 4 });
+    s = tick(s, 0.5);
+    expect(s.clock?.clock).toBe(127);
+    expect(situationLine(s)).toBe('Q2 2:07  x4');
+    expect(tick(running(0.2), 1).clock?.clock).toBe(0);
+  });
+
+  it('starts and stops when the server says, and not otherwise', () => {
+    let s = running(130);
+    s = applyMessage(s, { type: 'clock', session: 's1', qtr: 2, clock: 120, running: false });
+    expect(tick(s, 5)).toBe(s);
+    expect(situationLine(s)).toBe('Q2 2:00');
+    s = applyMessage(s, { type: 'clock', session: 'other', qtr: 3, clock: 900, running: true });
+    expect(s.clock).toEqual({ qtr: 2, clock: 120, running: false });
+  });
+
+  it('shows whole seconds rounded up', () => {
+    expect(situationLine(tick(running(900), 0.25))).toBe('Q2 15:00');
+    expect(situationLine(tick(running(900), 1))).toBe('Q2 14:59');
+  });
+
+  it('stops at the end', () => {
+    const s = applyMessage(running(30), { type: 'session_ended', session: 's1' });
+    expect(s.clock?.running).toBe(false);
+    expect(situationLine(s)).toBe('Final');
+  });
+});
+
+describe('breaks', () => {
+  const on = (kind: 'timeout' | 'halftime', side: 'home' | 'away' | null = null) =>
+    applyMessage(applyMessage(EMPTY, joined([])), {
+      type: 'break',
+      session: 's1',
+      kind,
+      side,
+      started: true,
+    });
+
+  it('names the break', () => {
+    expect(breakLine(on('timeout', 'away'))).toBe('Timeout DRV');
+    expect(breakLine(on('halftime'))).toBe('Halftime');
+    expect(breakLine(applyMessage(EMPTY, joined([])))).toBe('');
+  });
+
+  it('ends only the break that ends', () => {
+    const s = on('halftime');
+    const other = { type: 'break', session: 's1', kind: 'timeout', side: null, started: false };
+    expect(applyMessage(s, other as ServerMessage)).toBe(s);
+    const done = applyMessage(s, { ...other, kind: 'halftime' } as ServerMessage);
+    expect(done.brk).toBeNull();
+  });
+
+  it('comes with a join, which replaces everything held', () => {
+    let s = on('timeout', 'home');
+    s = applyMessage(s, joined([play(0)], { brk: { kind: 'halftime', side: null } }));
+    expect(breakLine(s)).toBe('Halftime');
+    expect(s.feed).toEqual(['play 0']);
+  });
+});
+
+describe('timeouts', () => {
+  it('follow the latest play that has them, as dots under each team', () => {
+    let s = applyMessage(EMPTY, joined([play(0, { home_timeouts: 3, away_timeouts: 3 })]));
+    s = applyMessage(s, {
+      type: 'play',
+      session: 's1',
+      play: play(1, { home_timeouts: 2, away_timeouts: 3 }),
+    });
+    s = applyMessage(s, { type: 'play', session: 's1', play: play(2) });
+    expect([s.homeTimeouts, s.awayTimeouts]).toEqual([2, 3]);
+    const dots = timeoutDots(m6x11, s);
+    expect(dots.map((d) => d.used)).toEqual([false, false, false, false, false, true]);
+    expect(dots[3]!.x).toBe(lineWidth(m6x11, 'DRV 0  '));
+    expect(timeoutDots(m6x11, applyMessage(EMPTY, joined([])))).toEqual([]);
   });
 });

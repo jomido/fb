@@ -21,6 +21,10 @@ def schedules() -> list[Row]:
     return nfl.load_schedules().to_dicts()
 
 
+def season_pbp(season: int) -> list[Row]:
+    return nfl.load_pbp([season]).to_dicts()
+
+
 def game_pbp(season: int, game_id: str) -> list[Row]:
     pbp = nfl.load_pbp([season])
     return pbp.filter(pl.col("game_id") == game_id).to_dicts()

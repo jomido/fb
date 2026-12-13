@@ -31,9 +31,16 @@ when server dependencies change). `fb --install-completion` adds tab completion.
 fb help
 fb catalog                          # every game since 1999 (~4 s, 2 MB)
 fb candidates --season 2025         # games worth replaying, ranked (-s 2025 -n 5)
-fb select 2025_16_LA_SEA            # approve: import its plays (~70 KB), prints its ref
-fb selected                         # selected games and their public refs
+fb select 2025_16_LA_SEA            # approve: capture its data, build it, print its link
+fb selected                         # selected games, their builds and links
+fb build --all                      # rebuild every captured game with the current method (offline)
+fb audit --season 2019              # how many of a season's games fit the method, and why not
 ```
+
+Selecting a game stores a name-free copy of its nflverse rows and builds it: the full game clock
+(interpolated between plays), timeouts, breaks (halftime, timeouts, the two-minute warning) and fouls, as
+one document per build version. A game whose data does not fit the method is refused with the reasons;
+change the method (`server/src/fb/nfl/build.py`, bump `VERSION`), then `fb build --all`.
 
 `fb` works from any directory: the database defaults to `server/fb.db` (`FB_DATABASE_URL` overrides),
 and every command migrates it to head first.
@@ -41,7 +48,8 @@ and every command migrates it to head first.
 Watch one live: with `vp run dev` up, open `http://localhost:5173` and pick a game (up/down, left/right
 for pace, T to cut dead time, Enter). That starts a session at `?session=<id>`, which anyone can open to
 join it; `fb selected` also prints each game's direct `?game=<ref>` link.
-The server paces plays from their real wall-clock times and only ever sends plays that have happened;
+A session's position depends only on when it started and its speed, so the server plays through its own
+downtime; it only ever sends what has happened, and every join gets the whole game so far.
 `PATCH /api/sessions/<id>` with `{"speed": 4}` changes pace for everyone watching.
 
 Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
@@ -76,7 +84,7 @@ web/                  Vite+ app (pnpm package "web")
   scripts/            gen-api.ts (OpenAPI -> TS), gen-fonts.ts (TTF -> glyph tables)
 server/               uv project (also a workspace package, for vp tasks)
   src/fb/             app factory, fb CLI (cli.py), models, functional core (saves.py), shell (store.py, hub.py)
-  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria;
+  src/fb/nfl/         nflverse: catalog, captured sources, game builds, fictional identities, criteria;
                       live sessions: pacing, generated play text, the client view, session runner, routes
   migrations/         Alembic
   openapi.json        committed; the frontend's source of types

@@ -108,6 +108,7 @@ def play(row: Row, seq: int) -> Play:
         qtr=_int(row.get("qtr")),
         clock=clock_seconds(row.get("time")),
         wallclock=wallclock(row.get("time_of_day")),
+        end_wallclock=wallclock(row.get("end_clock_time")),
         down=_int(row.get("down")),
         ydstogo=_int(row.get("ydstogo")),
         yardline_100=_int(row.get("yardline_100")),
@@ -142,6 +143,15 @@ def play(row: Row, seq: int) -> Play:
         touchback=_bool(row.get("touchback")),
         timeout=_bool(row.get("timeout")),
         timeout_team=_team(row.get("timeout_team")),
+        home_timeouts=_int(row.get("home_timeouts_remaining")),
+        away_timeouts=_int(row.get("away_timeouts_remaining")),
+        out_of_bounds=_bool(row.get("out_of_bounds")),
+        incomplete_pass=_bool(row.get("incomplete_pass")),
+        fourth_down_failed=_bool(row.get("fourth_down_failed")),
+        replay=_bool(row.get("replay_or_challenge")),
+        injury=_bool(row.get("fb_injury")),
+        suspended=_bool(row.get("fb_suspended")),
+        resumed=_bool(row.get("fb_resumed")),
         qb_kneel=_bool(row.get("qb_kneel")),
         qb_spike=_bool(row.get("qb_spike")),
         qb_scramble=_bool(row.get("qb_scramble")),
@@ -158,7 +168,6 @@ def participants(row: Row) -> list[PlayParticipant]:
     """Every '<role>_player_id' column with an id, as (role, person)."""
     return [
         PlayParticipant(
-            game_id=row["game_id"],
             play_id=int(row["play_id"]),
             role=key.removesuffix(ROLE_SUFFIX),
             person_id=str(value),

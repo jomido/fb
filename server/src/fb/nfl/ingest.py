@@ -1,8 +1,9 @@
-"""Imperative shell for NFL data: writes transformed rows and fictional identities.
+"""Imperative shell for NFL data: writes sources, builds and fictional identities.
 
 Rows come in as plain dicts (fetched by source.py); names are generated here
 for any id seen for the first time, and an existing name (generated or
-curated) is never changed.
+curated) is never changed. Selecting a game captures its source and builds
+it; a game is selected only once it has a build.
 """
 
 import secrets
@@ -10,16 +11,16 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from sqlmodel import Session, col, delete, select
+from sqlmodel import Session, col, select
 
-from fb.nfl import names, transform
+from fb.nfl import build, capture, names, transform
 from fb.nfl.franchises import FRANCHISES, franchise_of
 from fb.nfl.models import (
+    BuiltGame,
     CatalogGame,
     Franchise,
+    GameSource,
     Person,
-    Play,
-    PlayParticipant,
     RosterEntry,
     Stadium,
 )
@@ -132,6 +133,87 @@ def ensure_roster(session: Session, season: int, rows: list[Row]) -> None:
             )
 
 
+def capture_game(
+    session: Session,
+    game_id: str,
+    pbp_rows: list[Row],
+    roster_rows: list[Row],
+    now: datetime,
+    banned: frozenset[str] = frozenset(),
+) -> GameSource:
+    """Store a game's name-free source, and create everyone in it."""
+    game = session.get(CatalogGame, game_id)
+    if game is None:
+        raise LookupError(f"{game_id} is not in the catalog: run the catalog refresh first")
+    rows = capture.source_rows(pbp_rows, game_id)
+    if not rows:
+        raise LookupError(f"no plays for {game_id}")
+    _, parts = transform.game_plays(rows)
+    roster = game_roster(game, roster_rows)
+    ensure_people(
+        session,
+        {p.person_id: "player" for p in parts} | {r["gsis_id"]: "player" for r in roster},
+        banned,
+    )
+    ensure_roster(session, game.season, roster)
+    source = session.get(GameSource, game_id) or GameSource(
+        game_id=game_id, captured_at=now, digest="", rows=[]
+    )
+    source.rows, source.digest, source.captured_at = rows, capture.digest(rows), now
+    session.add(source)
+    game.plays_imported_at = now
+    session.add(game)
+    session.commit()
+    return source
+
+
+def build_game(
+    session: Session,
+    game_id: str,
+    now: datetime,
+    make_ref: Callable[[], str] = lambda: secrets.token_hex(6),
+) -> BuiltGame | build.Failed:
+    """Build a captured game with the current method. A success is stored and
+    selects the game; a failure changes nothing (an earlier build stays)."""
+    game = session.get(CatalogGame, game_id)
+    source = session.get(GameSource, game_id)
+    if game is None or source is None:
+        raise LookupError(f"{game_id} has no captured source: select it first")
+    game.ref = game.ref or make_ref()
+    franchises = {f.key: f for f in session.exec(select(Franchise))}
+    stadium = session.get(Stadium, game.stadium_id) if game.stadium_id else None
+    _, parts = transform.game_plays(source.rows)
+    roster = session.exec(
+        select(RosterEntry).where(
+            RosterEntry.season == game.season,
+            col(RosterEntry.franchise).in_([game.home, game.away]),
+        )
+    ).all()
+    ids = {p.person_id for p in parts} | {r.person_id for r in roster}
+    people = {p.id: p for p in session.exec(select(Person).where(col(Person.id).in_(list(ids))))}
+
+    def name_of(pid: str) -> tuple[str, str] | None:
+        p = people.get(pid)
+        return (f"{p.first} {p.last}", f"{p.first[0]}. {p.last}") if p else None
+
+    result = build.build(game, source.rows, franchises, stadium, name_of, roster)
+    if isinstance(result, build.Failed):
+        session.rollback()
+        return result
+    row = BuiltGame(
+        game_id=game_id,
+        version=build.VERSION,
+        source_digest=source.digest,
+        built_at=now,
+        timeline=result.timeline.model_dump(mode="json"),
+    )
+    game.selected = True
+    session.add_all([row, game])
+    session.commit()
+    session.refresh(row)
+    return row
+
+
 def import_game(
     session: Session,
     game_id: str,
@@ -140,29 +222,7 @@ def import_game(
     now: datetime,
     banned: frozenset[str] = frozenset(),
     make_ref: Callable[[], str] = lambda: secrets.token_hex(6),
-) -> int:
-    """Replace a catalog game's plays, create everyone in it, select it. Returns plays imported."""
-    game = session.get(CatalogGame, game_id)
-    if game is None:
-        raise LookupError(f"{game_id} is not in the catalog: run the catalog refresh first")
-    plays, parts = transform.game_plays([r for r in pbp_rows if r.get("game_id") == game_id])
-    if not plays:
-        raise LookupError(f"no plays for {game_id}")
-
-    session.exec(delete(PlayParticipant).where(col(PlayParticipant.game_id) == game_id))
-    session.exec(delete(Play).where(col(Play.game_id) == game_id))
-    roster = game_roster(game, roster_rows)
-    ensure_people(
-        session,
-        {p.person_id: "player" for p in parts} | {r["gsis_id"]: "player" for r in roster},
-        banned,
-    )
-    ensure_roster(session, game.season, roster)
-    session.add_all(plays)
-    session.add_all(parts)
-    game.selected = True
-    game.plays_imported_at = now
-    game.ref = game.ref or make_ref()
-    session.add(game)
-    session.commit()
-    return len(plays)
+) -> BuiltGame | build.Failed:
+    """Select a game: capture its source, then build it."""
+    capture_game(session, game_id, pbp_rows, roster_rows, now, banned)
+    return build_game(session, game_id, now, make_ref)
