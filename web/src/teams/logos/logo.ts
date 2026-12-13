@@ -6,10 +6,15 @@
  */
 
 import type { Legend } from '../../gfx/pixmap';
+import { ARROWS } from './arrows';
+import { BLUEBELLS } from './bluebells';
 import { BLUEBIRDS } from './bluebirds';
+import { CROWS } from './crows';
 import { FORKS } from './forks';
 import { KINGS } from './kings';
 import { LAMBS } from './lambs';
+import { MANATEES } from './manatees';
+import { SPOTS } from './spots';
 import { SWORDS } from './swords';
 import { TIGERS } from './tigers';
 
@@ -21,6 +26,11 @@ export type Logo = {
   /** The team's city and nickname, as in server/curated/teams.json; the picture shows the nickname. */
   readonly city: string;
   readonly nickname: string;
+  /**
+   * A light ring outside the ink outline, for dark subjects that would sink
+   * into dark backgrounds. Used nowhere else in the logo.
+   */
+  readonly halo?: number;
   readonly legend: Legend;
   readonly rows: readonly string[];
 };
@@ -32,4 +42,9 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
   LAM: LAMBS,
   SWO: SWORDS,
   FOR: FORKS,
+  CRO: CROWS,
+  MAN: MANATEES,
+  BLU: BLUEBELLS,
+  SPO: SPOTS,
+  ARR: ARROWS,
 };

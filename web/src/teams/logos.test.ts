@@ -15,6 +15,13 @@ const curated = Object.values(
   >,
 );
 
+const STEPS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
 const rampOf = (c: number): RampName =>
   (Object.keys(RAMPS) as RampName[]).find((r) => (RAMPS[r] as readonly number[]).includes(c))!;
 
@@ -46,22 +53,44 @@ describe.each(Object.entries(LOGOS))('logo %s', (abbr, logo) => {
     expect(stray).toEqual([]);
   });
 
-  it('is ringed by a 1px ink outline: every pixel touching clear is ink 0', () => {
+  const touches = (x: number, y: number, want: (c: number | null) => boolean): boolean =>
+    STEPS.some(([dx, dy]) => want(pixelAt(map, x + dx, y + dy)));
+  const each = (f: (x: number, y: number, c: number) => string | null): string[] => {
     const bad: string[] = [];
     for (let y = 0; y < map.height; y++)
       for (let x = 0; x < map.width; x++) {
         const c = pixelAt(map, x, y);
-        if (c === null || c === ramp('ink', 0)) continue;
-        const nearClear = [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ].some(([dx, dy]) => pixelAt(map, x + dx!, y + dy!) === null);
-        if (nearClear) bad.push(`${x},${y}`);
+        const why = c === null ? null : f(x, y, c);
+        if (why) bad.push(`${x},${y}: ${why}`);
       }
-    expect(bad).toEqual([]);
-  });
+    return bad;
+  };
+  const ink = ramp('ink', 0);
+  const halo = logo.halo;
+
+  if (halo === undefined) {
+    it('is ringed by a 1px ink outline: every pixel touching clear is ink 0', () => {
+      expect(
+        each((x, y, c) => (c !== ink && touches(x, y, (n) => n === null) ? 'not ink' : null)),
+      ).toEqual([]);
+    });
+  } else {
+    it('is ringed twice: ink 0 inside a 1px halo, the halo colour only outside the ink', () => {
+      expect(
+        each((x, y, c) => {
+          const edge = touches(x, y, (n) => n === null);
+          if (c === halo)
+            return touches(x, y, (n) => n !== null && n !== ink && n !== halo)
+              ? 'halo colour inside the ink line'
+              : null;
+          if (edge) return 'touches clear but is not the halo';
+          return c !== ink && touches(x, y, (n) => n === halo)
+            ? 'inside the halo but not ink'
+            : null;
+        }),
+      ).toEqual([]);
+    });
+  }
 });
 
 describe('team colours', () => {
