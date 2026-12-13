@@ -47,6 +47,7 @@ import {
 import { BUILDS, type BuildName, STATES, type StateName } from '../players/poses';
 import type { Hand } from '../players/sprite';
 import { type Alignment, type Beat, type PlayCall, type Point, beatOf, problems } from './call';
+import { type Bout, type Nudge, wrestle } from './line';
 import {
   type ActionStrip,
   type BallPose,
@@ -158,6 +159,8 @@ type Plan = {
   readonly legs: Leg[];
   readonly acts: Act[];
   readonly deps: Set<string>;
+  /** The struggle on the line (line.ts): drawn offsets, facings and poses while engaged. */
+  nudges?: ReadonlyMap<number, Nudge>;
 };
 
 /** Legs through `points` to arrive at the last at `t1`, at one speed all the way. */
@@ -243,6 +246,8 @@ const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
       const p = face.toward(t);
       if (p && dist(p, pos) > 0.3) want = facingOf(p[0] - pos[0], p[1] - pos[1]);
     }
+    const nudge = plan.nudges?.get(t);
+    if (nudge) want = nudge.facing;
     const act = plan.acts.findLast((a) => t >= a.from && t < a.to);
     let state: string;
     let frame: number;
@@ -255,12 +260,14 @@ const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
       cut = null;
       head = stepHeading(head, want);
       state = act.state;
+      let since = act.since ?? act.from;
+      if (nudge && state === 'block') [state, since] = [nudge.state, nudge.since];
       const s = info(state);
       frame =
         act.frame ??
         (s.stride
           ? strideFrame(travelled, s.frames, strideOf(state))
-          : frameAt(s.durations, t - (act.since ?? act.from), s.loop));
+          : frameAt(s.durations, t - since, s.loop));
       hand = act.hand ?? 'right';
       still = 0;
     } else {
@@ -293,7 +300,8 @@ const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
         }
       }
     }
-    poses.push({ x: pos[0], y: pos[1], facing: head.facing, state, frame, hand });
+    const drawn = nudge ? add(pos, nudge.offset) : pos;
+    poses.push({ x: drawn[0], y: drawn[1], facing: head.facing, state, frame, hand });
   }
   return poses;
 };
@@ -384,6 +392,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   };
 
   // ---- players ----
+  const bouts: Bout[] = [];
   const plans: Plan[] = players.map((p) => ({
     actor: {
       kind: 'player',
@@ -750,6 +759,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
 
       if (blocker && (job.kind === 'rush' || job.kind === 'read')) {
         const e = engagement(blocker);
+        const ba = alignOf(blocker);
         const engage = e.tick;
         plan.legs.push({ end: engage, to: e.dSpot, face: 'W' });
         const shed =
@@ -766,6 +776,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         );
         plan.legs.push({ end: blockEnd, to: toDrift, face: 'W' });
         plan.acts.push({ from: engage, to: blockEnd, state: 'block' });
+        const mid = lerp(e.oSpot, e.dSpot, 0.5);
+        bouts.push({
+          blocker: ba.slot,
+          rusher: a.slot,
+          builds: [ba.build, a.build],
+          from: engage,
+          to: blockEnd,
+          centre: (t) =>
+            add(
+              mid,
+              scale(
+                e.drift,
+                Math.max(0, Math.min(1, (t - engage) / Math.max(1, e.until - engage))),
+              ),
+            ),
+          gap: GAP,
+          pass: !running,
+        });
         if (tackler < 0 && shed < whistle && offenseCarries) {
           pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.4);
         }
@@ -883,7 +911,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   if (deadFoul) planFoul(deadFoul);
   else planSnap();
 
-  // Simulate in dependency order.
+  // The struggle on the line, then simulate in dependency order.
+  for (const [slot, nudges] of wrestle(bouts, call.id)) planOf(slot).nudges = nudges;
+
   const order: Plan[] = [];
   const state = new Map<string, 'busy' | 'done'>();
   const visit = (plan: Plan): void => {

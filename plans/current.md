@@ -141,13 +141,18 @@ for a deep bomb).
       handoff, catch, sack); nobody over 10.5 yd/s; only drawn states and
       frames; the holder's drawing shows the ball; same call, same strip;
       in bounds unless the play goes out
-- [ ] Jon's review of how the downs look
+- [x] Jon's review: looks good, committed; the line was too static (2026-12-13)
+- [x] The struggle on the line (`line.ts`): each engaged pair wrestles as
+      one body (sumo), with surges, the hit, twists, rush moves, crowding
+      between pairs, and a spring that releases on plan; four new poses
+      (drive, anchor, rushMove, offBalance)
+- [ ] Jon's look at the line
 
 ### 2. Server: evidence and completion (Python)
 
 - [ ] Capture participation (2016+) and FTN (2022+) into the stored source,
       ids and codes only; the leak test still passes
-- [ ] Keep roster height and weight (for the build)
+- [ ] Keep roster height and weight (for the build, and each lineman's strength in the line struggle)
 - [ ] Evidence: play rows become a partial PlayCall with facts marked
 - [ ] Team tendencies per team and season (personnel, formation, shotgun,
       run gaps, pass depth and side, coverage mix, blitz rate); era defaults
@@ -198,3 +203,11 @@ for a deep bomb).
   - **Camera:** at 16 px per yard the 360 px camera shows 22.5 yd of
     width, so wide receivers start off screen; the game camera will need
     its own framing rules (milestone 3).
+- 2026-12-13: the line struggles. Jon's choices: four new poses; visible
+  movement within half a yard and 45 degrees; strength by build now, from
+  real roster weight in milestone 2. Model notes in `line.ts`; the sources
+  are the Bath scrum force studies (Preatoni et al.: the hit, then a
+  sustained, wobbling push) and the social force model (Helbing and Molnar
+  1995: crowding pairs push apart). Mix across the examples: the hand
+  fight is the most common pose, then drive and anchor; off balance and
+  rush moves now and then.

@@ -1292,6 +1292,104 @@ const SECOND = {
       },
     ],
   },
+  // The struggle on the line (plays/line.ts picks among these by who is winning).
+  drive: {
+    title: 'driving a man back (low, arms locked, feet churning)',
+    loop: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => ({
+          lean: 3.5,
+          head: [6, 0],
+          right: { elbow: [6, b.pad], hand: [10, 3.2], high: true },
+          left: { elbow: [6, -b.pad], hand: [10, -3.2], high: true },
+          feet: [
+            [[-4, -6, -7.5, -6][i]!, 4.5],
+            [[-7.5, -6, -4, -6][i]!, -4.5],
+          ],
+          height: 24,
+        }),
+        6,
+      ),
+  },
+  anchor: {
+    title: 'anchoring (sat back on a wide base, absorbing)',
+    loop: true,
+    frames: (b) => {
+      const pose = (slide: number): Figure => ({
+        lean: 0.5,
+        head: [3, 0],
+        right: { elbow: [5.5, b.pad + 0.3], hand: [9, 3.8], high: true },
+        left: { elbow: [5.5, -(b.pad + 0.3)], hand: [9, -3.8], high: true },
+        feet: [
+          [-1 - slide, 6],
+          [-4 + slide, -6],
+        ],
+        height: 28,
+      });
+      return [
+        { figure: pose(0), ticks: 16 },
+        { figure: pose(1.5), ticks: 16 },
+      ];
+    },
+  },
+  rushMove: {
+    title: 'pass-rush move (swim: the arm over the blocker)',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: {
+          twist: 0.6,
+          lean: 2,
+          head: [4.5, 0],
+          right: { elbow: [2, b.pad - 1], hand: [4, -1.5], high: true },
+          left: { elbow: [5, -(b.pad + 0.5)], hand: [9, -3.5], high: true },
+          feet: [
+            [-3, 4.5],
+            [-6, -4.5],
+          ],
+          height: 26,
+        },
+        ticks: 6,
+      },
+      {
+        figure: {
+          twist: -0.4,
+          lean: 3,
+          head: [5.5, 0.5],
+          right: { elbow: [6, b.pad - 1], hand: [10, 4], high: true },
+          left: { elbow: [3, -(b.pad + 0.5)], hand: [6, -(b.pad + 0.5)] },
+          feet: [
+            [-1, 4.5],
+            [-6, -3.5],
+          ],
+          height: 26,
+        },
+        ticks: 8,
+      },
+      { figure: blocking(b, 1), ticks: 8 },
+    ],
+  },
+  offBalance: {
+    title: 'off balance (knocked back, arms out to stay up)',
+    loop: true,
+    frames: (b) => {
+      const pose = (sway: number): Figure => ({
+        ...balance(b),
+        head: [1, 1.2 * sway],
+        feet: [
+          [2, 5 * sway],
+          [-5, -2.5 * sway],
+        ],
+        height: 30,
+      });
+      return [
+        { figure: pose(1), ticks: 10 },
+        { figure: pose(-1), ticks: 10 },
+      ];
+    },
+  },
 } satisfies Record<string, State>;
 
 export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };
