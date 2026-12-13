@@ -30,6 +30,22 @@ def game_pbp(season: int, game_id: str) -> list[Row]:
     return pbp.filter(pl.col("game_id") == game_id).to_dicts()
 
 
+def real_teams() -> dict[str, list[tuple[str, str, str]]]:
+    """Each franchise's real (city, nickname, code), every era (in memory only)."""
+    from fb.nfl.franchises import FRANCHISES, franchise_of
+
+    out: dict[str, list[tuple[str, str, str]]] = {k: [] for k in FRANCHISES}
+    for t in nfl.load_teams().select("team_abbr", "team_name", "team_nick").iter_rows():
+        code, name, nick = t
+        try:
+            key = franchise_of(code)
+        except ValueError:
+            continue
+        city = name.removesuffix(nick).strip() if name and nick else name or ""
+        out[key].append((city, nick or "", code))
+    return out
+
+
 def roster(season: int) -> list[Row]:
     """Weekly rosters where nflverse has them (exact for trades), else the season roster."""
     keep = ["season", "week", "team", "position", "gsis_id"]

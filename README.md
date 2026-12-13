@@ -35,6 +35,8 @@ fb select 2025_16_LA_SEA            # approve: capture its data, build it, print
 fb selected                         # selected games, their builds and links
 fb build --all                      # rebuild every captured game with the current method (offline)
 fb audit --season 2019              # how many of a season's games fit the method, and why not
+fb teams name                       # pick each team's city, nickname, abbreviation (saved as you go)
+fb teams apply                      # put them in the database and rebuild every game
 ```
 
 Selecting a game stores a name-free copy of its nflverse rows and builds it: the full game clock

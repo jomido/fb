@@ -19,6 +19,26 @@ Checks that the data obeys the method are facts (the clock, timeouts, scores):
 a failed one means no build, and a list of reasons. Labels the data does not
 state (why a stop happened, TV breaks) are warnings. Bump VERSION whenever
 the output for the same source would change.
+
+How nflverse data behaves (2016-2025), which the method relies on:
+
+- play_id order is not the order of play: late and corrected rows are
+  appended, even after END_GAME. Quarter, clock and time_of_day are right, so
+  rows go by quarter, clock running down, then real time (`in_order`).
+- A timeout or pre-snap foul row is stamped when announced, after the clock
+  stopped: the stop before it is its own. Untimed timeouts are listed late;
+  one goes where its timeouts-remaining fit (those are post-row).
+- Comment rows keep their listed place; their quarter can be wrong.
+- Some timestamps are garbage (hours out): one is trusted only if real time
+  runs forward and the clock never beats it by more than TOLERANCE.
+- No two-minute-warning rows exist (inferred). UNSPECIFIED no_play rows are
+  pre-snap fouls. Only snaps carry the score (a foul row's can be stale). A
+  timeout entered twice at one instant is a duplicate.
+- Officials putting the clock back (once in ten seasons) is a reset: a higher
+  reading, stamped soon after, that the quarter already showed (`segments`).
+
+`fb audit --season N` measures all this: 2019 builds 267/267, 2025 284/285
+(a timeout count of -1).
 """
 
 from collections.abc import Callable, Collection, Mapping, Sequence

@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, criteria, ingest, reads
+from fb.nfl import build, criteria, ingest, reads, teams
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource
 
 app = typer.Typer(
@@ -200,6 +200,97 @@ def audit(
             typer.echo(f"  {n:4d}  {k}")
     for game_id, error in report.failed[:show]:
         typer.echo(f"    {game_id}  {error}")
+
+
+teams_app = typer.Typer(help="Name the 32 teams yourself.", no_args_is_help=True)
+app.add_typer(teams_app, name="teams")
+
+# Your team names, by franchise key. Holds no real name (the checks refuse one).
+TEAMS_FILE = SERVER_DIR / "curated" / "teams.json"
+
+
+def read_choices() -> teams.Choices:
+    return teams.parse(TEAMS_FILE.read_text()) if TEAMS_FILE.exists() else {}
+
+
+def write_choices(choices: teams.Choices) -> None:
+    TEAMS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    TEAMS_FILE.write_text(teams.dump(choices))
+
+
+@teams_app.command("name")
+def name_teams(
+    keys: Annotated[
+        list[str] | None, typer.Argument(help="Franchises to name, e.g. CHI LV (default: all).")
+    ] = None,
+    redo: Annotated[bool, typer.Option("--redo", help="Revisit teams already named.")] = False,
+) -> None:
+    """Pick each team's city, nickname and abbreviation. Enter keeps what is shown;
+    every answer is saved at once, so you can stop (Ctrl-C) and come back."""
+    from fb.nfl import source
+    from fb.nfl.franchises import FRANCHISES
+
+    wanted = [k.upper() for k in keys] if keys else list(FRANCHISES)
+    unknown = [k for k in wanted if k not in FRANCHISES]
+    if unknown:
+        raise SystemExit(f"unknown franchise {', '.join(unknown)}: one of {' '.join(FRANCHISES)}")
+    with Session(database()) as session:
+        ingest.ensure_franchises(session)
+        session.commit()
+        current = {
+            f.key: teams.TeamChoice(city=f.city, nickname=f.nickname, abbr=f.abbr)
+            for f in session.exec(select(Franchise))
+        }
+    choices = read_choices()
+    real = source.real_teams()
+    banned = teams.banned_words(t for eras in real.values() for t in eras)
+    todo = [k for k in wanted if keys or redo or k not in choices]
+    if not todo:
+        typer.echo(f"every team is named ({TEAMS_FILE}); pass --redo or team keys to change one")
+        return
+    typer.echo(f"Saving to {TEAMS_FILE}. Enter keeps the value in [brackets]; Ctrl-C stops.\n")
+    for n, key in enumerate(todo, 1):
+        eras = real[key]
+        was = "".join(f"  (was {c} {k})" for c, k, _ in eras[1:])
+        now = choices.get(key) or current[key]
+        typer.echo(
+            f"{key}  {n}/{len(todo)}   real: {eras[0][0]} {eras[0][1]}{was}" if eras else key
+        )
+        while True:
+            pick = teams.clean(
+                teams.TeamChoice(
+                    city=typer.prompt("  city", default=now.city),
+                    nickname=typer.prompt("  nickname", default=now.nickname),
+                    abbr=typer.prompt("  abbreviation", default=now.abbr),
+                )
+            )
+            others = {**current, **choices}
+            wrong = teams.problems(key, pick, others, banned)
+            if not wrong:
+                break
+            for w in wrong:
+                typer.echo(f"  ! {w}")
+            now = pick
+        choices[key] = pick
+        write_choices(choices)
+        typer.echo(f"  saved: {pick.city} {pick.nickname} ({pick.abbr})\n")
+    typer.echo(f"{len(choices)}/{len(FRANCHISES)} teams named. Next: fb teams apply")
+
+
+@teams_app.command("apply")
+def apply_teams() -> None:
+    """Put your team names into the database, then rebuild every game with them."""
+    choices = read_choices()
+    if not choices:
+        raise SystemExit(f"no team names yet ({TEAMS_FILE}): run `fb teams name` first")
+    with Session(database()) as session:
+        changed = ingest.apply_teams(session, choices)
+        typer.echo(f"{changed} teams renamed ({len(choices)} named in {TEAMS_FILE.name})")
+        if not changed:
+            return
+        for game_id in session.exec(select(GameSource.game_id)).all():
+            report_build(game_id, ingest.build_game(session, game_id, datetime.now(UTC)))
+    typer.echo("Sessions already running keep the old names; new ones use these.")
 
 
 @app.command()

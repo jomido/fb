@@ -7,7 +7,7 @@ it; a game is selected only once it has a build.
 """
 
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -24,6 +24,7 @@ from fb.nfl.models import (
     RosterEntry,
     Stadium,
 )
+from fb.nfl.teams import TeamChoice
 
 Row = dict[str, Any]
 
@@ -41,6 +42,22 @@ def ensure_franchises(session: Session) -> None:
         city, nickname, abbr = names.team_identity(key, taken)
         taken |= {city.casefold(), nickname.casefold(), abbr.casefold()}
         session.add(Franchise(key=key, city=city, nickname=nickname, abbr=abbr))
+
+
+def apply_teams(session: Session, choices: Mapping[str, TeamChoice]) -> int:
+    """Hand-picked identities onto franchises, marked curated. Returns how many changed."""
+    ensure_franchises(session)
+    changed = 0
+    for f in session.exec(select(Franchise)):
+        c = choices.get(f.key)
+        if c is None:
+            continue
+        if (f.city, f.nickname, f.abbr, f.curated) != (c.city, c.nickname, c.abbr, True):
+            f.city, f.nickname, f.abbr, f.curated = c.city, c.nickname, c.abbr, True
+            session.add(f)
+            changed += 1
+    session.commit()
+    return changed
 
 
 def ensure_people(

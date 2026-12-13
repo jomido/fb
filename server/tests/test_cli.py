@@ -52,3 +52,31 @@ def test_build_and_selected_from_stored_data(db: Path) -> None:
     assert rebuilt.exit_code == 0 and f"{GAME}: built v{v}" in rebuilt.output
     assert f"[v{v}]" in runner.invoke(app, ["selected"]).output
     assert runner.invoke(app, ["build"]).exit_code != 0  # names or --all
+
+
+def test_naming_teams_saves_each_answer_and_apply_renames(
+    db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fb import cli
+    from fb.nfl import source
+    from fb.nfl.franchises import FRANCHISES
+
+    monkeypatch.setattr(cli, "TEAMS_FILE", tmp_path / "teams.json")
+    real = {k: [(f"Real{k}", f"Nick{k}", k)] for k in FRANCHISES}
+    real["LV"] = [("Las Vegas", "Raiders", "LV"), ("Oakland", "Raiders", "OAK")]
+    monkeypatch.setattr(source, "real_teams", lambda: real)
+
+    # CHI: a real code is refused, then fixed; LV: Enter keeps every generated value.
+    typed = "Thrushford\nThrushes\nOAK\nThrushford\nThrushes\nTHR\n\n\n\n"
+    out = runner.invoke(app, ["teams", "name", "CHI", "LV"], input=typed)
+    assert out.exit_code == 0, out.output
+    assert "real: RealCHI NickCHI" in out.output
+    assert "real: Las Vegas Raiders  (was Oakland Raiders)" in out.output
+    assert "! 'OAK' is a real team code" in out.output
+    saved = (tmp_path / "teams.json").read_text()
+    assert '"Thrushes"' in saved and '"LV"' in saved
+    assert "Raiders" not in saved and "Real" not in saved
+
+    applied = runner.invoke(app, ["teams", "apply"])
+    assert applied.exit_code == 0 and "2 teams renamed" in applied.output
+    assert "0 teams renamed" in runner.invoke(app, ["teams", "apply"]).output

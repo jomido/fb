@@ -1,0 +1,162 @@
+{
+  "ARI": {
+    "city": "Boston",
+    "nickname": "Bluebirds",
+    "abbr": "BBB"
+  },
+  "ATL": {
+    "city": "Pittsburgh",
+    "nickname": "Peregrins",
+    "abbr": "PER"
+  },
+  "BAL": {
+    "city": "Colorado",
+    "nickname": "Crows",
+    "abbr": "CRO"
+  },
+  "BUF": {
+    "city": "Washington",
+    "nickname": "Wyatts",
+    "abbr": "WWY"
+  },
+  "CAR": {
+    "city": "Stockton",
+    "nickname": "Stalkers",
+    "abbr": "STA"
+  },
+  "CHI": {
+    "city": "Cleveland",
+    "nickname": "Claws",
+    "abbr": "CLA"
+  },
+  "CIN": {
+    "city": "Tennessee",
+    "nickname": "Tigers",
+    "abbr": "TIG"
+  },
+  "CLE": {
+    "city": "Youngstown",
+    "nickname": "Yellows",
+    "abbr": "YEL"
+  },
+  "DAL": {
+    "city": "Baltimore",
+    "nickname": "Bullmen",
+    "abbr": "BUL"
+  },
+  "DEN": {
+    "city": "Gresham",
+    "nickname": "Greenbrokes",
+    "abbr": "GRG"
+  },
+  "DET": {
+    "city": "Kansas",
+    "nickname": "Kings",
+    "abbr": "KIN"
+  },
+  "GB": {
+    "city": "Bufallo",
+    "nickname": "Butchers",
+    "abbr": "BBU"
+  },
+  "HOU": {
+    "city": "Austin",
+    "nickname": "Alamos",
+    "abbr": "ALA"
+  },
+  "IND": {
+    "city": "Fresno",
+    "nickname": "Fauns",
+    "abbr": "FAU"
+  },
+  "JAX": {
+    "city": "Spokane",
+    "nickname": "Spots",
+    "abbr": "SPO"
+  },
+  "KC": {
+    "city": "Cambridge",
+    "nickname": "Captains",
+    "abbr": "CAP"
+  },
+  "LA": {
+    "city": "Lincoln",
+    "nickname": "Lambs",
+    "abbr": "LAM"
+  },
+  "LAC": {
+    "city": "Elk Grove",
+    "nickname": "Electrons",
+    "abbr": "ELE"
+  },
+  "LV": {
+    "city": "Portland",
+    "nickname": "Pirates",
+    "abbr": "PIR"
+  },
+  "MIA": {
+    "city": "Memphis",
+    "nickname": "Manatees",
+    "abbr": "MAN"
+  },
+  "MIN": {
+    "city": "Miami",
+    "nickname": "Mongols",
+    "abbr": "MON"
+  },
+  "NE": {
+    "city": "Tucson",
+    "nickname": "Traitors",
+    "abbr": "TRA"
+  },
+  "NO": {
+    "city": "Reno",
+    "nickname": "Rascals",
+    "abbr": "RAS"
+  },
+  "NYG": {
+    "city": "Hartford",
+    "nickname": "Heroes",
+    "abbr": "HER"
+  },
+  "NYJ": {
+    "city": "Arlington",
+    "nickname": "Arrows",
+    "abbr": "ARR"
+  },
+  "PHI": {
+    "city": "Topeka",
+    "nickname": "Talons",
+    "abbr": "TAL"
+  },
+  "PIT": {
+    "city": "Boise",
+    "nickname": "Boilers",
+    "abbr": "BOI"
+  },
+  "SEA": {
+    "city": "San Antonio",
+    "nickname": "Seagulls",
+    "abbr": "SAS"
+  },
+  "SF": {
+    "city": "Dallas",
+    "nickname": "Diggers",
+    "abbr": "DIG"
+  },
+  "TB": {
+    "city": "Savannah",
+    "nickname": "Swords",
+    "abbr": "SWO"
+  },
+  "TEN": {
+    "city": "Fargo",
+    "nickname": "Forks",
+    "abbr": "FOR"
+  },
+  "WAS": {
+    "city": "Boston",
+    "nickname": "Bluebells",
+    "abbr": "BLU"
+  }
+}
