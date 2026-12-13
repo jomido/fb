@@ -136,8 +136,8 @@ def test_an_uncharged_timeout_is_a_warning() -> None:
 
 def test_facts_that_do_not_fit_fail_the_build() -> None:
     rows = pbp_rows()
-    row(rows, 1, "14:00", "RUSH")["time"] = "14:30"
-    assert "the clock went up, from 14:00 to 14:30" in failure(rows)
+    row(rows, 1, "14:00", "RUSH")["time"] = "14:30"  # sorts before plays it followed
+    assert "timeouts changed without a timeout" in failure(rows)
 
     rows = pbp_rows()
     row(rows, 3, "15:00", "PASS")["total_away_score"] = 0.0
@@ -192,3 +192,35 @@ def test_a_clock_run_out_during_the_last_play_is_not_a_mystery() -> None:
     t = built(rows)
     assert t.warnings == []
     assert (t.stops[-1].reason, round(t.stops[-1].start)) == ("quarter_end", 5811)
+
+
+def test_rows_listed_out_of_order_go_where_their_clock_puts_them() -> None:
+    # nflverse appends late entries: here a Q1 play and an untimed Q2 timeout, after the end.
+    rows = pbp_rows()
+    moved = row(rows, 1, "14:00", "RUSH")
+    rows.remove(moved)
+    late_timeout = {
+        "game_id": GAME, "qtr": 2.0, "time": "1:55", "play_type_nfl": "TIMEOUT",
+        "timeout_team": "OAK", "home_timeouts_remaining": 2.0, "away_timeouts_remaining": 2.0,
+    }  # fmt: skip
+    rows += [moved, late_timeout]
+    for n, r in enumerate(rows):
+        r["play_id"] = float(n + 1)
+    for r in rows:  # the counts after it, from the kickoff at 1:55 on
+        if r["qtr"] == 2 and r["time"] in ("1:55", "0:00"):
+            r["away_timeouts_remaining"] = 2.0
+    t = built(rows)
+    kinds = [(p.qtr, p.clock, p.kind) for p in t.plays]
+    assert kinds.index((1, 840, "rush")) == kinds.index((1, 840, "pass")) + 1
+    assert kinds.index((2, 115, "timeout")) == kinds.index((2, 115, "kick_off")) - 1
+
+
+def test_data_errors_that_are_plain_become_warnings() -> None:
+    rows = pbp_rows()
+    # A foul row with a stale score: no play, no points, so it is not a fact.
+    row(rows, 2, "2:00", "PENALTY")["total_away_score"] = 0.0
+    # A timeout entered twice at the same instant.
+    twice = dict(row(rows, 1, "14:00", "TIMEOUT"), play_id=162.0, timeout_team="OAK")
+    rows.insert(rows.index(row(rows, 1, "14:00", "TIMEOUT")) + 1, twice)
+    t = built(rows)
+    assert t.warnings == ["Q1 14:00 (play 162): a second timeout at the same instant; dropped"]

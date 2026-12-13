@@ -23,6 +23,7 @@ the output for the same source would change.
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import groupby
 from typing import Literal
 
 from fb.nfl import transform
@@ -131,36 +132,69 @@ def duration(p: Play, kind: Kind) -> float:
     return DEFAULT_PLAY
 
 
+def deduplicated(plays: Sequence[Play], warnings: list[str]) -> list[Play]:
+    """Without timeout rows entered twice: one at the very instant of another."""
+    seen: set[object] = set()
+    out: list[Play] = []
+    for p in plays:
+        if p.play_type_nfl == "TIMEOUT" and p.wallclock is not None:
+            if p.wallclock in seen:
+                warnings.append(f"{where(p)}: a second timeout at the same instant; dropped")
+                continue
+            seen.add(p.wallclock)
+        out.append(p)
+    return out
+
+
+def _one_less(before: Sequence[Play], t: Play) -> bool:
+    """Do a timeout row's counts fit after these rows (one team, one fewer)?"""
+    prev = next(
+        (
+            (p.home_timeouts, p.away_timeouts)
+            for p in reversed(before)
+            if p.home_timeouts is not None and p.away_timeouts is not None
+            and p.play_type_nfl != "COMMENT"
+        ),
+        None,
+    )  # fmt: skip
+    if prev is None or t.home_timeouts is None or t.away_timeouts is None:
+        return True
+    return sorted((prev[0] - t.home_timeouts, prev[1] - t.away_timeouts)) == [0, 1]
+
+
 def in_order(plays: Sequence[Play]) -> list[Play]:
     """Rows in the order they happened.
 
-    nflverse's order is the authority for everything but timeouts, grouped by
-    quarter (a quarter's first play can be listed before the previous quarter's
-    end). A timeout row is listed late, after the snap it preceded, but its real
-    time is right: it goes before the first row of its quarter that happened
-    after it. Rows without a clock reading (comments) carry the one before.
+    nflverse's order (play_id) is not to be trusted: rows entered late or
+    corrected are appended, sometimes after the game's end, and a timeout is
+    listed after the snap it preceded. Their quarter, clock and real time are
+    right, so: quarters in order, the clock running down within one, and at
+    one clock reading nflverse's order, except that rows with a real time go
+    by it. Rows without a clock reading (comments) stay where they are listed,
+    in the quarter of the row before (their own can be wrong).
     """
     rows: list[Play] = []
     qtr, clock = 1, QUARTER
     for p in plays:
-        qtr = p.qtr or qtr
-        clock = p.clock if p.clock is not None else clock
+        if p.clock is not None:
+            qtr, clock = p.qtr or qtr, p.clock
         rows.append(p.model_copy(update={"qtr": qtr, "clock": clock}))
-    main = sorted((p for p in rows if p.play_type_nfl != "TIMEOUT"), key=lambda p: p.qtr or 0)
-    for t in (p for p in rows if p.play_type_nfl == "TIMEOUT"):
-        later = (
-            i for i, p in enumerate(main)
-            if p.qtr == t.qtr and p.wallclock and t.wallclock and p.wallclock > t.wallclock
-        )  # fmt: skip
-        at = next(later, None)
-        if at is None:  # nothing later in its quarter: before its quarter's end row
-            ends = [
-                i for i, p in enumerate(main)
-                if p.qtr == t.qtr and p.play_type_nfl in ("END_QUARTER", "END_GAME")
-            ]  # fmt: skip
-            at = ends[0] if ends else sum(1 for p in main if (p.qtr or 0) <= (t.qtr or 0))
-        main.insert(at, t)
-    return [p.model_copy(update={"seq": seq}) for seq, p in enumerate(main)]
+    rows.sort(key=lambda p: (p.qtr or 0, -(p.clock or 0)))  # stable
+    out: list[Play] = []
+    for _, group in groupby(rows, key=lambda p: (p.qtr, p.clock)):
+        same = list(group)
+        timed = iter(sorted((p for p in same if p.wallclock), key=lambda p: p.wallclock or 0))
+        same = [next(timed) if p.wallclock else p for p in same]
+        # An untimed timeout can be listed late, after the snap it preceded:
+        # it stays where it is if its counts fit there, else it goes back to
+        # the latest place at this clock reading where they do.
+        for t in [p for p in same if p.play_type_nfl == "TIMEOUT" and not p.wallclock]:
+            i = same.index(t)
+            rest = same[:i] + same[i + 1 :]
+            at = next((j for j in range(i, -1, -1) if _one_less(out + rest[:j], t)), i)
+            same = [*rest[:at], t, *rest[at:]]
+        out += same
+    return [p.model_copy(update={"seq": seq}) for seq, p in enumerate(out)]
 
 
 def coarse(p: Play) -> bool:
@@ -375,8 +409,8 @@ def check_timeouts(
         q = p.qtr or last_qtr
         reset = (q != last_qtr and q in (1, 3)) or (q >= 5 and q != last_qtr)
         last_qtr = q
-        if p.home_timeouts is None or p.away_timeouts is None:
-            out.append(state)
+        if p.home_timeouts is None or p.away_timeouts is None or r.kind == "comment":
+            out.append(state)  # comments can carry stale counts
             continue
         new = (p.home_timeouts, p.away_timeouts)
         if not all(0 <= n <= 3 for n in new):
@@ -397,11 +431,12 @@ def check_timeouts(
                     f"moved timeouts {state} -> {new}"
                 )
         elif drop != (0, 0):
-            if sorted(drop) != [0, 1]:
+            if not all(d in (0, 1) for d in drop):
                 raise BuildError(
                     f"{where(p)}: timeouts changed without a timeout: {state} -> {new}"
                 )
-            if not p.replay:  # a lost challenge costs one; otherwise the row is missing
+            # A lost challenge costs one; any other is a timeout row that is missing.
+            if sum(drop) > (1 if p.replay else 0):
                 warnings.append(f"{where(p)}: a timeout was charged with no timeout row")
         state = new
         out.append(state)
@@ -409,13 +444,14 @@ def check_timeouts(
 
 
 def check_scores(game: CatalogGame, rows: Sequence[Placed]) -> list[tuple[int, int]]:
-    """The score after each row. Only snaps and fouls carry it (other rows can be
-    stale); it never goes down, and it ends at the catalog's final score."""
+    """The score after each row. Only snaps carry it (other rows, fouls
+    included, can be stale: no play, no points). It never goes down, and it
+    ends at the catalog's final score."""
     score = (0, 0)
     out: list[tuple[int, int]] = []
     for r in rows:
         p = r.play
-        if r.kind in ("snap", "foul") and p.home_score is not None and p.away_score is not None:
+        if r.kind == "snap" and p.home_score is not None and p.away_score is not None:
             new = (p.home_score, p.away_score)
             if new[0] < score[0] or new[1] < score[1]:
                 raise BuildError(f"{where(p)}: the score went down, {score} -> {new}")
@@ -457,7 +493,7 @@ def build(
     plays, parts = transform.game_plays(list(source))
     warnings: list[str] = []
     try:
-        rows = place(in_order(plays), warnings)
+        rows = place(in_order(deduplicated(plays, warnings)), warnings)
         timeouts = check_timeouts(game, rows, warnings)
         scores = check_scores(game, rows)
         spans, stops, breaks, warns = clock(game, rows)
