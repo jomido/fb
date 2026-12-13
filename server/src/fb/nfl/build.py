@@ -567,6 +567,10 @@ def clock(
                 else stop_reason(r)
             )  # fmt: skip
             stops.append(Stop(qtr=q, start=s, end=e, reason=why))
+            if why == "unknown":
+                warnings.append(
+                    f"{where(p)}: the clock stopped {e - s:.0f}s after it, reason unknown"
+                )
         if g.warning_at is not None:
             warned.add(q)
             nxt = next((x.at for x in rows[i + 1 :] if x.kind in ("snap", "foul")), b.at)
@@ -596,10 +600,6 @@ def clock(
                 breaks.append(Break(kind="tv", start=s.start, end=s.end, inferred=True))
             case _:
                 pass
-        if s.reason == "unknown":
-            warnings.append(
-                f"Q{s.qtr}: clock stopped {length:.0f}s at {s.start:.0f}s, reason unknown"
-            )
     breaks.sort(key=lambda b: b.start)
     return spans, stops, breaks, warnings
 

@@ -103,13 +103,15 @@ def report_build(game_id: str, result: BuiltGame | build.Failed) -> None:
         for e in result.errors:
             typer.echo(f"    {e}")
         return
-    warnings = len(result.timeline["warnings"])
+    warnings: list[str] = result.timeline["warnings"]
     plays = len(result.timeline["plays"])
     ref = result.timeline["game"]["ref"]
     typer.echo(
-        f"{game_id}: built v{result.version}, {plays} rows, {warnings} warnings"
+        f"{game_id}: built v{result.version}, {plays} rows, {len(warnings)} warnings"
         f"  {CLIENT}/?game={ref}"
     )
+    for w in warnings:
+        typer.echo(f"    {w}")
 
 
 @app.command("select")
