@@ -9,7 +9,7 @@
 - **Render.** `renderSystem.update` runs last in a step and records the trail; `render(alpha)` draws pixel-snapped between steps.
 - **Network.** Sockets never touch the world. They push `NetEvent`s into an `Inbox`, and `netSystem` drains it at the top of a step. Wire types come from `net/schema.ts` (generated: `vp run gen:api`).
 - **Live games.** `live/state.ts` reduces server messages; the client never holds future moments and counts the clock down itself (`tick`). Help text is data in `ui/help.ts`: list any new key there.
-- **Lab.** `lab.html` + `src/lab/` is a dev-only page for judging art (`/lab.html` under `vp dev`); the build takes only `index.html`. Team logos and colours live in `src/teams/`; rules in `docs/art/pixel-art.md` section 10.
+- **Lab.** `lab.html` + `src/lab/` is a dev-only page for judging art (`/lab.html` under `vp dev`); the build takes only `index.html`. Pages by `?page=`: logos (`src/teams/`, rules in `docs/art/pixel-art.md` section 10) and the overhead field (`src/field/`).
 
 ## Gotchas
 
