@@ -20,17 +20,23 @@ import { DIGGERS } from './diggers';
 import { ELECTRONS } from './electrons';
 import { FAUNS } from './fauns';
 import { FORKS } from './forks';
+import { GREENBROKES } from './greenbrokes';
 import { HEROES } from './heroes';
 import { KINGS } from './kings';
 import { LAMBS } from './lambs';
 import { MANATEES } from './manatees';
+import { MONGOLS } from './mongols';
 import { PEREGRINS } from './peregrins';
 import { PIRATES } from './pirates';
 import { RASCALS } from './rascals';
 import { SEAGULLS } from './seagulls';
 import { SPOTS } from './spots';
+import { STALKERS } from './stalkers';
 import { SWORDS } from './swords';
+import { TALONS } from './talons';
 import { TIGERS } from './tigers';
+import { TRAITORS } from './traitors';
+import { WYATTS } from './wyatts';
 import { YELLOWS } from './yellows';
 
 export const LOGO_SIZE = 64;
@@ -77,4 +83,10 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
   PIR: PIRATES,
   BBU: BUTCHERS,
   ALA: ALAMOS,
+  WWY: WYATTS,
+  STA: STALKERS,
+  GRG: GREENBROKES,
+  MON: MONGOLS,
+  TRA: TRAITORS,
+  TAL: TALONS,
 };
