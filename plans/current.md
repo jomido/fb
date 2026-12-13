@@ -14,7 +14,8 @@ milestone 2, the server side. Suggested order:
 2. ~~Capture participation and FTN~~ done: rows carry `part_*` and `ftn_*`
    (see `capture.py`'s docstring). Games captured before this need
    `fb select` again to gain them.
-3. Roster height and weight (`source.roster` keeps few columns today).
+3. ~~Roster height and weight~~ done: `RosterEntry.height` (in) and
+   `weight` (lb); a re-select fills them on old entries.
 4. Evidence (rows to a partial PlayCall), then team tendencies, then
    completion. The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
@@ -190,7 +191,7 @@ for a deep bomb).
 
 - [x] Capture participation (2016+) and FTN (2022+) into the stored source,
       ids and codes only; the leak test still passes (2026-12-13)
-- [ ] Keep roster height and weight (for the build, and each lineman's strength in the line struggle)
+- [x] Keep roster height and weight (for the build, and each lineman's strength in the line struggle) (2026-12-13)
 - [ ] Evidence: play rows become a partial PlayCall with facts marked
 - [ ] Team tendencies per team and season (personnel, formation, shotgun,
       run gaps, pass depth and side, coverage mix, blitz rate); era defaults
@@ -268,3 +269,7 @@ for a deep bomb).
     than there are jersey numbers, so `fb select` crashed on modern games.
     Only `ACT` and `INA` (dressed) count now, plus anyone in the game's
     rows.
+- 2026-12-13: roster height and weight kept on `RosterEntry` (inches,
+  pounds; nullable, nflverse misses a few dozen a season since 2016). A
+  re-select fills a missing value but never changes the number. Real game
+  check: 109 of 109 measured; OL average 6'5", 312 lb.

@@ -69,7 +69,7 @@ def real_teams() -> dict[str, list[tuple[str, str, str]]]:
 
 def roster(season: int) -> list[Row]:
     """Weekly rosters where nflverse has them (exact for trades), else the season roster."""
-    keep = ["season", "week", "team", "position", "gsis_id", "status"]
+    keep = ["season", "week", "team", "position", "gsis_id", "status", "height", "weight"]
     try:
         frame = nfl.load_rosters_weekly([season])
     except Exception:

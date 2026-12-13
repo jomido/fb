@@ -151,7 +151,7 @@ def schedule_row(**over: Any) -> dict[str, Any]:
 def roster_rows() -> list[dict[str, Any]]:
     return [
         {"season": 2019, "week": 5, "team": "OAK", "position": "RB", "gsis_id": "00-0000001",
-         "full_name": "Zedediah Realname"},
+         "full_name": "Zedediah Realname", "height": 71.0, "weight": 215},
         {"season": 2019, "week": 5, "team": "CHI", "position": "LB", "gsis_id": "00-0000002",
          "full_name": "Zedediah Realname"},
         {"season": 2019, "week": 5, "team": "OAK", "position": "RB", "gsis_id": "00-0000004",

@@ -3,7 +3,8 @@
 - Franchise, Stadium, Person: fictional identities keyed by real IDs.
   `curated` marks a value someone set by hand: regeneration never touches it.
 - CatalogGame: every game since 1999 (schedule and result), for browsing and selection.
-- RosterEntry: who played for whom in a season, with a fictional jersey number.
+- RosterEntry: who played for whom in a season, with a fictional jersey number
+  and the real height and weight.
 - GameSource: a selected game's nflverse rows, name-free (capture.py), kept so a
   game can be rebuilt offline whenever the method changes.
 - BuiltGame: the game as fb plays it (build.py): a full timeline of plays, clock,
@@ -80,6 +81,8 @@ class RosterEntry(SQLModel, table=True):
     person_id: str = Field(primary_key=True, max_length=40)
     position: str = Field(max_length=4)
     number: int  # fictional, unique within the franchise-season
+    height: int | None = None  # inches, from the real roster (the build, the line's strength)
+    weight: int | None = None  # pounds
 
 
 class Play(SQLModel):

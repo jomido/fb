@@ -126,8 +126,13 @@ def game_roster(game: CatalogGame, roster_rows: list[Row], appear: set[str]) -> 
     ]
 
 
+def _measure(value: Any) -> int | None:
+    return None if value is None or value != value else round(float(value))  # NaN != NaN
+
+
 def ensure_roster(session: Session, season: int, rows: list[Row]) -> None:
-    """A RosterEntry with a fictional number for each (franchise, player) not already entered."""
+    """A RosterEntry with a fictional number for each (franchise, player) not
+    already entered; an existing entry gains a height or weight it lacks."""
     by_team: dict[str, list[Row]] = {}
     for r in rows:
         by_team.setdefault(franchise_of(r["team"]), []).append(r)
@@ -137,25 +142,31 @@ def ensure_roster(session: Session, season: int, rows: list[Row]) -> None:
                 RosterEntry.season == season, RosterEntry.franchise == franchise
             )
         ).all()
-        have = {e.person_id for e in entries}
+        have = {e.person_id: e for e in entries}
         taken = {e.number for e in entries}
         for r in sorted(team_rows, key=lambda r: r["gsis_id"]):
             pid = r["gsis_id"]
-            if pid in have:
+            height, weight = _measure(r.get("height")), _measure(r.get("weight"))
+            entry = have.get(pid)
+            if entry is not None:
+                if (entry.height is None and height) or (entry.weight is None and weight):
+                    entry.height, entry.weight = entry.height or height, entry.weight or weight
+                    session.add(entry)
                 continue
             position = r.get("position") or "?"
             number = names.jersey_number(pid, position, taken)
             taken.add(number)
-            have.add(pid)
-            session.add(
-                RosterEntry(
-                    season=season,
-                    franchise=franchise,
-                    person_id=pid,
-                    position=position,
-                    number=number,
-                )
+            entry = RosterEntry(
+                season=season,
+                franchise=franchise,
+                person_id=pid,
+                position=position,
+                number=number,
+                height=height,
+                weight=weight,
             )
+            have[pid] = entry
+            session.add(entry)
 
 
 def capture_game(

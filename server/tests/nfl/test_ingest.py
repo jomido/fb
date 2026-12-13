@@ -109,6 +109,22 @@ def test_reimport_keeps_names(engine: Engine) -> None:
         assert len(s.exec(select(BuiltGame)).all()) == 2
 
 
+def test_roster_keeps_height_and_weight_and_fills_a_gap(engine: Engine) -> None:
+    rows = roster_rows()
+    rows[0] = rows[0] | {"weight": None}
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        ingest.import_game(s, GAME, pbp_rows(), rows, NOW)
+        entry = s.exec(select(RosterEntry).where(RosterEntry.person_id == "00-0000001")).one()
+        assert (entry.height, entry.weight) == (71, None)
+        number = entry.number
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
+        s.refresh(entry)
+        assert (entry.height, entry.weight, entry.number) == (71, 215, number)
+        other = s.exec(select(RosterEntry).where(RosterEntry.person_id == "00-0000004")).one()
+        assert (other.height, other.weight) == (None, None)
+
+
 def test_banned_names_are_never_generated(engine: Engine) -> None:
     from fb.nfl.names import person_name
 
