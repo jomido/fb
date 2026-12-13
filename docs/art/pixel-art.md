@@ -188,3 +188,13 @@ One per team, judged in the lab (`/lab.html` under `vp dev`; dev only, never bui
 - **Authored as pixel maps** (`gfx/pixmap.ts`): one string per row, a legend of `ramp()` colours, `.` clear. `teams/logos.test.ts` checks size, budget, ramps, outline, and that each logo's key and nickname match `server/curated/teams.json`.
 - Keyed by the fictional abbreviation, which is what the wire sends; real team codes never appear in client code.
 - Logos are drawn for 64 px and never scaled down. A scoreboard-sized mark would be its own drawing.
+
+## 11. The field
+
+The football field, overhead, as the tactical region (`web/src/field/`, judged in the lab at `/lab.html?page=field`). Decided with Jon, 2026-12-13.
+
+- **Zoom is a redraw, never a scale.** Each zoom level is the field drawn again at its own px per yard and shown at x1, so a screen never mixes pixel sizes. Levels on trial: 5 (whole field across the screen), 8, and 16 (a yard is a tile, so overhead players stand about a yard wide). Switching levels is a cut or a dither, never a tween. The camera pans within a level at screen-pixel precision (2).
+- **Measurements follow the NFL's,** rounded to whole pixels and derived from the scale (`fieldGeometry`). The paint mirrors about the 50 and the middle row, pixel for pixel (tested).
+- **Yard numbers** come from a digit set drawn for each level's size (`field/digits.ts`; m6x11 at 5), never a scaled font.
+- **Grass, from a seed** (`field/grass.ts`): a texture of blade marks under the paint, then features (tufts, clover, dandelions, leaves, pebbles, divots) around it. Features are placed in yards, so each stands in the same place at every level, drawn with a sprite for that size. Grass never covers paint.
+- **Budgets:** the 8-colour tile budget applies to the ground (turf, texture, paint, grass features). Goalposts and pylons are props with their own budget, so tiles holding them may exceed 8 (Jon to confirm).
