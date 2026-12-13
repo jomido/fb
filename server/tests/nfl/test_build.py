@@ -224,3 +224,29 @@ def test_data_errors_that_are_plain_become_warnings() -> None:
     rows.insert(rows.index(row(rows, 1, "14:00", "TIMEOUT")) + 1, twice)
     t = built(rows)
     assert t.warnings == ["Q1 14:00 (play 162): a second timeout at the same instant; dropped"]
+
+
+def test_a_clock_reset_jumps_the_clock_back() -> None:
+    # After the incomplete pass at 14:00 the clock wrongly ran 10s before the
+    # next snap; the officials put it back to 14:00 before the run at 370.
+    rows = pbp_rows()
+    run = row(rows, 1, "14:00", "RUSH")
+    wrong = {
+        "game_id": GAME, "qtr": 1.0, "time": "13:50", "play_type_nfl": "PASS", "play_type": "pass",
+        "incomplete_pass": 1.0, "time_of_day": at(360), "end_clock_time": at(364),
+        "home_timeouts_remaining": 2.0, "away_timeouts_remaining": 3.0,
+    }  # fmt: skip
+    rows.insert(rows.index(run), wrong)
+    for n, r in enumerate(rows):
+        r["play_id"] = float(n + 1)
+    t = built(rows)
+    assert [(x.qtr, x.at, x.clock_from, x.clock_to) for x in t.resets] == [(1, 370, 830, 840)]
+    assert t.warnings == ["Q1 14:00 (play 11): the clock was reset from 13:50"]
+    at_370 = [m for m in t.moments if m.at == 370 and isinstance(m, ClockMoment)]
+    assert [(m.clock, m.running) for m in at_370] == [(840, False), (840, True)]
+
+
+def test_a_mistyped_clock_is_not_a_reset() -> None:
+    rows = pbp_rows()
+    row(rows, 1, "14:00", "RUSH")["time"] = "14:30"  # a reading the quarter never showed
+    assert isinstance(attempt(rows), build.Failed)

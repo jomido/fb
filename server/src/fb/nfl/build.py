@@ -21,8 +21,9 @@ state (why a stop happened, TV breaks) are warnings. Bump VERSION whenever
 the output for the same source would change.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from itertools import groupby
 from typing import Literal
 
@@ -35,6 +36,7 @@ from fb.nfl.timeline import (
     BreakKind,
     BreakMoment,
     ClockMoment,
+    ClockReset,
     ClockSpan,
     Moment,
     PlayMoment,
@@ -44,7 +46,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 2
+VERSION = 3
 
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
 MAX_PLAY = 60.0  # longer than this, end_clock_time is a glitch: use DEFAULT_PLAY
@@ -56,6 +58,9 @@ BACKWARDS = 1.0  # real time may go backwards this much between rows (coarse tim
 TV_BREAK = 100.0  # a stop this long, not otherwise explained, is a TV break
 LONG_INJURY = 60.0  # an injury stop this long is a break
 WARNING_AT = 120.0  # the two-minute warning
+RESET_WITHIN = (
+    600.0  # a clock reading going up this soon after the last is a reset (not a bad stamp)
+)
 QUARTER = 900
 
 SNAPS = frozenset({
@@ -162,7 +167,7 @@ def _one_less(before: Sequence[Play], t: Play) -> bool:
     return sorted((prev[0] - t.home_timeouts, prev[1] - t.away_timeouts)) == [0, 1]
 
 
-def in_order(plays: Sequence[Play]) -> list[Play]:
+def in_order(plays: Sequence[Play]) -> tuple[list[Play], set[int]]:
     """Rows in the order they happened.
 
     nflverse's order (play_id) is not to be trusted: rows entered late or
@@ -171,7 +176,9 @@ def in_order(plays: Sequence[Play]) -> list[Play]:
     right, so: quarters in order, the clock running down within one, and at
     one clock reading nflverse's order, except that rows with a real time go
     by it. Rows without a clock reading (comments) stay where they are listed,
-    in the quarter of the row before (their own can be wrong).
+    in the quarter of the row before (their own can be wrong). A clock reset
+    starts a new stretch of the quarter (`segments`); the rows that begin one
+    come back by position, as the second value.
     """
     rows: list[Play] = []
     qtr, clock = 1, QUARTER
@@ -179,10 +186,20 @@ def in_order(plays: Sequence[Play]) -> list[Play]:
         if p.clock is not None:
             qtr, clock = p.qtr or qtr, p.clock
         rows.append(p.model_copy(update={"qtr": qtr, "clock": clock}))
-    rows.sort(key=lambda p: (p.qtr or 0, -(p.clock or 0)))  # stable
+    segment = segments(rows)
+    order = sorted(
+        range(len(rows)), key=lambda i: (rows[i].qtr or 0, segment[i], -(rows[i].clock or 0))
+    )
     out: list[Play] = []
-    for _, group in groupby(rows, key=lambda p: (p.qtr, p.clock)):
-        same = list(group)
+    resets: set[int] = set()
+    stretch: tuple[int | None, int] = (None, 0)
+    for (q, seg, _), group in groupby(
+        ((rows[i], segment[i]) for i in order), key=lambda x: (x[0].qtr, x[1], x[0].clock)
+    ):
+        same = [p for p, _ in group]
+        if stretch[0] == q and stretch[1] != seg:
+            resets.add(len(out))
+        stretch = (q, seg)
         timed = iter(sorted((p for p in same if p.wallclock), key=lambda p: p.wallclock or 0))
         same = [next(timed) if p.wallclock else p for p in same]
         # An untimed timeout can be listed late, after the snap it preceded:
@@ -194,7 +211,37 @@ def in_order(plays: Sequence[Play]) -> list[Play]:
             at = next((j for j in range(i, -1, -1) if _one_less(out + rest[:j], t)), i)
             same = [*rest[:at], t, *rest[at:]]
         out += same
-    return [p.model_copy(update={"seq": seq}) for seq, p in enumerate(out)]
+    return [p.model_copy(update={"seq": seq}) for seq, p in enumerate(out)], resets
+
+
+def segments(rows: Sequence[Play]) -> list[int]:
+    """Which stretch of clock each row (in listed order) belongs to: a new one
+    starts where the officials reset the clock, i.e. a reading higher than the
+    last, stamped shortly after it, and one the quarter has shown before (the
+    clock goes back to where it should have stopped). A late-entered row reads
+    higher too, but is stamped earlier; a mistyped one rarely matches an
+    earlier reading. A row listed after a reset but stamped before it belongs
+    to the stretch before."""
+    out: list[int] = []
+    cut: list[datetime] = []  # when each stretch's last row before a reset was stamped
+    last: Play | None = None
+    shown: set[tuple[int | None, int | None]] = set()  # (quarter, clock) seen so far
+    for p in rows:
+        if (
+            p.wallclock and last and last.wallclock and last.qtr == p.qtr
+            and (p.clock or 0) > (last.clock or 0)
+            and (p.qtr, p.clock) in shown
+            and 0 < (p.wallclock - last.wallclock).total_seconds() <= RESET_WITHIN
+        ):  # fmt: skip
+            cut.append(last.wallclock)
+        shown.add((p.qtr, p.clock))
+        seg = len(cut)
+        while seg and p.wallclock and p.wallclock < cut[seg - 1]:
+            seg -= 1
+        out.append(seg)
+        if p.wallclock and seg == len(cut):
+            last = p
+    return out
 
 
 def coarse(p: Play) -> bool:
@@ -493,10 +540,11 @@ def build(
     plays, parts = transform.game_plays(list(source))
     warnings: list[str] = []
     try:
-        rows = place(in_order(deduplicated(plays, warnings)), warnings)
+        ordered, reset_rows = in_order(deduplicated(plays, warnings))
+        rows = place(ordered, warnings)
         timeouts = check_timeouts(game, rows, warnings)
         scores = check_scores(game, rows)
-        spans, stops, breaks, warns = clock(game, rows)
+        spans, resets, stops, breaks, warns = clock(game, rows, reset_rows)
         warnings += warns
     except BuildError as e:
         return Failed([str(e)], warnings)
@@ -542,7 +590,7 @@ def build(
             )
         )
 
-    moments = moments_of(rows, spans, breaks)
+    moments = moments_of(rows, spans, breaks, resets)
     return Built(
         Timeline(
             version=VERSION,
@@ -551,6 +599,7 @@ def build(
             plays=plays_out,
             moments=moments,
             clock=spans,
+            resets=resets,
             stops=stops,
             breaks=breaks,
             warnings=warnings,
@@ -560,10 +609,13 @@ def build(
 
 
 def clock(
-    game: CatalogGame, rows: Sequence[Placed]
-) -> tuple[list[ClockSpan], list[Stop], list[Break], list[str]]:
-    """The running clock, every stop with its reason, and the breaks."""
+    game: CatalogGame, rows: Sequence[Placed], reset_rows: Collection[int] = ()
+) -> tuple[list[ClockSpan], list[ClockReset], list[Stop], list[Break], list[str]]:
+    """The running clock, its resets, every stop with its reason, and the breaks.
+    `reset_rows` are the rows (by position) where the officials have reset the
+    clock: it jumps there, from wherever it stood."""
     spans: list[ClockSpan] = []
+    resets: list[ClockReset] = []
     stops: list[Stop] = []
     breaks: list[Break] = []
     warnings: list[str] = []
@@ -597,6 +649,15 @@ def clock(
             kind: BreakKind = "halftime" if q == 2 else "quarter"
             if b.at > r.at:
                 breaks.append(Break(kind=kind, start=r.at, end=b.at))
+            continue
+        if i + 1 in reset_rows:
+            c_from, c_to = float(p.clock or 0), float(b.play.clock or 0)
+            resets.append(ClockReset(qtr=q, at=b.at, clock_from=c_from, clock_to=c_to))
+            warnings.append(f"{where(b.play)}: the clock was reset from {mmss(c_from)}")
+            why = stop_reason(r)
+            stops.append(
+                Stop(qtr=q, start=r.at, end=b.at, reason="clock_reset" if why == "unknown" else why)
+            )
             continue
         warn = q in (2, 4) or q >= 5
         g = gap(r, b, warn and q not in warned)
@@ -648,7 +709,7 @@ def clock(
             case _:
                 pass
     breaks.sort(key=lambda b: b.start)
-    return spans, stops, breaks, warnings
+    return spans, resets, stops, breaks, warnings
 
 
 def players(
@@ -679,7 +740,10 @@ def players(
 
 
 def moments_of(
-    rows: Sequence[Placed], spans: Sequence[ClockSpan], breaks: Sequence[Break]
+    rows: Sequence[Placed],
+    spans: Sequence[ClockSpan],
+    breaks: Sequence[Break],
+    resets: Sequence[ClockReset] = (),
 ) -> list[Moment]:
     """What a session sends, in order. At one instant: breaks end, the clock
     changes, plays land, then breaks start."""
@@ -695,6 +759,9 @@ def moments_of(
         ranked.append(
             (r.at, 1, ClockMoment(at=0, qtr=q, clock=float(r.play.clock or 0), running=False))
         )
+    # Before the spans: at one instant a reset comes first, then the clock may start.
+    for x in resets:
+        ranked.append((x.at, 1, ClockMoment(at=0, qtr=x.qtr, clock=x.clock_to, running=False)))
     last: ClockSpan | None = None
     for s in sorted(spans, key=lambda s: s.start):
         joined = (

@@ -2,8 +2,9 @@
 
 Every `at` is seconds of real broadcast time from the opening kickoff, at
 speed 1, untrimmed. The clock is a list of spans when it ran; between spans it
-was stopped, and each stop has a reason. `moments` is what a session sends,
-in order: plays (at the whistle), clock starts and stops, and breaks.
+was stopped, and each stop has a reason; a reset jumps it back while stopped.
+`moments` is what a session sends, in order: plays (at the whistle), clock
+starts, stops and resets, and breaks.
 """
 
 from typing import Annotated, Literal
@@ -14,7 +15,8 @@ from fb.nfl.wire import GameOut, PlayerOut, PlayOut, Side
 
 StopReason = Literal[
     "timeout", "foul", "score", "incomplete", "out_of_bounds", "change_of_possession", "spike",
-    "review", "injury", "two_minute_warning", "quarter_end", "halftime", "suspension", "unknown",
+    "review", "injury", "two_minute_warning", "quarter_end", "halftime", "suspension",
+    "clock_reset", "unknown",
 ]  # fmt: skip
 BreakKind = Literal[
     "halftime", "quarter", "timeout", "two_minute_warning", "review", "injury", "suspension", "tv",
@@ -27,6 +29,15 @@ class ClockSpan(BaseModel):
     qtr: int
     start: float
     end: float
+    clock_from: float
+    clock_to: float
+
+
+class ClockReset(BaseModel):
+    """The officials putting the clock back (it ran when it should not have)."""
+
+    qtr: int
+    at: float
     clock_from: float
     clock_to: float
 
@@ -79,6 +90,7 @@ class Timeline(BaseModel):
     plays: list[PlayOut]
     moments: list[Moment]
     clock: list[ClockSpan]
+    resets: list[ClockReset] = []
     stops: list[Stop]
     breaks: list[Break]
     warnings: list[str]
