@@ -37,4 +37,9 @@ export const TEAM_COLOURS: Readonly<Record<string, TeamColours>> = {
   BUL: { primary: 'rose', secondary: 'olive' },
   BOI: { primary: 'clay', secondary: 'sky' },
   SAS: { primary: 'sea', secondary: 'flame' },
+  PER: { primary: 'flame', secondary: 'sage' },
+  HER: { primary: 'leaf', secondary: 'blush' },
+  PIR: { primary: 'blush', secondary: 'flame' },
+  BBU: { primary: 'rose', secondary: 'sky' },
+  ALA: { primary: 'leaf', secondary: 'olive' },
 };

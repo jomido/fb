@@ -6,11 +6,13 @@
  */
 
 import type { Legend } from '../../gfx/pixmap';
+import { ALAMOS } from './alamos';
 import { ARROWS } from './arrows';
 import { BLUEBELLS } from './bluebells';
 import { BLUEBIRDS } from './bluebirds';
 import { BOILERS } from './boilers';
 import { BULLMEN } from './bullmen';
+import { BUTCHERS } from './butchers';
 import { CAPTAINS } from './captains';
 import { CLAWS } from './claws';
 import { CROWS } from './crows';
@@ -18,9 +20,12 @@ import { DIGGERS } from './diggers';
 import { ELECTRONS } from './electrons';
 import { FAUNS } from './fauns';
 import { FORKS } from './forks';
+import { HEROES } from './heroes';
 import { KINGS } from './kings';
 import { LAMBS } from './lambs';
 import { MANATEES } from './manatees';
+import { PEREGRINS } from './peregrins';
+import { PIRATES } from './pirates';
 import { RASCALS } from './rascals';
 import { SEAGULLS } from './seagulls';
 import { SPOTS } from './spots';
@@ -67,4 +72,9 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
   BUL: BULLMEN,
   BOI: BOILERS,
   SAS: SEAGULLS,
+  PER: PEREGRINS,
+  HER: HEROES,
+  PIR: PIRATES,
+  BBU: BUTCHERS,
+  ALA: ALAMOS,
 };
