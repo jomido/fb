@@ -15,7 +15,13 @@ export const socketUrl = (location: { protocol: string; host: string }, path = '
 
 export type Socket = { send: (message: ClientMessage) => boolean; close: () => void };
 
-export const createSocket = (url: string, emit: (event: NetEvent) => void): Socket => {
+/** `greet` is sent on every open, reconnects included (e.g. a session join,
+ * which the server answers with everything so far). */
+export const createSocket = (
+  url: string,
+  emit: (event: NetEvent) => void,
+  greet: () => readonly ClientMessage[] = () => [],
+): Socket => {
   let ws: WebSocket | undefined;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -27,6 +33,7 @@ export const createSocket = (url: string, emit: (event: NetEvent) => void): Sock
     ws.addEventListener('open', () => {
       attempt = 0;
       emit({ type: 'connection', state: 'open' });
+      for (const m of greet()) ws?.send(JSON.stringify(m));
     });
     ws.addEventListener('message', (e) => {
       const message = typeof e.data === 'string' ? parseServerMessage(e.data) : null;

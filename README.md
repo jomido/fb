@@ -29,11 +29,17 @@ NFL data (nflverse, under fictional names):
 vp run server#nfl catalog                         # every game since 1999 (~4 s, 2 MB)
 vp run server#nfl candidates --season 2025        # games worth replaying, ranked
 vp run server#nfl select 2025_16_LA_SEA           # approve: import its plays (~70 KB)
-vp run server#nfl selected
+vp run server#nfl selected                        # selected games and their public refs
 ```
 
+Watch one live: with `vp run dev` up, open `http://localhost:5173/?game=<ref>` (add `&speed=8`, and `&trim`
+to cut dead time). That starts a session and swaps the URL to `?session=<id>`, which anyone can open to join it.
+The server paces plays from their real wall-clock times and only ever sends plays that have happened;
+`PATCH /api/sessions/<id>` with `{"speed": 4}` changes pace for everyone watching.
+
 Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
-`vp run server#migration "add thing"` autogenerates a migration; `vp run server#fix` applies ruff's fixes.
+`vp run server#migration "add thing"` autogenerates a migration; `vp run server#fix` applies ruff's fixes;
+`vp run server#alembic <command>` runs any Alembic command (`current`, `history`, `heads`, `check`, `downgrade -1`…).
 
 ## Pre-commit
 
@@ -49,13 +55,15 @@ web/                  Vite+ app (pnpm package "web")
   src/core/           frame, fixed-step clock, loop, stage, keys, rng
   src/ecs/            world, components, events, systems/
   src/scenes/         scenes compose a world and its system order
+  src/live/           live game state (pure reducer, feed fitting) and the ?game= / ?session= target
   src/net/            REST client, socket, inbox, generated schema.ts
   src/gfx/            palette (Resurrect 64), pixel text (fonts/, text.ts, label.ts)
   src/assets/fonts/   m5x7, m6x11 TTFs (read by the generator only, never shipped)
   scripts/            gen-api.ts (OpenAPI -> TS), gen-fonts.ts (TTF -> glyph tables)
 server/               uv project (also a workspace package, for vp tasks)
   src/fb/             app factory, models, functional core (saves.py), shell (store.py, hub.py)
-  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria, CLI
+  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria, CLI;
+                      live sessions: pacing, generated play text, the client view, session runner, routes
   migrations/         Alembic
   openapi.json        committed; the frontend's source of types
 tools/lint/house.js   oxlint plugin: house/no-class

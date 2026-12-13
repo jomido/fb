@@ -35,7 +35,9 @@ Real NFL games from nflverse (nflreadpy), replayed under fictional identities. D
 - **Identity sticks, names change.** Franchise identity follows relocations (`franchises.py`). Names, cities, nicknames, stadiums and jersey numbers are generated deterministically from the real ID (`names.py`); `curated=True` marks a hand-set value that regeneration never touches.
 - **Catalog all, plays on demand.** Every game's schedule and result is in `cataloggame`; plays are imported when a game is selected. Criteria propose candidates (`criteria.py`); a person approves with `select`.
 - **Pure core, thin shell.** `transform`, `names` and `criteria` are pure; `ingest` writes; `source` is the only network code.
-- **Next phase, not built yet:** on-demand live sessions. The server plays a selected game at broadcast pace (from each play's `wallclock`, adjustable speed, optional dead-time trim) and pushes plays over the WebSocket; the client never holds future plays. Play text is generated from structured fields. Never send a `game_id` to clients: it contains real team codes.
+- **Live sessions** (`pacing`, `text`, `live`, `sessions`, `api`). POST /api/sessions starts one on a selected game; a runner task paces plays from each play's `wallclock` (speed 0.25-64, optional dead-time trim) and pushes them over the WebSocket; `join` answers with everything so far. The client never holds future plays. Play text is generated from structured fields only (`text.describe`).
+- **Clients see only opaque handles.** A game is its `ref` (random, set on selection), a player is `p1..` per game, a session a random id. Never send `game_id` (real team codes), franchise keys or gsis ids; `wire.py` holds every client shape, and `test_live.py` checks for leaks.
+- Pacing is pure over a monotonic clock; `create_app` takes `monotonic` and `sleep` so tests drive time. Routes that start tasks must be `async` (the loop lives there, not in the threadpool).
 
 ## Gotchas
 

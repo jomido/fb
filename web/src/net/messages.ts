@@ -21,6 +21,11 @@ const SERVER_TYPES: ReadonlySet<string> = new Set<ServerMessage['type']>([
   'hello',
   'save_written',
   'pong',
+  'session',
+  'play',
+  'speed',
+  'session_ended',
+  'error',
 ]);
 
 /** A server frame, or null when it is not one we know. The server is the

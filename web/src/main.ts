@@ -7,6 +7,8 @@
 import { endKeyStep, attachKeys, createKeys } from './core/keys';
 import { startLoop } from './core/loop';
 import { createStage } from './core/stage';
+import { parseTarget, resolveSession } from './live/target';
+import { createApi } from './net/api';
 import { createInbox } from './net/inbox';
 import type { NetEvent } from './net/messages';
 import { createSocket, socketUrl } from './net/socket';
@@ -17,7 +19,16 @@ const boot = async (): Promise<() => void> => {
   const keys = createKeys();
   const detachKeys = attachKeys(window, keys);
   const inbox = createInbox<NetEvent>();
-  const socket = createSocket(socketUrl(window.location), inbox.push);
+  // ?game=<ref> starts a live session, ?session=<id> joins one (live/target.ts).
+  const target = parseTarget(window.location.search);
+  const session = target
+    ? await resolveSession(createApi(), target, (search) =>
+        window.history.replaceState(null, '', search),
+      )
+    : null;
+  const socket = createSocket(socketUrl(window.location), inbox.push, () =>
+    session ? [{ type: 'join', session }] : [],
+  );
 
   const scene = createPlayScene({ width: stage.width, height: stage.height, keys, inbox });
   stage.root.addChild(scene.container);

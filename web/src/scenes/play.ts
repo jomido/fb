@@ -13,6 +13,7 @@ import { type System, runSystems } from '../ecs/system';
 import { bounceSystem, confineSystem } from '../ecs/systems/bounds';
 import { hudSystem } from '../ecs/systems/hud';
 import { lifetimeSystem, motionSystem } from '../ecs/systems/motion';
+import { liveSystem } from '../ecs/systems/live';
 import { netSystem } from '../ecs/systems/net';
 import { playerSystem } from '../ecs/systems/player';
 import { attachViewCleanup, renderSystem } from '../ecs/systems/render';
@@ -53,6 +54,7 @@ export const createPlayScene = ({ width, height, keys, inbox, seed = 1 }: PlayDe
     confineSystem(world, width, height),
     lifetimeSystem(world),
     hudSystem(world, hud, width),
+    liveSystem(world, hud, width, height),
     render,
   ];
 
