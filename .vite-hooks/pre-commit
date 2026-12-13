@@ -1,8 +1,14 @@
 #!/bin/sh
-# Pre-commit: format/lint/type checks for both halves, then every test.
-#   FB_SKIP_TESTS=1 git commit ...   checks only, tests skipped
+# Pre-commit, in order:
+#   1. vp staged: format staged files and re-stage them (root vite.config.ts;
+#      unstaged changes are set aside, so only what you staged is committed)
+#   2. checks for both halves: format, lint, types (web: tsc via vp lint;
+#      server: ruff + ty)
+#   3. every test
+#   FB_SKIP_TESTS=1 git commit ...   steps 1-2 only
 #   VP_GIT_HOOKS=0  git commit ...   the whole hook skipped (vite+'s own switch)
 set -e
+vp staged
 vp run -r check
 if [ "${FB_SKIP_TESTS:-0}" = "1" ]; then
   echo "pre-commit: FB_SKIP_TESTS=1, tests skipped"

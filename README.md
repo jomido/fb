@@ -50,7 +50,14 @@ Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
 
 ## Pre-commit
 
-`.vite-hooks/pre-commit` runs every check and then every test.
+`.vite-hooks/pre-commit` runs, in order:
+
+1. `vp staged`: formats your staged files and re-stages them (web with oxfmt and web's config, via
+   `tools/staged/fmt-web.sh`; server with `ruff check --fix` and `ruff format`). The globs live in the root
+   `vite.config.ts`. Unstaged changes are set aside meanwhile, so a partly staged file commits only what you
+   staged, formatted.
+2. Every check: format, lint and types for both halves (web type-checks through `vp lint`; server runs ty).
+3. Every test.
 
 - `FB_SKIP_TESTS=1 git commit ...` runs the checks but skips the tests.
 - `VP_GIT_HOOKS=0 git commit ...` (or `--no-verify`) skips the hook entirely.
