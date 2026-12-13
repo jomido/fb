@@ -12,7 +12,7 @@
 import { ramp } from '../gfx/palette';
 import { LOGOS } from '../teams/logos/logo';
 import { ART, css, el, link } from './dom';
-import { renderField } from './field';
+import { fieldHref, renderField } from './field';
 import { renderDetail, renderGrid } from './logos';
 
 const PAGES = { logos: 'Logos', field: 'Field' } as const;
@@ -44,8 +44,13 @@ const main = (): void => {
   const page: Page = params.get('page') === 'field' ? 'field' : 'logos';
   root.append(nav(page));
   if (page === 'field') {
-    const scale = Number(params.get('scale'));
-    renderField(root, [1, 2, 3].includes(scale) ? scale : 2);
+    const asked = Number(params.get('scale'));
+    const scale = [1, 2, 3].includes(asked) ? asked : 2;
+    const seed = Number.parseInt(params.get('seed') ?? '', 10) || 1;
+    renderField(root, scale, seed);
+    addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'r') location.search = fieldHref(scale, seed + 1);
+    });
   } else {
     const asked = params.get('team')?.toUpperCase() ?? '';
     if (asked in LOGOS) renderDetail(root, asked);

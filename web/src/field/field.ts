@@ -19,13 +19,17 @@
  * arrows half as tall; yard ticks 2 ft.
  * Line `k` yards from the left goal line sits at `yardX(g, k)`, and the
  * geometry mirrors about the 50 (numbers and their arrows aside, which read
- * toward the nearer sideline and goal). Pure: the shell bakes the result to
- * a texture (pixmapTexture).
+ * toward the nearer sideline and goal). The turf is grass, from a seed
+ * (field/grass.ts): a texture under the paint, features around it. Pure:
+ * the shell bakes the result to a texture (pixmapTexture).
  */
 
 import { darker, ramp } from '../gfx/palette';
 import type { Pixmap } from '../gfx/pixmap';
+import { createRng } from '../core/rng';
+import { type Canvas, createCanvas } from './canvas';
 import { DIGIT_SETS, type DigitSet, type FieldDigit } from './digits';
+import { drawFeatures, markChance, scatterFeatures, textureGrass } from './grass';
 
 export const TILE = 16;
 /** The zoom levels on trial, in art px per yard. */
@@ -154,29 +158,6 @@ export const FIELD_COLOURS = {
   pylon: [ramp('flame', 3), ramp('flame', 2)],
 } as const;
 
-type Canvas = {
-  readonly pixels: (number | null)[];
-  set: (x: number, y: number, c: number) => void;
-  get: (x: number, y: number) => number | null;
-  fill: (x: number, y: number, w: number, h: number, c: number) => void;
-};
-
-const createCanvas = (width: number, height: number): Canvas => {
-  const pixels: (number | null)[] = Array.from({ length: width * height }, () => null);
-  const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < width && y < height;
-  const set = (x: number, y: number, c: number): void => {
-    if (inside(x, y)) pixels[y * width + x] = c;
-  };
-  return {
-    pixels,
-    set,
-    get: (x, y) => (inside(x, y) ? (pixels[y * width + x] ?? null) : null),
-    fill: (x, y, w, h, c) => {
-      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) set(i, j, c);
-    },
-  };
-};
-
 /** Stamp rows at (x, y), turned 180 degrees when `turned` (flat paint, so the turn is allowed). */
 const stamp = (
   cv: Canvas,
@@ -273,8 +254,34 @@ const drawPylon = (cv: Canvas, g: FieldGeometry, x: number, y: number): void => 
   cv.fill(x, y, 1, n - 1, lit);
 };
 
-/** The whole region, ground up: apron, turf, paint, border, then shadows and what stands on it. */
-export const drawField = (g: FieldGeometry): Pixmap => {
+/** Sprites drawn for this many px per yard and up are the large ones (field/grass.ts). */
+const LARGE_FEATURES = 12;
+
+/**
+ * The whole region, ground up: apron and turf, grass texture, paint, grass
+ * features, then shadows and what stands on it. The seed picks the grass;
+ * the same seed puts each feature in the same place at every scale.
+ */
+export const drawField = (g: FieldGeometry, seed = 1): Pixmap =>
+  paintField(g, seed, { grass: true, props: true });
+
+/**
+ * The ground alone: everything but the pylons and goalposts and their
+ * shadows. The 8-colour tile budget is the ground's (props, like actors,
+ * have their own), so the grass is checked against it here.
+ */
+export const drawGround = (g: FieldGeometry, seed = 1): Pixmap =>
+  paintField(g, seed, { grass: true, props: false });
+
+/** Flat turf and paint only: the markings, for checking them by colour. */
+export const drawMarkings = (g: FieldGeometry): Pixmap =>
+  paintField(g, 1, { grass: false, props: false });
+
+const paintField = (
+  g: FieldGeometry,
+  seed: number,
+  { grass, props }: { grass: boolean; props: boolean },
+): Pixmap => {
   const cv = createCanvas(g.width, g.height);
   const { paint } = FIELD_COLOURS;
   const { yard, line, top, breadth } = g;
@@ -289,6 +296,12 @@ export const drawField = (g: FieldGeometry): Pixmap => {
   cv.fill(left, top, right - left + 1, breadth + 1, FIELD_COLOURS.endZone);
   for (let s = 0; s < 20; s++)
     cv.fill(yardX(g, 5 * s), top, 5 * yard, breadth + 1, FIELD_COLOURS.stripe[s % 2]!);
+
+  // Grass texture, under the paint: blade marks walking each turf colour's ramp.
+  const base = cv.pixels.slice();
+  const turf = (x: number, y: number): number => base[y * g.width + x] ?? FIELD_COLOURS.apron;
+  const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < g.width && y < g.height;
+  if (grass) textureGrass(cv, turf, createRng(seed * 977 + yard), markChance(yard), inside);
 
   // Yard lines every 5, goal line to goal line; ticks on the other yards.
   for (let y = 0; y <= 100; y++) {
@@ -320,6 +333,19 @@ export const drawField = (g: FieldGeometry): Pixmap => {
   cv.fill(x0, y0 + h - b, w, b, paint);
   cv.fill(x0, y0, b, h, paint);
   cv.fill(x0 + w - b, y0, b, h, paint);
+
+  // Grass features, clear of the paint, each where the seed put it in yards.
+  if (grass)
+    drawFeatures(
+      cv,
+      turf,
+      scatterFeatures(seed),
+      yard >= LARGE_FEATURES,
+      (x, y) => [Math.round(yardX(g, x)), feetY(g, 3 * y)],
+      (x, y) => inside(x, y) && cv.get(x, y) !== paint,
+    );
+
+  if (!props) return { width: g.width, height: g.height, pixels: cv.pixels };
 
   // Pylons at both ends of each goal line and end line, on the sideline's border, in the end zone.
   const goal = (yards: number): number => lineLeft(g, yardX(g, yards));

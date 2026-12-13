@@ -6,6 +6,8 @@ import {
   FIELD_SCALES,
   TILE,
   drawField,
+  drawGround,
+  drawMarkings,
   fieldGeometry,
   fieldLeft,
   fieldRight,
@@ -13,6 +15,7 @@ import {
   yardX,
 } from './field';
 import { DIGIT_SETS, FIELD_DIGIT_CHARS } from './digits';
+import { scatterFeatures } from './grass';
 
 const { paint } = FIELD_COLOURS;
 
@@ -46,10 +49,12 @@ it('paints each level with digits nearest 6 ft, at x1', () => {
 describe.each(FIELD_SCALES)('the field at %i px per yard', (yard) => {
   const g = fieldGeometry(yard);
   const field = drawField(g);
+  // The markings alone: grass detail may share the paint's white (a seed head), so paint is found here.
+  const marks = drawMarkings(g);
   const [left, right] = [fieldLeft(g), fieldRight(g)];
   const bottom = g.top + g.breadth;
   const ft = (feet: number): number => (feet * yard) / 3;
-  const isPaint = (x: number, y: number): boolean => pixelAt(field, x, y) === paint;
+  const isPaint = (x: number, y: number): boolean => pixelAt(marks, x, y) === paint;
   const numberHeight = g.digits.height;
   const inNumbers = (y: number): boolean =>
     (y >= g.numbersFar && y < g.numbersFar + numberHeight) ||
@@ -62,13 +67,14 @@ describe.each(FIELD_SCALES)('the field at %i px per yard', (yard) => {
     expect(field.pixels.every((c) => c !== null && inPalette(c))).toBe(true);
   });
 
-  it('keeps every tile within the 8-colour budget', () => {
+  it('keeps every tile of ground within the 8-colour budget', () => {
+    const ground = drawGround(g);
     const over: string[] = [];
     for (let ty = 0; ty < g.height / TILE; ty++)
       for (let tx = 0; tx < g.width / TILE; tx++) {
         const used = new Set<number | null>();
         for (let y = 0; y < TILE; y++)
-          for (let x = 0; x < TILE; x++) used.add(pixelAt(field, tx * TILE + x, ty * TILE + y));
+          for (let x = 0; x < TILE; x++) used.add(pixelAt(ground, tx * TILE + x, ty * TILE + y));
         if (used.size > 8) over.push(`tile ${tx},${ty}: ${used.size}`);
       }
     expect(over).toEqual([]);
@@ -111,6 +117,37 @@ describe.each(FIELD_SCALES)('the field at %i px per yard', (yard) => {
           expect([paint, darker(paint)], `${y} at ${row}`).toContain(
             pixelAt(field, yardX(g, y), row),
           );
+    }
+  });
+
+  it('grows grass under and around the paint, never over it', () => {
+    const allowed = [paint, darker(paint), ...FIELD_COLOURS.post, ...FIELD_COLOURS.pylon];
+    const covered: string[] = [];
+    for (let i = 0; i < marks.pixels.length; i++)
+      if (marks.pixels[i] === paint && !allowed.includes(field.pixels[i]!))
+        covered.push(`${i % g.width},${Math.floor(i / g.width)}`);
+    expect(covered.slice(0, 5)).toEqual([]);
+  });
+
+  it('textures the turf, and the seed decides how', () => {
+    const turf = new Set(marks.pixels);
+    const detailed = field.pixels.filter((c) => !turf.has(c)).length;
+    expect(detailed / field.pixels.length).toBeGreaterThan(0.01);
+    expect(drawField(g, 7).pixels).toEqual(drawField(g, 7).pixels);
+    expect(drawField(g, 7).pixels).not.toEqual(drawField(g, 8).pixels);
+  });
+
+  it('places each feature in the same yards at every scale', () => {
+    expect(scatterFeatures(3)).toEqual(scatterFeatures(3));
+    expect(scatterFeatures(3)).not.toEqual(scatterFeatures(4));
+    for (const f of scatterFeatures(3)) {
+      if (f.y < 0 || f.y > 160 / 3 || f.x < -10 || f.x > 110) continue;
+      // Every feature inside the lines lands inside the lines at this scale.
+      const [x, y] = [Math.round(yardX(g, f.x)), g.top + Math.round((3 * f.y * g.breadth) / 160)];
+      expect(x).toBeGreaterThanOrEqual(left);
+      expect(x).toBeLessThanOrEqual(right);
+      expect(y).toBeGreaterThanOrEqual(g.top);
+      expect(y).toBeLessThanOrEqual(bottom);
     }
   });
 

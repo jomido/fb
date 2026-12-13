@@ -3,7 +3,8 @@
  * each zoom level on trial. Each level is its own drawing at x1, shown in a
  * 640x360 window, the camera's view: scroll it to pan. The widest level
  * fits whole, placed in the frame where a live game would show it. `scale`
- * (?scale=1|2|3) is device pixels per art pixel, as the stage scales.
+ * (?scale=1|2|3) is device pixels per art pixel, as the stage scales;
+ * `seed` (?seed=) picks the grass, and R draws new grass.
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../core/frame';
@@ -50,8 +51,8 @@ const camera = (map: Pixmap, scale: number, cx: number, cy: number): HTMLElement
   return view;
 };
 
-const level = (g: FieldGeometry, scale: number): HTMLElement => {
-  const field = drawField(g);
+const level = (g: FieldGeometry, scale: number, seed: number): HTMLElement => {
+  const field = drawField(g, seed);
   const fits = field.width <= GAME_WIDTH && field.height + FIELD_Y <= GAME_HEIGHT;
   const shown = Math.round((GAME_WIDTH / g.yard) * 10) / 10;
   const box = el('div', { margin: '0 0 28px' });
@@ -74,26 +75,41 @@ const level = (g: FieldGeometry, scale: number): HTMLElement => {
   return box;
 };
 
-export const renderField = (root: HTMLElement, scale: number): void => {
+/** The page's address for a scale and seed. */
+export const fieldHref = (scale: number, seed: number): string =>
+  `?page=field&scale=${scale}&seed=${seed}`;
+
+export const renderField = (root: HTMLElement, scale: number, seed: number): void => {
   const geometries = FIELD_SCALES.map(fieldGeometry);
   const art = el('div');
   art.id = ART;
-  art.append(...geometries.map((g) => level(g, scale)));
+  art.append(...geometries.map((g) => level(g, scale, seed)));
 
   const pick = el('div', { display: 'flex', gap: '12px', marginBottom: '16px' });
   pick.append(el('span', { color: css(ramp('ash', 2)) }, 'device px per art px:'));
   for (const s of SCALES) {
-    const a = link(`?page=field&scale=${s}`);
+    const a = link(fieldHref(s, seed));
     a.textContent = `x${s}`;
     a.style.color = css(s === scale ? ramp('ash', 4) : ramp('ash', 2));
     if (s === scale) a.style.textDecoration = 'underline';
     pick.append(a);
   }
+  const reseed = link(fieldHref(scale, seed + 1));
+  reseed.textContent = `seed ${seed}: new grass (R)`;
+  reseed.style.color = css(ramp('ash', 3));
+  reseed.style.marginLeft = '16px';
+  pick.append(reseed);
 
-  // Every level uses the same colours; list them once.
-  const used = colourCounts(drawField(geometries[0]!));
+  // The closest level draws the most; list its colours.
+  const used = colourCounts(drawField(geometries.at(-1)!, seed));
   const info = el('div', { columns: '2', maxWidth: '520px' });
-  info.append(el('div', { fontWeight: 'bold' }, `${used.length} colours (every level)`));
+  info.append(
+    el(
+      'div',
+      { fontWeight: 'bold' },
+      `${used.length} colours (at ${FIELD_SCALES.at(-1)} px per yard)`,
+    ),
+  );
   for (const [c] of used) info.append(swatch(c, homeOf(c)));
 
   root.append(
@@ -101,7 +117,7 @@ export const renderField = (root: HTMLElement, scale: number): void => {
     el(
       'div',
       { marginBottom: '12px', color: css(ramp('ash', 2)) },
-      'the tactical region, overhead, at each zoom level on trial: each level is its own drawing at x1, never a scaled one · each window is the 640x360 frame · G toggles grayscale',
+      'the tactical region, overhead, at each zoom level on trial: each level is its own drawing at x1, never a scaled one · each window is the 640x360 frame · the seed puts each tuft and dandelion in the same place at every level · G toggles grayscale',
     ),
     pick,
     art,
