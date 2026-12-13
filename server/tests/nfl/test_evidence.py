@@ -1,0 +1,169 @@
+"""A source row to a PartialCall: each kind of down keeps its facts, and only those."""
+
+from typing import Any
+
+from fb.nfl.call import PartialCall
+from fb.nfl.evidence import HASH, Skip, partial
+from fb.nfl.models import RosterEntry
+
+QB, RB, WR, LB, CB, DE = (f"00-000000{n}" for n in range(1, 7))
+ROSTER = {
+    pid: RosterEntry(season=2023, franchise=team, person_id=pid, position=pos, number=n,
+                     height=74, weight=wt)
+    for n, (pid, team, pos, wt) in enumerate([
+        (QB, "LV", "QB", 220), (RB, "LV", "RB", 210), (WR, "LV", "WR", 190),
+        (LB, "CHI", "LB", 240), (CB, "CHI", "CB", 190), (DE, "CHI", "DL", 270),
+    ])
+}  # fmt: skip
+T0 = "2023-10-01T17:00:00.000Z"
+
+
+def row(**over: Any) -> dict[str, Any]:
+    return {
+        "game_id": "2023_04_LV_CHI", "play_id": 101.0, "posteam": "LV", "defteam": "CHI",
+        "down": 2.0, "ydstogo": 7.0, "yardline_100": 65.0, "play_type_nfl": "RUSH",
+        "play_type": "run", "time_of_day": T0, "end_clock_time": "2023-10-01T17:00:05.500Z",
+    } | over  # fmt: skip
+
+
+def of(**over: Any) -> PartialCall:
+    out = partial(row(**over), ROSTER)
+    assert isinstance(out, PartialCall), out
+    return out
+
+
+def kinds(p: PartialCall) -> list[str]:
+    return [b.kind for b in p.beats]
+
+
+def test_a_handoff_run_ends_at_the_yards_gained() -> None:
+    p = of(rusher_player_id=RB, yards_gained=6.0, run_location="right",
+           solo_tackle_1_player_id=LB)  # fmt: skip
+    assert kinds(p) == ["handoff", "tackle"]
+    assert p.beats[0].who == [RB]
+    tackle = p.beats[1]
+    assert tackle.who == [LB] and tackle.at and (tackle.at.x, tackle.at.lane) == (6, "right")
+    assert (p.down, p.distance, p.yardline, p.length) == (2, 7, 35, 5.5)
+    assert p.dropback is False and p.hash is None
+
+
+def test_a_quarterback_run_has_no_handoff_and_a_touchdown_no_tackler() -> None:
+    p = of(rusher_player_id=QB, yards_gained=65.0, touchdown=1.0)
+    assert kinds(p) == ["touchdown"]
+    assert p.beats[0].at and p.beats[0].at.x == 65
+
+
+def test_a_completion_throws_catches_and_runs_on() -> None:
+    p = of(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
+           receiver_player_id=WR, complete_pass=1.0, air_yards=8.0, yards_gained=13.0,
+           pass_location="left", out_of_bounds=1.0, part_time_to_throw=2.4,
+           part_route="SLANT", part_was_pressure=False)  # fmt: skip
+    assert kinds(p) == ["throw", "catch", "outOfBounds"]
+    throw = p.beats[0]
+    assert (throw.t, throw.who) == (2.4, [WR])
+    assert throw.at and (throw.at.x, throw.at.lane) == (8, "left")
+    assert p.beats[2].at and p.beats[2].at.x == 13
+    assert (p.dropback, p.route, p.pressure) == (True, "SLANT", False)
+
+
+def test_an_incompletion_lands_downfield_and_names_the_defender() -> None:
+    p = of(play_type="pass", play_type_nfl="PASS", receiver_player_id=WR, air_yards=15.0,
+           incomplete_pass=1.0, pass_location="right", pass_defense_1_player_id=CB)  # fmt: skip
+    assert kinds(p) == ["throw", "incomplete"]
+    assert p.beats[1].who == [CB] and p.beats[1].at and p.beats[1].at.x == 15
+
+
+def test_an_interception_is_returned_back_toward_the_offense() -> None:
+    p = of(play_type="pass", play_type_nfl="INTERCEPTION", receiver_player_id=WR,
+           air_yards=20.0, interception=1.0, interception_player_id=CB, return_yards=12.0,
+           solo_tackle_1_player_id=WR)  # fmt: skip
+    assert kinds(p) == ["throw", "interception", "tackle"]
+    assert p.beats[1].who == [CB]
+    assert p.beats[2].at and p.beats[2].at.x == 8 and p.beats[2].who == [WR]
+    six = of(play_type="pass", play_type_nfl="INTERCEPTION", air_yards=20.0, interception=1.0,
+             interception_player_id=CB, return_yards=55.0, touchdown=1.0)  # fmt: skip
+    assert kinds(six)[-1] == "touchdown" and six.beats[-1].at and six.beats[-1].at.x == -35
+
+
+def test_a_sack_and_a_scramble_are_dropbacks() -> None:
+    sack = of(play_type="pass", play_type_nfl="SACK", sack=1.0, half_sack_1_player_id=DE,
+              half_sack_2_player_id=LB, yards_gained=-7.0, qb_hit_1_player_id=DE)  # fmt: skip
+    assert kinds(sack) == ["sack"] and sack.beats[0].who == [DE, LB]
+    assert sack.beats[0].at and sack.beats[0].at.x == -7
+    assert sack.dropback and sack.qb_hit == [DE]
+    run = of(play_type="run", qb_scramble=1.0, rusher_player_id=QB, yards_gained=9.0,
+             run_location="left", solo_tackle_1_player_id=CB)  # fmt: skip
+    assert kinds(run) == ["scramble", "tackle"] and run.dropback
+
+
+def test_kneel_and_spike_are_their_own_concepts() -> None:
+    kneel = of(play_type="qb_kneel", qb_kneel=1.0, yards_gained=-1.0)
+    assert (kinds(kneel), kneel.concept) == (["kneel"], "kneel")
+    spike = of(play_type="qb_spike", play_type_nfl="PASS", qb_spike=1.0)
+    assert (kinds(spike), spike.concept) == (["spike"], "spike")
+
+
+def test_a_pre_snap_foul_is_dead_and_a_live_one_wipes_the_play() -> None:
+    early = of(play_type="no_play", play_type_nfl="PENALTY", penalty=1.0,
+               penalty_type="False Start", penalty_player_id=RB)  # fmt: skip
+    foul = early.beats[0]
+    assert (kinds(early), foul.dead, foul.foul, foul.who) == (["foul"], True, "false start", [RB])
+    assert not early.wiped and early.length is None
+    held = of(play_type="no_play", play_type_nfl="PENALTY", penalty=1.0,
+              penalty_type="Offensive Holding", penalty_player_id=RB)  # fmt: skip
+    assert held.wiped and held.beats[0].dead is False and held.length is None
+
+
+def test_a_foul_on_a_play_that_counts_follows_it() -> None:
+    p = of(rusher_player_id=RB, yards_gained=4.0, penalty=1.0,
+           penalty_type="Unnecessary Roughness", penalty_player_id=LB)  # fmt: skip
+    assert kinds(p) == ["handoff", "tackle", "foul"]
+    assert p.beats[-1].dead is False and p.beats[-1].t is None
+
+
+def test_kicks_tries_fumbles_and_laterals_wait_for_later() -> None:
+    assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
+    assert partial(row(play_type="punt", play_type_nfl="PUNT"), ROSTER) == Skip("kick")
+    two = row(play_type_nfl="PAT2", two_point_conv_result="success")
+    assert partial(two, ROSTER) == Skip("try")
+    assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")
+    assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
+
+
+def test_rows_that_are_not_downs_are_none() -> None:
+    assert partial(row(play_type=None, play_type_nfl="END_QUARTER"), ROSTER) is None
+    assert partial(row(play_type="no_play", play_type_nfl="TIMEOUT", timeout=1.0), ROSTER) is None
+
+
+def test_participation_and_ftn_give_the_look_the_hash_and_all_22() -> None:
+    offense = ";".join([QB, RB, WR] + [f"00-00001{n:02d}" for n in range(8)])
+    defense = ";".join([LB, CB, DE] + [f"00-00002{n:02d}" for n in range(8)])
+    p = of(rusher_player_id=RB, yards_gained=2.0, solo_tackle_1_player_id=LB,
+           part_offense_players=offense, part_defense_players=defense,
+           part_offense_positions="QB;RB;WR;" + ";".join(["T", "G"] * 4),
+           part_defense_positions="ILB;CB;DE;" + ";".join(["DT", "SS"] * 4),
+           part_offense_formation="SHOTGUN", part_defense_coverage_type="COVER_3",
+           part_defense_man_zone_type="ZONE_COVERAGE", part_defenders_in_box=7,
+           ftn_starting_hash="L", ftn_qb_location="S", ftn_n_blitzers=1, ftn_rpo=True,
+           ftn_motion=False)  # fmt: skip
+    assert len(p.players) == 22
+    lb = next(x for x in p.players if x.person == LB)
+    assert (lb.unit, lb.pos, lb.weight) == ("defense", "ILB", 240)  # charted position wins
+    assert p.hash == -HASH and p.concept == "rpo"
+    look = p.look
+    assert (look.formation, look.coverage, look.man, look.box, look.blitzers) == (
+        "shotgun",
+        "cover 3",
+        False,
+        7,
+        1,
+    )
+    assert (look.qb_location, look.motion) == ("shotgun", False)
+
+
+def test_before_participation_the_roster_says_whose_unit_each_named_player_is() -> None:
+    p = of(rusher_player_id=RB, yards_gained=1.0, solo_tackle_1_player_id=LB,
+           assist_tackle_1_player_id="00-0000099")  # fmt: skip
+    units = {x.person: (x.unit, x.pos) for x in p.players}
+    assert units == {RB: ("offense", "RB"), LB: ("defense", "LB"), "00-0000099": ("defense", None)}
+    assert p.look.formation is None and p.look.no_huddle is False

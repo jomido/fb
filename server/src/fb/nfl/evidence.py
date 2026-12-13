@@ -1,0 +1,283 @@
+"""A source row to a PartialCall: what the record says about one down. Pure.
+
+Only scrimmage downs become PartialCalls: runs, passes (with sacks and
+scrambles), kneels, spikes and no-play fouls. Kicks, tries, fumbles and
+laterals are `Skip`s with a reason (plans/current.md: later), and rows that
+are not plays at all (timeouts, quarter ends) are None.
+
+What each fact rests on (nflverse column names):
+- the spot where the play ends is `yards_gained` downfield; a catch or an
+  incompletion lands `air_yards` downfield; the side is `pass_location` or
+  `run_location`, from the offense's view (left, middle, right);
+- an interception's return runs back `return_yards` from the catch;
+- the throw happens at participation's `time_to_throw` (filled on nearly
+  every completion, rarely anything else);
+- the length is the snap to the whistle, from `time_of_day` and
+  `end_clock_time`, as build.py measures it;
+- the hash is FTN's `starting_hash` (2022+), as the offense sees it: after
+  a play out of bounds on its left, the next snap starts on L (2023: 1675
+  to 37, and the same on the right). Before 2022, chaining fills it (not
+  here).
+- Every no-play foul is play_type_nfl PENALTY, whether called before the
+  snap or during a play that was then wiped out: the foul's type tells
+  them apart (`PRE_SNAP`). A wiped play keeps its look but nothing of what
+  happened.
+
+The people in a PartialCall are gsis ids: it never leaves the server.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from fb.nfl import transform
+from fb.nfl.build import MAX_PLAY
+from fb.nfl.call import Lane, Look, PartialBeat, PartialCall, PartialPlayer, QbLocation, Spot, Unit
+from fb.nfl.models import Play, RosterEntry
+
+Row = dict[str, Any]
+
+HASH = 3.1  # yards from the middle of the field to a hash
+
+# Fouls that stop play before the snap. Every other no-play foul wiped out a play.
+PRE_SNAP = frozenset({
+    "False Start", "Delay of Game", "Encroachment", "Neutral Zone Infraction",
+    "Defensive Delay of Game", "Illegal Substitution", "Offensive Too Many Men on Field",
+    "Defensive Too Many Men on Field",
+})  # fmt: skip
+
+TACKLERS = (
+    "solo_tackle_1", "solo_tackle_2", "tackle_with_assist_1", "tackle_with_assist_2",
+    "assist_tackle_1", "assist_tackle_2", "assist_tackle_3", "assist_tackle_4",
+)  # fmt: skip
+OFFENSE_ROLES = ("passer", "rusher", "receiver")
+KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
+SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
+
+FORMATIONS = {"SHOTGUN": "shotgun", "UNDER CENTER": "under center", "PISTOL": "pistol"}
+QB_LOCATIONS: dict[str, QbLocation] = {"S": "shotgun", "U": "under center", "P": "pistol"}
+HASHES = {"L": -HASH, "M": 0.0, "R": HASH}
+CONCEPTS = (  # FTN flag, concept; the first that is set wins
+    ("ftn_qb_sneak", "sneak"), ("ftn_rpo", "rpo"), ("ftn_screen_pass", "screen"),
+    ("ftn_play_action", "play action"), ("ftn_trick_play", "trick"),
+)  # fmt: skip
+
+
+@dataclass
+class Skip:
+    """A real down the method does not draw yet."""
+
+    reason: str
+
+
+def _ids(row: Row, *roles: str) -> list[str]:
+    return [str(row[f"{r}_player_id"]) for r in roles if row.get(f"{r}_player_id")]
+
+
+def _lane(v: Any) -> Lane | None:
+    return v if v in ("left", "middle", "right") else None
+
+
+def _num(row: Row, key: str) -> float | None:
+    v = row.get(key)
+    return None if v is None or isinstance(v, str) or v != v else float(v)
+
+
+def _int(row: Row, key: str) -> int | None:
+    v = _num(row, key)
+    return None if v is None else round(v)
+
+
+def _length(p: Play) -> float | None:
+    if p.wallclock and p.end_wallclock:
+        live = (p.end_wallclock - p.wallclock).total_seconds()
+        if 0 < live <= MAX_PLAY:
+            return round(live, 2)
+    return None
+
+
+def look(row: Row, p: Play) -> Look:
+    charted = any(k.startswith("ftn_") for k in row)
+    coverage = row.get("part_defense_coverage_type")
+    man_zone = row.get("part_defense_man_zone_type")
+    formation = FORMATIONS.get(row.get("part_offense_formation") or "")
+    return Look(
+        formation=formation or ("shotgun" if p.shotgun else None),
+        offense_personnel=row.get("part_offense_personnel") or None,
+        defense_personnel=row.get("part_defense_personnel") or None,
+        box=_int(row, "part_defenders_in_box"),
+        rushers=_int(row, "part_number_of_pass_rushers"),
+        blitzers=_int(row, "ftn_n_blitzers") if charted else None,
+        backfield=_int(row, "ftn_n_offense_backfield") if charted else None,
+        coverage=coverage.lower().replace("_", " ") if coverage else None,
+        man={"MAN_COVERAGE": True, "ZONE_COVERAGE": False}.get(man_zone or ""),
+        no_huddle=p.no_huddle,
+        motion=bool(row["ftn_motion"]) if "ftn_motion" in row else None,
+        qb_location=QB_LOCATIONS.get(row.get("ftn_qb_location") or ""),
+    )
+
+
+def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[PartialPlayer]:
+    """All 22 from participation; else everyone the row names, sided by roster."""
+
+    def one(pid: str, unit: Unit, pos: str | None) -> PartialPlayer:
+        r = roster.get(pid)
+        return PartialPlayer(
+            person=pid,
+            unit=unit,
+            pos=pos or (r.position if r else None),
+            height=r.height if r else None,
+            weight=r.weight if r else None,
+        )
+
+    out: list[PartialPlayer] = []
+    for unit in ("offense", "defense"):
+        ids = str(row.get(f"part_{unit}_players") or "").split(";")
+        pos = str(row.get(f"part_{unit}_positions") or "").split(";")
+        if ids != [""] and len(ids) == len(pos):
+            out += [one(i, unit, q) for i, q in zip(ids, pos, strict=True)]
+    if out:
+        return out
+    named = dict.fromkeys(
+        pid for k, pid in row.items() if k.endswith("_player_id") and pid and "fantasy" not in k
+    )
+    attackers = set(_ids(row, *OFFENSE_ROLES))
+    for pid in map(str, named):
+        r = roster.get(pid)
+        mine = r.franchise == p.posteam if r else pid in attackers
+        out.append(one(pid, "offense" if mine else "defense", None))
+    return out
+
+
+def _end(row: Row, p: Play, x: float | None, lane: Lane | None) -> PartialBeat:
+    """How the ball carrier's run ends: a touchdown, out of bounds, or a tackle."""
+    at = Spot(x=x, lane=lane)
+    if p.touchdown:
+        return PartialBeat(kind="touchdown", at=at)
+    if p.out_of_bounds:
+        return PartialBeat(kind="outOfBounds", at=at)
+    return PartialBeat(kind="tackle", who=_ids(row, *TACKLERS), at=at)
+
+
+def _concept(row: Row, p: Play) -> str | None:
+    if p.qb_kneel:
+        return "kneel"
+    if p.qb_spike:
+        return "spike"
+    return next((c for k, c in CONCEPTS if row.get(k)), None)
+
+
+def _skip(row: Row, p: Play) -> Skip | None:
+    if p.play_type in KICKS or p.play_type_nfl in ("KICK_OFF", "PUNT", "FREE_KICK"):
+        return Skip("kick")
+    if p.play_type_nfl == "PAT2" or p.two_point_conv_result:
+        return Skip("try")
+    if p.fumble:
+        return Skip("fumble")
+    if any(row.get(k) for k in row if k.startswith("lateral_")):
+        return Skip("lateral")
+    return None
+
+
+def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip | None:
+    """The facts of one source row (cleaned, capture.py); `roster` by person id."""
+    p = transform.play(row, 0)
+    if p.play_type not in SNAP_TYPES and p.play_type not in KICKS:
+        return None
+    if p.play_type == "no_play" and not (p.penalty and p.play_type_nfl == "PENALTY"):
+        return None  # a timeout or a comment
+    if skip := _skip(row, p):
+        return skip
+    gained = float(p.yards_gained) if p.yards_gained is not None else None
+    pass_lane, run_lane = _lane(p.pass_location), _lane(p.run_location)
+    team = players(row, p, roster)
+    pos = {pl.person: pl.pos for pl in team}
+    beats: list[PartialBeat] = []
+    dropback: bool | None = None
+    wiped = False
+    rusher = _ids(row, "rusher")
+    fouler = _ids(row, "penalty")
+    foul = (p.penalty_type or "foul").lower()
+
+    if p.play_type == "no_play":
+        if p.penalty_type in PRE_SNAP:
+            beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=True))
+        else:
+            wiped = True
+            beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
+    elif p.qb_kneel:
+        beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
+    elif p.qb_spike:
+        beats.append(PartialBeat(kind="spike"))
+    elif p.play_type == "run" and not p.qb_scramble:
+        dropback = False
+        if rusher and pos.get(rusher[0]) != "QB":
+            beats.append(PartialBeat(kind="handoff", who=rusher))
+        beats.append(_end(row, p, gained, run_lane))
+    elif p.sack:
+        dropback = True
+        sackers = _ids(row, "sack", "half_sack_1", "half_sack_2")
+        beats.append(PartialBeat(kind="sack", who=sackers, at=Spot(x=gained)))
+    elif p.qb_scramble:
+        dropback = True
+        beats += [PartialBeat(kind="scramble"), _end(row, p, gained, run_lane)]
+    elif p.play_type == "pass":
+        dropback = True
+        air = float(p.air_yards) if p.air_yards is not None else None
+        receiver = _ids(row, "receiver")
+        throw_t = _num(row, "part_time_to_throw")
+        beats.append(
+            PartialBeat(kind="throw", t=throw_t, who=receiver, at=Spot(x=air, lane=pass_lane))
+        )
+        if p.interception:
+            beats.append(PartialBeat(kind="interception", who=_ids(row, "interception")))
+            back = p.return_yards or 0
+            end = air - back if air is not None else None
+            if p.touchdown and p.yardline_100 is not None:  # returned to the offense's goal line
+                end = -float(100 - p.yardline_100)
+            beats.append(_end(row, p, end, None))
+        elif p.complete_pass:
+            beats.append(PartialBeat(kind="catch", who=receiver))
+            beats.append(_end(row, p, gained, pass_lane))
+        else:
+            beats.append(
+                PartialBeat(
+                    kind="incomplete",
+                    who=_ids(row, "pass_defense_1", "pass_defense_2"),
+                    at=Spot(x=air, lane=pass_lane),
+                )
+            )
+    else:
+        return Skip(f"unknown {p.play_type}")
+    if p.penalty and p.play_type != "no_play":
+        beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
+
+    charted = any(k.startswith("ftn_") for k in row)
+    hit = _ids(row, "qb_hit_1", "qb_hit_2")
+
+    def flag(key: str) -> bool | None:
+        return bool(row[key]) if charted and key in row else None
+
+    return PartialCall(
+        id=str(p.play_id),
+        down=p.down,
+        distance=p.ydstogo,
+        yardline=100 - p.yardline_100 if p.yardline_100 is not None else None,
+        hash=HASHES.get(str(row.get("ftn_starting_hash"))),
+        look=look(row, p),
+        players=team,
+        concept=_concept(row, p),
+        dropback=dropback,
+        route=(row.get("part_route") or None) if dropback else None,
+        pressure=bool(row["part_was_pressure"])
+        if dropback and "part_was_pressure" in row
+        else None,
+        qb_hit=hit,
+        out_of_pocket=flag("ftn_qb_out_of_pocket") if dropback else None,
+        throwaway=flag("ftn_throw_away") if dropback else None,
+        drop=flag("ftn_drop") if dropback else None,
+        contested=flag("ftn_contested_ball") if dropback else None,
+        beats=beats,
+        length=None if wiped or (p.play_type == "no_play") else _length(p),
+        wiped=wiped,
+    )

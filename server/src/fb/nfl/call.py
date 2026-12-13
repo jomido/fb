@@ -1,0 +1,303 @@
+"""The play call: one down, decided before it is drawn (plans/current.md). Data only.
+
+`PlayCall` mirrors `web/src/plays/call.ts` field for field: it is what the
+server sends and the client's choreographer draws. Read that file for what
+each field means; this one only adds the Python types. Coordinates are
+yards in the play's frame: x downfield from the line of scrimmage, y across
+from the ball, + to the offense's right. Times are seconds after the snap.
+
+`PartialCall` is what the record says about a down (evidence.py), in the same
+vocabulary, before completion fills it: every field may be missing, people
+are person ids (gsis), not slots (choosing slots is completion's job), and a
+spot may be known only downfield (`x`), with the side of the field as a
+`lane`. Whatever a PartialCall holds is a fact; completion must keep it, and
+lists it in the PlayCall's `facts`.
+
+Names match call.ts wherever a shape exists on both sides, so either can be
+traced to the other, and none takes the name of a TypeScript built-in
+(hence `PartialCall`, not `Partial`) or of a different shape elsewhere
+here (hence `Unit` for offense or defense: `wire.Side` is home or away).
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+Point = tuple[float, float]
+Stance = Literal["stance3", "stance2", "underCenter", "shotgun", "idle"]
+BuildName = Literal["light", "normal", "heavy"]
+FlightKind = Literal["bullet", "touch", "lob"]
+Lane = Literal["left", "middle", "right"]  # from the offense's side, as nflverse charts it
+QbLocation = Literal["under center", "shotgun", "pistol"]
+
+
+# ---- the complete call (mirrors call.ts) ---------------------------------------------
+
+
+class Alignment(BaseModel):
+    slot: str
+    pos: str
+    build: BuildName
+    skin: int
+    at: Point
+    stance: Stance
+
+
+class Block(BaseModel):
+    kind: Literal["block"] = "block"
+    on: str | None = None
+    drive: Point | None = None
+    finish: Literal["pancake"] | None = None
+
+
+class Protect(BaseModel):
+    kind: Literal["protect"] = "protect"
+    on: str | None = None
+
+
+class Route(BaseModel):
+    kind: Literal["route"] = "route"
+    path: list[Point]
+
+
+class Qb(BaseModel):
+    kind: Literal["qb"] = "qb"
+
+
+class Mesh(BaseModel):
+    kind: Literal["mesh"] = "mesh"
+
+
+class Rush(BaseModel):
+    kind: Literal["rush"] = "rush"
+
+
+class Man(BaseModel):
+    kind: Literal["man"] = "man"
+    on: str
+
+
+class Zone(BaseModel):
+    kind: Literal["zone"] = "zone"
+    at: Point
+
+
+class Read(BaseModel):
+    kind: Literal["read"] = "read"
+
+
+class Stay(BaseModel):
+    kind: Literal["stay"] = "stay"
+
+
+Assignment = Annotated[
+    Block | Protect | Route | Qb | Mesh | Rush | Man | Zone | Read | Stay,
+    Field(discriminator="kind"),
+]
+
+
+class Drop(BaseModel):
+    set: Point
+    t: float
+
+
+class Handoff(BaseModel):
+    kind: Literal["handoff"] = "handoff"
+    t: float
+    to: str
+    at: Point
+
+
+class Throw(BaseModel):
+    kind: Literal["throw"] = "throw"
+    t: float
+    to: str
+    flight: FlightKind
+    at: Point
+
+
+class Catch(BaseModel):
+    kind: Literal["catch"] = "catch"
+    by: str
+
+
+class Incomplete(BaseModel):
+    kind: Literal["incomplete"] = "incomplete"
+    defended: str | None = None
+    lands: Point
+
+
+class Interception(BaseModel):
+    kind: Literal["interception"] = "interception"
+    by: str
+
+
+class Scramble(BaseModel):
+    kind: Literal["scramble"] = "scramble"
+    t: float
+
+
+class Sack(BaseModel):
+    kind: Literal["sack"] = "sack"
+    t: float
+    by: str
+    at: Point
+
+
+class Kneel(BaseModel):
+    kind: Literal["kneel"] = "kneel"
+    t: float
+
+
+class Spike(BaseModel):
+    kind: Literal["spike"] = "spike"
+    t: float
+
+
+class Tackle(BaseModel):
+    kind: Literal["tackle"] = "tackle"
+    t: float
+    by: list[str]
+    at: Point
+    via: list[Point] | None = None
+
+
+class OutOfBounds(BaseModel):
+    kind: Literal["outOfBounds"] = "outOfBounds"
+    t: float
+    at: Point
+    via: list[Point] | None = None
+
+
+class Touchdown(BaseModel):
+    kind: Literal["touchdown"] = "touchdown"
+    t: float
+    at: Point
+    via: list[Point] | None = None
+
+
+class Foul(BaseModel):
+    kind: Literal["foul"] = "foul"
+    t: float
+    by: str
+    foul: str
+    dead: bool
+
+
+Beat = Annotated[
+    Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Kneel | Spike
+    | Tackle | OutOfBounds | Touchdown | Foul,
+    Field(discriminator="kind"),
+]  # fmt: skip
+
+
+class Situation(BaseModel):
+    down: int
+    distance: int
+    yardline: int  # yards from the offense's own goal line
+    hash: float  # yards from the middle, + to the offense's right
+
+
+class Offense(BaseModel):
+    personnel: str
+    formation: str
+    players: list[Alignment]
+
+
+class Defense(BaseModel):
+    personnel: str
+    front: str
+    coverage: str
+    players: list[Alignment]
+
+
+class PlayCall(BaseModel):
+    id: str
+    title: str
+    situation: Situation
+    offense: Offense
+    defense: Defense
+    concept: str
+    qb: Drop | None = None
+    assignments: dict[str, Assignment]
+    beats: list[Beat]
+    facts: list[str]
+
+
+# ---- the partial call (evidence) -----------------------------------------------------
+
+BeatKind = Literal[
+    "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
+    "spike", "tackle", "outOfBounds", "touchdown", "foul",
+]  # fmt: skip
+Unit = Literal["offense", "defense"]
+
+
+class Spot(BaseModel):
+    """Where something happened, as far as the record says."""
+
+    x: float | None = None  # yards downfield from the line of scrimmage
+    y: float | None = None
+    lane: Lane | None = None
+
+
+class PartialBeat(BaseModel):
+    """A beat the record shows. `who` is the person (or people) the call.ts
+    beat names in `to` or `by`; everything unset is for completion."""
+
+    kind: BeatKind
+    t: float | None = None
+    who: list[str] = []
+    at: Spot | None = None
+    foul: str | None = None  # the foul's name, lower case
+    dead: bool | None = None  # a foul that stops play before the snap
+
+
+class PartialPlayer(BaseModel):
+    person: str
+    unit: Unit
+    pos: str | None = None  # participation's position (T, G, C...) or else the roster's
+    height: int | None = None  # inches
+    weight: int | None = None  # pounds
+
+
+class Look(BaseModel):
+    """What the charting saw before and at the snap (participation, FTN)."""
+
+    formation: str | None = None  # shotgun, under center, pistol
+    offense_personnel: str | None = None  # as charted: '1 RB, 1 TE, 3 WR'
+    defense_personnel: str | None = None
+    box: int | None = None  # defenders in the box
+    rushers: int | None = None
+    blitzers: int | None = None
+    backfield: int | None = None  # offensive players in the backfield
+    coverage: str | None = None  # 'cover 3', 'cover 1', '2 man'...
+    man: bool | None = None  # man coverage (else zone)
+    no_huddle: bool | None = None
+    motion: bool | None = None
+    qb_location: QbLocation | None = None
+
+
+class PartialCall(BaseModel):
+    """One down as the record has it: the facts, and nothing else."""
+
+    id: str  # the source row's play_id
+    # Situation: down and distance are missing on a try.
+    down: int | None = None
+    distance: int | None = None
+    yardline: int | None = None  # yards from the offense's own goal line
+    hash: float | None = None
+    look: Look = Look()
+    players: list[PartialPlayer] = []  # all 22 when participation has them, else those named
+    concept: str | None = None  # kneel, spike, play action, rpo, screen, sneak, trick
+    dropback: bool | None = None  # the QB drops to pass (a pass, sack or scramble)
+    route: str | None = None  # the target's route, as charted
+    pressure: bool | None = None
+    qb_hit: list[str] = []  # who hit the passer
+    out_of_pocket: bool | None = None
+    throwaway: bool | None = None
+    drop: bool | None = None
+    contested: bool | None = None
+    beats: list[PartialBeat] = []
+    length: float | None = None  # seconds the ball was live, when timed
+    wiped: bool = False  # an accepted live-ball foul: what happened is unknown and invented

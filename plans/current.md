@@ -16,8 +16,8 @@ milestone 2, the server side. Suggested order:
    `fb select` again to gain them.
 3. ~~Roster height and weight~~ done: `RosterEntry.height` (in) and
    `weight` (lb); a re-select fills them on old entries.
-4. Evidence (rows to a partial PlayCall), then team tendencies, then
-   completion. The completion must produce what `web/src/plays/call.ts`
+4. ~~Evidence~~ done (`server/src/fb/nfl/evidence.py`, shapes in `call.py`).
+   Next: team tendencies, then completion. The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
 
 Code map for the client side:
@@ -192,7 +192,8 @@ for a deep bomb).
 - [x] Capture participation (2016+) and FTN (2022+) into the stored source,
       ids and codes only; the leak test still passes (2026-12-13)
 - [x] Keep roster height and weight (for the build, and each lineman's strength in the line struggle) (2026-12-13)
-- [ ] Evidence: play rows become a partial PlayCall with facts marked
+- [x] Evidence: play rows become a partial PlayCall with facts marked
+      (`call.py`, `evidence.py`, 2026-12-13; Jon to look at the shape)
 - [ ] Team tendencies per team and season (personnel, formation, shotgun,
       run gaps, pass depth and side, coverage mix, blitz rate); era defaults
       for pre-2016
@@ -273,3 +274,24 @@ for a deep bomb).
   pounds; nullable, nflverse misses a few dozen a season since 2016). A
   re-select fills a missing value but never changes the number. Real game
   check: 109 of 109 measured; OL average 6'5", 312 lb.
+- 2026-12-13: evidence. `call.py` mirrors `call.ts` (the complete
+  PlayCall, which becomes the wire shape) and adds the **PartialCall**: the
+  same vocabulary, every field optional, people as gsis ids (choosing
+  slots is completion's job), spots known downfield (`x`) with a `lane`.
+  Whatever a PartialCall holds is a fact, so it has no `facts` list;
+  completion writes one. `evidence.partial(row, roster)` gives a
+  PartialCall, a `Skip(reason)` (kick, try, fumble, lateral) or None (not a
+  down).
+  - **Measured on 2023:** 37,742 partial calls (37,682 with all 22 players,
+    36,250 with a hash, 34,468 timed); skipped are 7,540 kicks, 575
+    fumbles, 132 tries, 9 laterals. Gaps: 806 throws with no target
+    (throwaways), 94 with no time to throw, 67 tackles with no tackler.
+    2012: 36,072 partial calls, no time to throw at all (participation starts
+    in 2016).
+  - **FTN's hash is the offense's view:** after a play out of bounds on
+    the left, the next snap starts on L, 1675 times to 37.
+  - **No-play fouls:** every one is `PENALTY`, pre-snap or wiped; the
+    foul's type decides (`evidence.PRE_SNAP`). 2023 has 1,421 wiped plays.
+  - **Open for the wire step:** `Alignment` has no person, so the client
+    can't name who is in a slot. Add a per-game player ref (`p1`...) to
+    `Alignment` in both `call.ts` and `call.py`.
