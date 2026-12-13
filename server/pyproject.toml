@@ -8,8 +8,12 @@ dependencies = [
     "nflreadpy>=0.1.5",
     "pydantic-settings>=2.16.4",
     "sqlmodel>=0.0.50",
+    "typer>=0.29.3",
     "uvicorn[standard]>=0.56.0",
 ]
+
+[project.scripts]
+fb = "fb.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]

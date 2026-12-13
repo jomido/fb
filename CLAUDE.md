@@ -44,4 +44,5 @@ Real NFL games from nflverse (nflreadpy), replayed under fictional identities. D
 - Fonts are rasterised offline (`vp run gen:fonts`), because canvas text anti-aliases; tests fail if `gfx/fonts/*.ts` is stale.
 - `typescript` is 7 (Go), which has no compiler JS API. `.pnpmfile.cjs` gives openapi-typescript its own TS 5.9; leave it.
 - `vp check` passes on lint warnings, so web's `check` script is `vp fmt --check && vp lint --deny-warnings` instead.
+- `fb` (server/src/fb/cli.py, Typer) is installed editable via `vp run cli:install`; the default DB is anchored to `server/fb.db` via `config.SERVER_DIR`, so it must stay editable. New dependencies need a reinstall.
 - `vp test` / `vp check` are built-ins; `vp run test` / `vp run check` are the project's tasks.

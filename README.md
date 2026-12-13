@@ -23,14 +23,20 @@ vp run gen:api    # server/openapi.json -> web/src/net/schema.ts
 vp run gen:fonts  # web/src/assets/fonts/*.ttf -> web/src/gfx/fonts/*.ts (exact pixel glyphs)
 ```
 
-NFL data (nflverse, under fictional names):
+NFL data (nflverse, under fictional names) goes through the `fb` command. Install it once with
+`vp run cli:install` (an editable `uv tool install`, so it always runs the current code; re-run it only
+when server dependencies change). `fb --install-completion` adds tab completion.
 
 ```sh
-vp run server#nfl catalog                         # every game since 1999 (~4 s, 2 MB)
-vp run server#nfl candidates --season 2025        # games worth replaying, ranked
-vp run server#nfl select 2025_16_LA_SEA           # approve: import its plays (~70 KB)
-vp run server#nfl selected                        # selected games and their public refs
+fb help
+fb catalog                          # every game since 1999 (~4 s, 2 MB)
+fb candidates --season 2025         # games worth replaying, ranked (-s 2025 -n 5)
+fb select 2025_16_LA_SEA            # approve: import its plays (~70 KB), prints its ref
+fb selected                         # selected games and their public refs
 ```
+
+`fb` works from any directory: the database defaults to `server/fb.db` (`FB_DATABASE_URL` overrides),
+and every command migrates it to head first.
 
 Watch one live: with `vp run dev` up, open `http://localhost:5173/?game=<ref>` (add `&speed=8`, and `&trim`
 to cut dead time). That starts a session and swaps the URL to `?session=<id>`, which anyone can open to join it.
@@ -61,8 +67,8 @@ web/                  Vite+ app (pnpm package "web")
   src/assets/fonts/   m5x7, m6x11 TTFs (read by the generator only, never shipped)
   scripts/            gen-api.ts (OpenAPI -> TS), gen-fonts.ts (TTF -> glyph tables)
 server/               uv project (also a workspace package, for vp tasks)
-  src/fb/             app factory, models, functional core (saves.py), shell (store.py, hub.py)
-  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria, CLI;
+  src/fb/             app factory, fb CLI (cli.py), models, functional core (saves.py), shell (store.py, hub.py)
+  src/fb/nfl/         nflverse import: catalog, plays, fictional identities, candidate criteria;
                       live sessions: pacing, generated play text, the client view, session runner, routes
   migrations/         Alembic
   openapi.json        committed; the frontend's source of types

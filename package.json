@@ -9,7 +9,8 @@
     "check": "vp run -r check",
     "gen:api": "vp run -r gen:api",
     "gen:fonts": "vp run web#gen:fonts",
-    "verify": "vp run -r check && vp run -r test"
+    "verify": "vp run -r check && vp run -r test",
+    "cli:install": "uv tool install --editable ./server --force"
   },
   "devDependencies": {
     "vite-plus": "catalog:"
