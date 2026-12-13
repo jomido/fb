@@ -36,6 +36,7 @@ class Stop(BaseModel):
     start: float
     end: float
     reason: StopReason
+    side: Side | None = None  # who called it, for timeouts
 
 
 class Break(BaseModel):

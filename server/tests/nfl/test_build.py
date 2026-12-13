@@ -170,3 +170,25 @@ def test_trim_cuts_long_stops_to_the_cap() -> None:
     assert [cut(t) for t in (0, 10, 50, 100, 120, 230, 300, 340, 400, 410)] == [
         0, 10, 50, 50, 70, 180, 250, 290, 290, 300,
     ]  # fmt: skip
+
+
+def test_a_timeout_after_an_in_bounds_play_owns_the_stop() -> None:
+    # The clock ran 14s from the snap at 240; the timeout row is stamped 26s later.
+    rows = pbp_rows()
+    row(rows, 1, "14:00", "TIMEOUT")["time_of_day"] = at(280)
+    t = built(rows)
+    assert t.warnings == []
+    assert ("timeout", "home", 254, 330) in [
+        (b.kind, b.side, round(b.start), round(b.end)) for b in t.breaks
+    ]
+    assert [s.reason for s in t.stops if 240 < s.start < 330] == ["timeout"]
+
+
+def test_a_clock_run_out_during_the_last_play_is_not_a_mystery() -> None:
+    rows = pbp_rows()
+    last = row(rows, 4, "0:31", "RUSH")
+    last["time"], last["time_of_day"] = "0:02", at(5809)
+    last["end_clock_time"] = at(5815)  # the play outlives the clock by 4s
+    t = built(rows)
+    assert t.warnings == []
+    assert (t.stops[-1].reason, round(t.stops[-1].start)) == ("quarter_end", 5811)

@@ -43,7 +43,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 1
+VERSION = 2
 
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
 MAX_PLAY = 60.0  # longer than this, end_clock_time is a glitch: use DEFAULT_PLAY
@@ -297,6 +297,10 @@ def gap(a: Placed, b: Placed, warn: bool) -> Gap:
 
     if dw - dc <= SLACK:
         spans = [span(a.at, b.at, ca, cb)]  # one run, snap to snap
+    elif b.kind in ("timeout", "foul"):
+        # The clock ran on from the snap until the timeout or the foul stopped
+        # it; the row is stamped later, once it is announced.
+        spans = [span(a.at, a.at + dc, ca, cb)]
     else:
         live = min(a.dur, dc)
         rest = dc - live
@@ -566,7 +570,18 @@ def clock(
                 "two_minute_warning" if g.warning_at is not None and abs(s - g.warning_at) < 0.01
                 else stop_reason(r)
             )  # fmt: skip
-            stops.append(Stop(qtr=q, start=s, end=e, reason=why))
+            if why == "unknown" and b.kind in ("timeout", "foul") and abs(e - b.at) < 0.01:
+                why = stop_reason(b)  # an in-bounds play, then a timeout or a foul stopped it
+            elif why == "unknown" and b.kind in ("quarter_end", "game_end") and not b.play.clock:
+                why = "quarter_end"  # the clock ran out during the play
+            caller = r if r.kind == "timeout" else b
+            side = side_of(game, caller.play.timeout_team) if why == "timeout" else None
+            last = stops[-1] if stops else None
+            joins = last and why == "timeout" and (last.reason, last.side) == (why, side)
+            if joins and last and abs(last.end - s) < 0.01:
+                last.end = e  # one stop, across the timeout's own row
+                continue
+            stops.append(Stop(qtr=q, start=s, end=e, reason=why, side=side))
             if why == "unknown":
                 warnings.append(
                     f"{where(p)}: the clock stopped {e - s:.0f}s after it, reason unknown"
@@ -580,11 +595,7 @@ def clock(
         length = s.end - s.start
         match s.reason:
             case "timeout":
-                row = next(
-                    (r for r in rows if r.kind == "timeout" and abs(r.at - s.start) < 0.01), None
-                )
-                team = side_of(game, row.play.timeout_team) if row else None
-                breaks.append(Break(kind="timeout", start=s.start, end=s.end, side=team))
+                breaks.append(Break(kind="timeout", start=s.start, end=s.end, side=s.side))
             case "review":
                 breaks.append(Break(kind="review", start=s.start, end=s.end))
             case "injury" if length >= LONG_INJURY:

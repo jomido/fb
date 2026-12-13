@@ -36,7 +36,7 @@ def test_build_and_selected_from_stored_data(db: Path) -> None:
     from sqlmodel import Session
 
     from fb.db import make_engine
-    from fb.nfl import ingest
+    from fb.nfl import build, ingest
     from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
 
     assert runner.invoke(app, ["migrate"]).exit_code == 0
@@ -46,8 +46,9 @@ def test_build_and_selected_from_stored_data(db: Path) -> None:
         ingest.import_game(s, GAME, pbp_rows(), roster_rows(), datetime(2026, 1, 1, tzinfo=UTC))
     engine.dispose()
 
-    assert "up to date (v1)" in runner.invoke(app, ["build", "--all"]).output
+    v = build.VERSION
+    assert f"up to date (v{v})" in runner.invoke(app, ["build", "--all"]).output
     rebuilt = runner.invoke(app, ["build", GAME, "--force"])
-    assert rebuilt.exit_code == 0 and f"{GAME}: built v1" in rebuilt.output
-    assert "[v1]" in runner.invoke(app, ["selected"]).output
+    assert rebuilt.exit_code == 0 and f"{GAME}: built v{v}" in rebuilt.output
+    assert f"[v{v}]" in runner.invoke(app, ["selected"]).output
     assert runner.invoke(app, ["build"]).exit_code != 0  # names or --all
