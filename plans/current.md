@@ -1,0 +1,200 @@
+# Plan: drawing each down (PlayCall and ActionStrip)
+
+Working plan across sessions (`plans/current.md`; retire to `plans/retired/` when done). Tick items off as they land, and add the date
+and a line on anything learned. Decisions here are Jon's (2026-12-13); change
+them only with him.
+
+## Goal
+
+Draw every down from snap to whistle with the overhead players
+(`web/src/players/`, `docs/art/pixel-art.md` section 12): deep variation, each
+team consistent with itself, never contradicting the historical record
+(result, yards, spots, who did what, how long it took).
+
+## Evidence
+
+All of it is nflverse, matched by `game_id` and `play_id`. Store ids and codes
+only: real names never reach the DB (`server/src/fb/nfl/CLAUDE.md`).
+
+| Source | Seasons | What it gives a down |
+|---|---|---|
+| Play-by-play (stored now) | all | situation, `xpass`, `shotgun`, `no_huddle`, dropback, scramble, kneel, spike; `pass_length`, `pass_location`, `run_location`, `run_gap`, `air_yards`, `yards_after_catch`, `yards_gained`, `out_of_bounds`; every result flag; ids of passer, rusher, receiver, tacklers, sacker, QB hitters, pass defender, interceptor, forcer, recoverer, kicker, returner, fouler; `penalty_type`, team, yards, `no_play`; `end_clock_time` |
+| Participation | 2016+ | the 22 player ids on the field, formation (shotgun, under centre, pistol), both personnel groups, defenders in the box, pass rushers; on dropbacks, time to throw, pressure, the target's route, man or zone and the coverage shell (about half) |
+| FTN charting (CC-BY-SA, credit required) | 2022+ | play action, RPO, screen, motion, trick play, starting hash, QB location and out of pocket, backfield and box counts, blitzers, throwaway, drop, contested ball, catchable ball |
+| Rosters | all | position, plus height and weight for the build (not kept yet) |
+
+Fill rates were measured over every row, kicks and timeouts included; on
+real snaps they are higher. Participation 2024+ is nearly complete.
+Tracking data (Big Data Bowl) is left out, because its terms are unclear.
+
+**What can be derived:**
+- The catch spot is `air_yards` and the tackle spot is `yards_gained`. Left,
+  middle or right comes from the location fields.
+- The throw happens at the time to throw.
+- The listed tackler has to reach the spot.
+- Pre-2022, the hash comes from chaining plays: each play starts where the
+  last one ended, and out of bounds puts the ball on that side's hash.
+- When the clock stopped at the whistle, the clock runoff is the play's length.
+
+**What is unknown:** where players lined up, and every route but the target's.
+These are always filled.
+
+**Accepted live-ball fouls** (holding, offensive pass interference) wipe out
+the play: it becomes `no_play` with 0 yards, so what happened is unknown and
+gets invented.
+
+## How a snap is really decided
+
+1. The situation.
+2. The offense picks its personnel. If it substitutes, the officials hold the
+   snap until the defense can match.
+3. The defense picks its personnel to match.
+4. Both call their plays, at the same time. The offense calls formation and
+   play (run, pass, play action, RPO, screen); the defense calls front,
+   coverage and pressure from the situation and personnel.
+5. At the line: motion and shifts, the defense adjusting its strength and
+   rotating its coverage, and the QB's audible against the box count.
+6. The snap.
+
+Completion makes its choices in this order. The outcome constrains each one
+(a sack needs a dropback; victory formation only on a kneel; no jumbo package
+for a deep bomb).
+
+## Decisions
+
+- **Capture both** participation and FTN. Credit FTN in `web/src/ui/help.ts`
+  and the README.
+- **Partial, then complete.** Every play starts as a partial PlayCall: facts
+  where known, gaps elsewhere. One completion step fills the gaps so the play
+  reaches the known outcome. This one path serves every era and the lab's
+  hand-written plays.
+  - Each field records its provenance (fact or fill). The lab shows it; games
+    don't.
+  - When labels conflict, the outcome wins.
+- **The server plans, the client draws.** Completion is Python, run at build
+  time, seeded by game and play so every viewer sees the same play. The
+  complete PlayCall goes in the timeline. TypeScript expands it into the
+  ActionStrip. The lab completes partial calls through a dev-only endpoint.
+- **Team style** comes from the team's real measured tendencies for that
+  season. Before 2016, it comes from play-by-play tendencies plus era
+  defaults.
+- **Fouls:**
+  - A pre-snap foul cuts the strip at its moment.
+  - A post-play or dead-ball foul adds a flag after the whistle.
+  - An accepted live-ball foul gets a modest invented play, the flag at the
+    foul, and the walk-off.
+- **Duration.** A real live time is a fact the strip must fit. When the
+  timeline has only its 4.7 s default, the plan's natural length wins and the
+  timeline is rebuilt to match (bump `build.VERSION`).
+
+## Shapes (draft; settle in milestone 1)
+
+- **PlayCall**, in order:
+  - situation;
+  - offensive personnel and formation, the alignment (each player's spot) and
+    motion;
+  - concept (run, pass, play action, RPO, screen, kneel, spike, ...) and each
+    player's assignment (route, block, carry, protect);
+  - defensive personnel, front, coverage, rushers and assignments;
+  - **beats**: snap, handoff or throw, catch, contact, tackle, whistle, flag.
+    Each beat has a time and a spot.
+  - Every field carries its provenance.
+- **ActionStrip**:
+  - one track per actor (22 players, 7 officials, the ball);
+  - each track is keyframes of time, x, y, facing, state, hand and ball (held,
+    or the flight kind);
+  - plus events (flag, whistle, signal, cut-short).
+  - The keyframes pass through the beats exactly; everything else is
+    interpolated.
+  - States are the `StateName`s and `OfficialStateName`s already drawn; ball
+    flights are `FLIGHTS`.
+- **As built (milestone 1):** the strip is baked per 60 Hz tick, not
+  keyframed: the choreographer plans legs (arrive at a point on a tick, or
+  follow a moving target) and acts (explicit states), then simulates each
+  actor tick by tick with the playground's turning, cut and gait rules.
+  This keeps scrubbing free and the drawing exact. A down is about 300
+  to 500 ticks × 29 actors.
+- **Sampler** (pure): `(strip, t)` gives every actor's pose and the ball.
+  Rendering only draws what the sampler returns.
+- **Coordinates**: yards on the field, x along it and y across. Pixels are the
+  renderer's business.
+
+## Milestones
+
+### 1. Lab first (TypeScript only) — done 2026-12-13, awaiting Jon's look
+
+- [x] `PlayCall` and provenance (`facts` paths) in `web/src/plays/call.ts`;
+      formations in `formations.ts`; `ActionStrip` in `strip.ts`
+- [x] Choreographer `choreo.ts`: a complete PlayCall becomes an
+      ActionStrip (pure)
+- [x] Sampler: `sample(strip, tick)` (pure)
+- [x] Hand-written complete calls (`examples.ts`):
+  - [x] run inside for a gain, run outside, run for a loss
+  - [x] completion short, completion deep, incompletion, interception
+  - [x] sack, scramble
+  - [x] kneel, spike
+  - [x] a false start, cut short
+- [x] Lab page Downs (`?page=downs`, `src/lab/downs.ts`): pick a play;
+      play, pause, step, scrub, slow motion, `tick=N` links; the call
+      shows each field as fact or fill
+- [x] Tests (`plays.test.ts`): beats hit exactly (tackle spot and tick,
+      handoff, catch, sack); nobody over 10.5 yd/s; only drawn states and
+      frames; the holder's drawing shows the ball; same call, same strip;
+      in bounds unless the play goes out
+- [ ] Jon's review of how the downs look
+
+### 2. Server: evidence and completion (Python)
+
+- [ ] Capture participation (2016+) and FTN (2022+) into the stored source,
+      ids and codes only; the leak test still passes
+- [ ] Keep roster height and weight (for the build)
+- [ ] Evidence: play rows become a partial PlayCall with facts marked
+- [ ] Team tendencies per team and season (personnel, formation, shotgun,
+      run gaps, pass depth and side, coverage mix, blitz rate); era defaults
+      for pre-2016
+- [ ] Completion: seeded, in the real decision order, constrained by the
+      outcome
+- [ ] Hash chaining pre-2022; duration rules; rebuild the timeline when the
+      plan sets a play's length
+- [ ] PlayCall in the timeline (`wire.py`; `vp run gen:api`)
+- [ ] Dev-only endpoint: post a partial PlayCall, get it back completed
+- [ ] FTN credit in `ui/help.ts` and the README
+- [ ] `fb audit`-style measure: how many plays complete cleanly per season
+
+### 3. Live games
+
+- [ ] Draw each play from its strip at 16 px per yard, with the camera
+      following the ball
+- [ ] Markers at 5 and 8 px per yard follow the same strip
+- [ ] The strip runs on the timeline's live span, then the whistle
+
+### Later
+
+- [ ] Kicks: kickoff, punt, field goal, extra point, two-point try, onside
+      kick, fair catch, touchback, downed ball
+- [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
+      fumble returns, safeties
+
+## Progress log
+
+- 2026-12-13: assessed the evidence and the decision order; decisions taken
+  with Jon; plan written.
+- 2026-12-13: milestone 1 built.
+  - **New poses:** `drop` and `pocket` (`poses.ts`), because no state had
+    the QB moving or set with the ball at his chest.
+  - **Exchange timing** comes from the frames (`ballMoment`: the tick the
+    ball shows or leaves in a pose), so a handoff, throw or catch lands
+    on its beat.
+  - **Engaged players** stand 1.4 yd apart (centre to centre); closer and
+    the sprites cover each other.
+  - **Known simplifications:**
+    - pursuit is a chase with lead, stopping short;
+    - man coverage is a shrinking cushion;
+    - a pass defender runs straight to the ball;
+    - unpaired rushers hover 1.8 yd from the QB;
+    - officials follow the ball (wings along their sideline, deep ones
+      7 yd beyond it), then signal: touchdown, incomplete, first down or
+      spot.
+  - **Camera:** at 16 px per yard the 360 px camera shows 22.5 yd of
+    width, so wide receivers start off screen; the game camera will need
+    its own framing rules (milestone 3).

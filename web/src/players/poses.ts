@@ -1256,6 +1256,42 @@ const SECOND = {
       ];
     },
   },
+  drop: {
+    title: 'QB dropping back (ball at the chest)',
+    loop: true,
+    stride: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => ({
+          lean: 1,
+          head: [3, 0],
+          ...holdingBall(b),
+          feet: [
+            [[5, 3, 1, 3][i]!, 3],
+            [[1, 3, 5, 3][i]!, -3],
+          ],
+        }),
+        7,
+      ),
+  },
+  pocket: {
+    title: 'QB set in the pocket (ball at the chest, feet alive)',
+    loop: true,
+    frames: (b) => [
+      { figure: { ...holdingBall(b), feet: standFeet }, ticks: 12 },
+      {
+        figure: {
+          ...holdingBall(b),
+          feet: [
+            [1, 3.5],
+            [-0.5, -3.5],
+          ],
+        },
+        ticks: 12,
+      },
+    ],
+  },
 } satisfies Record<string, State>;
 
 export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };

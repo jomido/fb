@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vite-plus/test';
+import { OFFICIAL_BUILD, OFFICIAL_STATES, type OfficialStateName } from '../players/officials';
+import { BUILDS, STATES, type StateName } from '../players/poses';
+import { beatOf, problems } from './call';
+import { SET, choreograph } from './choreo';
+import { EXAMPLES } from './examples';
+import type { ActionStrip, Track } from './strip';
+import { sample } from './strip';
+
+const strips = new Map<string, ActionStrip>(EXAMPLES.map((c) => [c.id, choreograph(c)]));
+const stripOf = (id: string): ActionStrip => strips.get(id)!;
+const trackOf = (strip: ActionStrip, id: string): Track =>
+  strip.tracks.find((t) => t.actor.id === id)!;
+const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
+
+describe('the hand-written calls', () => {
+  it.each(EXAMPLES.map((c) => [c.id, c] as const))('%s is a call that can be drawn', (_, c) => {
+    expect(problems(c)).toEqual([]);
+  });
+
+  it('cover every outcome milestone 1 asks for', () => {
+    const kinds = new Set(EXAMPLES.flatMap((c) => c.beats.map((b) => b.kind)));
+    for (const k of [
+      'handoff',
+      'catch',
+      'incomplete',
+      'interception',
+      'sack',
+      'scramble',
+      'kneel',
+      'spike',
+      'foul',
+      'tackle',
+      'outOfBounds',
+    ])
+      expect(kinds, k).toContain(k);
+  });
+});
+
+describe('strips', () => {
+  it('are the same every time', () => {
+    for (const c of EXAMPLES)
+      expect(JSON.stringify(choreograph(c))).toBe(JSON.stringify(stripOf(c.id)));
+  });
+
+  it('hold every actor on every tick: 22 players and 7 officials', () => {
+    for (const s of strips.values()) {
+      expect(s.tracks).toHaveLength(29);
+      for (const t of s.tracks) expect(t.poses).toHaveLength(s.ticks);
+      expect(s.ball).toHaveLength(s.ticks);
+    }
+  });
+
+  it('only use states and frames that are drawn', () => {
+    for (const s of strips.values())
+      for (const t of s.tracks)
+        for (const p of t.poses) {
+          const frames =
+            t.actor.kind === 'official'
+              ? OFFICIAL_STATES[p.state as OfficialStateName]?.frames(OFFICIAL_BUILD)
+              : STATES[p.state as StateName]?.frames(BUILDS[t.actor.build]);
+          expect(frames, `${t.actor.id} ${p.state}`).toBeDefined();
+          expect(p.frame).toBeLessThan(frames!.length);
+        }
+  });
+
+  it('never move anyone faster than a person runs', () => {
+    for (const [id, s] of strips)
+      for (const t of s.tracks)
+        for (let i = 1; i < t.poses.length; i++) {
+          const [a, b] = [t.poses[i - 1]!, t.poses[i]!];
+          const speed = Math.hypot(b.x - a.x, b.y - a.y) * 60;
+          expect(speed, `${id}: ${t.actor.id} at tick ${i}`).toBeLessThan(10.5);
+        }
+  });
+
+  it('draw the ball in the hands of whoever holds it while the ball is live', () => {
+    const exempt = new Set(['tackled', 'down', 'getUp', 'cut', 'idle', 'snap', 'kneel']);
+    for (const [id, s] of strips) {
+      const until = s.whistle - 12;
+      for (let tick = s.snap ?? s.ticks; tick < until; tick++) {
+        const holder = s.ball[tick]!.holder;
+        if (!holder) continue;
+        const t = trackOf(s, holder);
+        if (t.actor.kind !== 'player') continue;
+        const p = t.poses[tick]!;
+        if (exempt.has(p.state)) continue;
+        const figure = STATES[p.state as StateName].frames(BUILDS[t.actor.build])[p.frame]!.figure;
+        expect(figure.ball, `${id}: ${holder} ${p.state} ${p.frame} at ${tick}`).toBeDefined();
+      }
+    }
+  });
+});
+
+describe('the beats are where and when the record says', () => {
+  it('the carrier is at the tackle spot on the tackle tick', () => {
+    for (const c of EXAMPLES) {
+      const tackle = beatOf(c, 'tackle');
+      if (!tackle) continue;
+      const s = stripOf(c.id);
+      const at = sample(s, tickOf(tackle.t)).ball;
+      expect(at.holder).not.toBeNull();
+      expect(at.x, c.id).toBeCloseTo(tackle.at[0], 1);
+      expect(at.y, c.id).toBeCloseTo(tackle.at[1], 1);
+    }
+  });
+
+  it('a tackler is beside the carrier when he hits', () => {
+    for (const c of EXAMPLES) {
+      const tackle = beatOf(c, 'tackle');
+      if (!tackle) continue;
+      const s = stripOf(c.id);
+      const tick = tickOf(tackle.t);
+      const p = trackOf(s, tackle.by[0]!).poses[tick]!;
+      expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1]), c.id).toBeLessThan(1.2);
+      expect(p.state).toBe('tackle');
+    }
+  });
+
+  it('the ball changes hands at the handoff and the catch', () => {
+    for (const c of EXAMPLES) {
+      const s = stripOf(c.id);
+      const handoff = beatOf(c, 'handoff');
+      if (handoff) {
+        expect(s.ball[tickOf(handoff.t) - 1]!.holder).toBe('QB');
+        expect(s.ball[tickOf(handoff.t)]!.holder).toBe(handoff.to);
+      }
+      const pass = beatOf(c, 'throw');
+      const caught = beatOf(c, 'catch') ?? beatOf(c, 'interception');
+      if (pass) {
+        expect(s.ball[tickOf(pass.t)]!.flight?.kind).toBe(pass.flight);
+        const arrive = s.events.find((e) => e.kind === 'catch' || e.kind === 'interception');
+        if (caught) {
+          const who = caught.kind === 'catch' ? caught.by : caught.by;
+          expect(s.ball[arrive!.tick]!.holder).toBe(who);
+          const p = trackOf(s, who).poses[arrive!.tick]!;
+          expect(Math.hypot(p.x - pass.at[0], p.y - pass.at[1]), c.id).toBeLessThan(0.05);
+        }
+      }
+    }
+  });
+
+  it('a sack puts the QB down where it happened', () => {
+    const c = EXAMPLES.find((x) => x.id === 'sack')!;
+    const sack = beatOf(c, 'sack')!;
+    const p = trackOf(stripOf(c.id), 'QB').poses[tickOf(sack.t)]!;
+    expect([p.x, p.y]).toEqual([sack.at[0], sack.at[1]]);
+    expect(p.state).toBe('tackled');
+  });
+
+  it('a false start stops play before the snap, with a flag', () => {
+    const s = stripOf('false-start');
+    expect(s.snap).toBeNull();
+    expect(s.flags).toHaveLength(1);
+    expect(s.events.map((e) => e.kind)).toContain('foul');
+    expect(s.ball.every((b) => b.holder === 'C')).toBe(true);
+  });
+
+  it('players stay in bounds unless the play goes out', () => {
+    for (const c of EXAMPLES) {
+      if (beatOf(c, 'outOfBounds')) continue;
+      const s = stripOf(c.id);
+      for (const t of s.tracks)
+        if (t.actor.kind === 'player')
+          for (const p of t.poses)
+            expect(Math.abs(p.y + c.situation.hash), `${c.id} ${t.actor.id}`).toBeLessThan(26.7);
+    }
+  });
+});

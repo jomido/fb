@@ -1,0 +1,1098 @@
+/**
+ * THE CHOREOGRAPHER: a complete PlayCall (call.ts) to an ActionStrip
+ * (strip.ts). Pure and deterministic: the same call always makes the same
+ * strip.
+ *
+ * Every actor gets a plan in two layers:
+ *   - legs move it: arrive at a point exactly at a tick (constant speed), or
+ *     follow a moving target (another actor, the ball) at a speed, stopping
+ *     short of it;
+ *   - acts animate it: an explicit state over a span of ticks, timed so the
+ *     drawing and the beat agree (the ball leaves the throwing hand on the
+ *     frame the pose lets go of it: `ballMoment`).
+ * Without an act, the state comes from the motion, as in the playground:
+ * idle, walk, or the gait for facing against travel (run, carry,
+ * backpedal, shuffle), and a sharp turn at speed is a cut (motion.ts).
+ *
+ * The beats are the outcome, so plans are pinned to them: the carrier runs
+ * through `via` and is at the tackle spot on the tackle's tick; the target
+ * is at the catch point when the ball arrives; the tackler's hit frame
+ * lands on that tick. Everyone else does their assignment until the ball
+ * changes hands, then pursues (or escorts) whoever has it.
+ *
+ * Simulated per 60 Hz tick in dependency order: players (a cover man after
+ * his receiver, pursuers after the carrier), then the ball (from who holds
+ * it and the flights), then the officials (who follow the ball).
+ */
+
+import type { Facing } from '../players/body';
+import { type FlightKind, flightAt, flightTicks } from '../players/ball';
+import {
+  type Heading,
+  facingOf,
+  frameAt,
+  gaitFor,
+  sharpTurn,
+  stepHeading,
+  strideFrame,
+  strideOf,
+  turnBy,
+} from '../players/motion';
+import {
+  OFFICIAL_BUILD,
+  OFFICIAL_STATES,
+  type Official,
+  type OfficialStateName,
+} from '../players/officials';
+import { BUILDS, type BuildName, STATES, type StateName } from '../players/poses';
+import type { Hand } from '../players/sprite';
+import { type Alignment, type Beat, type PlayCall, type Point, beatOf, problems } from './call';
+import {
+  type ActionStrip,
+  type BallPose,
+  type FlagThrow,
+  HZ,
+  type OfficialActor,
+  type PlayerActor,
+  type Pose,
+  type StripEvent,
+  type Track,
+} from './strip';
+
+/** Art px per yard, for stride timing. */
+const PX = 16;
+/** Ticks the players are set before the snap. */
+export const SET = 45;
+/** Ticks drawn after the whistle. */
+export const AFTER = 150;
+/** Between two engaged players' centres, yards: pads meet, arms overlap. */
+const GAP = 1.4;
+/** Half the field's width, yards. */
+const HALF_WIDTH = 160 / 6;
+
+/** Top speeds by position, yards per second. */
+const SPEED: Readonly<Record<string, number>> = {
+  T: 5.5, G: 5.5, C: 5.5, DT: 6, DE: 6.5, NT: 6,
+  QB: 7, TE: 7.5, FB: 7, LB: 7.5,
+  RB: 8.5, WR: 8.5, CB: 8.5, S: 8,
+}; // prettier-ignore
+const speedOf = (pos: string): number => SPEED[pos] ?? 7;
+
+// ---- vectors ----------------------------------------------------------------
+
+const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]];
+const sub = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
+const scale = (a: Point, k: number): Point => [a[0] * k, a[1] * k];
+const dist = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const lerp = (a: Point, b: Point, s: number): Point => [
+  a[0] + (b[0] - a[0]) * s,
+  a[1] + (b[1] - a[1]) * s,
+];
+const unit = (v: Point): Point => {
+  const n = Math.hypot(v[0], v[1]);
+  return n === 0 ? [1, 0] : [v[0] / n, v[1] / n];
+};
+const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
+
+// ---- the drawings' timing -----------------------------------------------------
+
+const framesOf = (state: StateName, build: BuildName) => STATES[state].frames(BUILDS[build]);
+
+/** How long a state's frames run, in ticks. */
+export const durationOf = (state: StateName, build: BuildName): number =>
+  framesOf(state, build).reduce((a, f) => a + f.ticks, 0);
+
+/**
+ * Ticks into a state when the ball first shows in the hands (`appears`), or
+ * when it first goes after showing (the release).
+ */
+export const ballMoment = (state: StateName, build: BuildName, appears: boolean): number => {
+  let t = 0;
+  let seen = false;
+  for (const f of framesOf(state, build)) {
+    const has = f.figure.ball !== undefined;
+    if (appears && has) return t;
+    if (!appears && seen && !has) return t;
+    seen ||= has;
+    t += f.ticks;
+  }
+  throw new Error(`${state} never ${appears ? 'takes' : 'lets go of'} the ball`);
+};
+
+/** The tackle's hit: the end of its first frame. */
+const contactOf = (build: BuildName): number => framesOf('tackle', build)[0]!.ticks;
+
+// ---- plans ------------------------------------------------------------------
+
+type At = (tick: number) => Point | null;
+
+type Face = Facing | 'travel' | { readonly toward: At };
+
+type Leg = {
+  /** The tick this leg ends (it starts where the last one ended). */
+  readonly end: number;
+  /** Arrive here exactly at `end`. */
+  readonly to?: Point;
+  /** Or follow this, at `speed` yards a second, stopping `near` yards short. */
+  readonly follow?: { readonly at: At; readonly speed: number; readonly near: number };
+  readonly face?: Face;
+  /** Carrying the ball (the run gait draws `carry`). */
+  readonly ball?: boolean;
+};
+
+type Act = {
+  readonly from: number;
+  readonly to: number;
+  readonly state: string;
+  /** The tick the state's own clock starts (default `from`). */
+  readonly since?: number;
+  /** Hold one frame. */
+  readonly frame?: number;
+  readonly hand?: Hand;
+};
+
+type Plan = {
+  readonly actor: PlayerActor | OfficialActor;
+  readonly start: Point;
+  readonly facing: Facing;
+  readonly legs: Leg[];
+  readonly acts: Act[];
+  readonly deps: Set<string>;
+};
+
+/** Legs through `points` to arrive at the last at `t1`, at one speed all the way. */
+const along = (
+  from: Point,
+  points: readonly Point[],
+  t0: number,
+  t1: number,
+  extra: Omit<Leg, 'end' | 'to'> = {},
+): Leg[] => {
+  const all = [from, ...points];
+  const lengths = points.map((p, i) => dist(all[i]!, p));
+  const total = lengths.reduce((a, b) => a + b, 0) || 1;
+  let done = 0;
+  return points.map((p, i) => {
+    done += lengths[i]!;
+    return { ...extra, to: p, end: Math.round(t0 + ((t1 - t0) * done) / total) };
+  });
+};
+
+// ---- simulation ---------------------------------------------------------------
+
+const officialFrames = (state: OfficialStateName) => OFFICIAL_STATES[state].frames(OFFICIAL_BUILD);
+
+const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
+  const official = plan.actor.kind === 'official';
+  const build: BuildName = plan.actor.kind === 'player' ? plan.actor.build : 'normal';
+  const info = (
+    state: string,
+  ): { durations: number[]; loop: boolean; stride: boolean; frames: number } => {
+    const s: { loop: boolean; stride?: boolean } = official
+      ? OFFICIAL_STATES[state as OfficialStateName]
+      : STATES[state as StateName];
+    const frames = official
+      ? officialFrames(state as OfficialStateName)
+      : framesOf(state as StateName, build);
+    return {
+      durations: frames.map((f) => f.ticks),
+      loop: s.loop,
+      stride: s.stride === true,
+      frames: frames.length,
+    };
+  };
+  const poses: Pose<string>[] = [];
+  let pos = plan.start;
+  let head: Heading = { facing: plan.facing, hold: 0 };
+  let travelled = 0;
+  let still = 0;
+  let leg = 0;
+  let legStart = 0;
+  let legFrom = pos;
+  let cut: { start: number; until: number; hand: Hand } | null = null;
+  for (let t = 0; t < ticks; t++) {
+    const before = pos;
+    while (leg < plan.legs.length - 1 && t >= plan.legs[leg]!.end) {
+      pos = plan.legs[leg]!.to ?? pos;
+      legFrom = pos;
+      legStart = plan.legs[leg]!.end;
+      leg++;
+    }
+    const l = plan.legs[leg];
+    const prev = before;
+    if (l?.to) {
+      const span = Math.max(1, l.end - legStart);
+      pos = lerp(legFrom, l.to, Math.min(1, (t - legStart) / span));
+    } else if (l?.follow) {
+      const target = l.follow.at(t);
+      if (target) {
+        const d = dist(pos, target);
+        const step = Math.min(l.follow.speed / HZ, Math.max(0, d - l.follow.near));
+        if (step > 0) pos = add(pos, scale(unit(sub(target, pos)), step));
+      }
+    }
+    const v = sub(pos, prev);
+    const speed = Math.hypot(v[0], v[1]) * HZ;
+    travelled += Math.hypot(v[0], v[1]) * PX;
+    const face = l?.face ?? 'travel';
+    let want = head.facing;
+    if (typeof face === 'string' && face !== 'travel') want = face;
+    else if (face === 'travel') {
+      if (speed > 0.2) want = facingOf(v[0], v[1]);
+    } else {
+      const p = face.toward(t);
+      if (p && dist(p, pos) > 0.3) want = facingOf(p[0] - pos[0], p[1] - pos[1]);
+    }
+    const act = plan.acts.findLast((a) => t >= a.from && t < a.to);
+    let state: string;
+    let frame: number;
+    let hand: Hand = 'right';
+    if (cut && t >= cut.until) {
+      head = { facing: turnBy(head.facing, cut.hand === 'left' ? 2 : -2), hold: 0 };
+      cut = null;
+    }
+    if (act) {
+      cut = null;
+      head = stepHeading(head, want);
+      state = act.state;
+      const s = info(state);
+      frame =
+        act.frame ??
+        (s.stride
+          ? strideFrame(travelled, s.frames, strideOf(state))
+          : frameAt(s.durations, t - (act.since ?? act.from), s.loop));
+      hand = act.hand ?? 'right';
+      still = 0;
+    } else {
+      if (!cut && !official && speed > 5) {
+        const side = sharpTurn(head.facing, want);
+        if (side) cut = { start: t, until: t + durationOf('cut', build), hand: side };
+      }
+      if (cut) {
+        state = 'cut';
+        frame = frameAt(info('cut').durations, t - cut.start, false);
+        hand = cut.hand;
+      } else {
+        head = stepHeading(head, want);
+        if (speed < 0.3) {
+          state = 'idle';
+          frame = frameAt(info('idle').durations, still++, true);
+        } else {
+          still = 0;
+          if (speed < 3) state = 'walk';
+          else {
+            const gait = gaitFor(head.facing, v[0], v[1]);
+            state = gait.state === 'run' && l?.ball ? 'carry' : gait.state;
+            if (official && state === 'shuffle') state = 'run';
+            hand = gait.hand;
+          }
+          const s = info(state);
+          frame = s.stride
+            ? strideFrame(travelled, s.frames, strideOf(state))
+            : frameAt(s.durations, t, s.loop);
+        }
+      }
+    }
+    poses.push({ x: pos[0], y: pos[1], facing: head.facing, state, frame, hand });
+  }
+  return poses;
+};
+
+// ---- the play's timeline ------------------------------------------------------
+
+const ENDS = [
+  'tackle',
+  'outOfBounds',
+  'touchdown',
+  'incomplete',
+  'sack',
+  'kneel',
+  'spike',
+] as const;
+type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
+
+/** The tick of a time in seconds after the snap. */
+const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
+
+export const choreograph = (call: PlayCall): ActionStrip => {
+  const wrong = problems(call);
+  if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
+  const players = [...call.offense.players, ...call.defense.players];
+  const team = (slot: string): 'offense' | 'defense' =>
+    call.offense.players.some((p) => p.slot === slot) ? 'offense' : 'defense';
+  const alignOf = (slot: string): Alignment => players.find((p) => p.slot === slot)!;
+  const qb = call.offense.players.find((p) => call.assignments[p.slot]?.kind === 'qb');
+  const center = call.offense.players.find((p) => p.slot === 'C') ?? call.offense.players[0]!;
+
+  const handoff = beatOf(call, 'handoff');
+  const pass = beatOf(call, 'throw');
+  const caught = beatOf(call, 'catch');
+  const picked = beatOf(call, 'interception');
+  const missed = beatOf(call, 'incomplete');
+  const scramble = beatOf(call, 'scramble');
+  const sack = beatOf(call, 'sack');
+  const kneel = beatOf(call, 'kneel');
+  const spike = beatOf(call, 'spike');
+  const foul = beatOf(call, 'foul');
+  const deadFoul = foul?.dead ? foul : undefined;
+  const end = call.beats.find((b): b is EndBeat => (ENDS as readonly string[]).includes(b.kind));
+
+  const snap = deadFoul && deadFoul.t < 0 ? null : SET;
+  const qbSet = call.qb?.set ?? qb?.at ?? [-1.2, 0];
+  const shotgun = qb?.stance === 'shotgun';
+  const snapFlight = shotgun && qb ? flightTicks('snap', [0, 0], qb.at, 1) : 0;
+  const release = pass ? tickOf(pass.t) : null;
+  const passFrom: Point = add(qbSet, [0.5, 0]);
+  const arrive =
+    pass && release !== null ? release + flightTicks(pass.flight, passFrom, pass.at, 1) : null;
+
+  // Who has the ball after the snap, and from when: the carrier at the end.
+  const carrier: { id: string; from: number; at: Point } | null =
+    picked && arrive !== null
+      ? { id: picked.by, from: arrive, at: pass!.at }
+      : caught && arrive !== null
+        ? { id: pass!.to, from: arrive, at: pass!.at }
+        : handoff
+          ? { id: handoff.to, from: tickOf(handoff.t), at: handoff.at }
+          : scramble && qb
+            ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
+            : null;
+  const endTick = end && 't' in end ? tickOf(end.t) : null;
+  const landTick =
+    missed && arrive !== null ? arrive + flightTicks('loose', pass!.at, missed.lands, 1) : null;
+  const spikeRelease = spike && qb ? tickOf(spike.t) + ballMoment('spike', qb.build, false) : null;
+  const spikeLand: Point = add(qbSet, [2, 0.4]);
+  const whistle = deadFoul
+    ? tickOf(deadFoul.t) + 20
+    : end?.kind === 'incomplete'
+      ? landTick! + 10
+      : end?.kind === 'spike'
+        ? spikeRelease! + flightTicks('loose', add(qbSet, [0.6, 0]), spikeLand, 1) + 10
+        : end?.kind === 'kneel'
+          ? endTick! + 50
+          : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
+            ? endTick! + 6
+            : endTick! + 12;
+  const ticks = whistle + AFTER;
+  /** Where the play ended: the dead-ball spot. */
+  const deadSpot: Point = end && 'at' in end ? end.at : end?.kind === 'incomplete' ? [0, 0] : qbSet;
+
+  const done = new Map<string, readonly Pose<string>[]>();
+  const poseAt = (id: string, t: number): Pose<string> | null => {
+    const p = done.get(id);
+    return p ? p[Math.max(0, Math.min(p.length - 1, t))]! : null;
+  };
+
+  // ---- players ----
+  const plans: Plan[] = players.map((p) => ({
+    actor: {
+      kind: 'player',
+      id: p.slot,
+      team: team(p.slot),
+      pos: p.pos,
+      build: p.build,
+      skin: p.skin,
+    },
+    start: p.at,
+    facing: team(p.slot) === 'offense' ? 'E' : 'W',
+    legs: [],
+    acts: [],
+    deps: new Set(),
+  }));
+  const planOf = (slot: string): Plan => plans.find((p) => p.actor.id === slot)!;
+  const ref = (plan: Plan, id: string, lead = 0): At => {
+    plan.deps.add(id);
+    return (t) => {
+      const p = poseAt(id, t + lead);
+      return p ? [p.x, p.y] : null;
+    };
+  };
+
+  // Pre-snap: everyone in their stance; the center over the ball.
+  const setUntil = deadFoul ? tickOf(deadFoul.t) : (snap ?? SET);
+  for (const plan of plans) {
+    const a = alignOf(plan.actor.id);
+    plan.legs.push({ end: setUntil, face: plan.facing });
+    if (a.slot === center.slot) plan.acts.push({ from: 0, to: setUntil, state: 'snap', frame: 0 });
+    else plan.acts.push({ from: 0, to: setUntil, state: a.stance });
+  }
+
+  /** A dead-ball foul: the fouler moves early, everyone else holds, and all stand up at the whistle. */
+  const planFoul = (f: NonNullable<typeof deadFoul>): void => {
+    const fouler = planOf(f.by);
+    const a = alignOf(f.by);
+    const lunge: Point = add(a.at, [team(a.slot) === 'offense' ? 0.6 : -0.6, 0]);
+    fouler.legs.push({ end: setUntil + 14, to: lunge, face: fouler.facing });
+    fouler.acts.push({ from: setUntil, to: setUntil + 14, state: 'stance2' });
+    for (const plan of plans) {
+      if (plan !== fouler) {
+        const hold =
+          plan.actor.id === center.slot
+            ? { state: 'snap', frame: 0 }
+            : { state: alignOf(plan.actor.id).stance };
+        plan.acts.push({ from: setUntil, to: whistle, ...hold });
+      }
+      plan.legs.push({ end: ticks, face: plan.facing });
+    }
+  };
+
+  /** Everything from the snap to the end, for a play that was snapped. */
+  function planSnap(): void {
+    const s = SET;
+    const throwing = pass !== undefined;
+    const running = handoff !== undefined;
+    const possession = carrier?.from ?? endTick ?? whistle;
+
+    // Who blocks whom, both ways round.
+    const blockerOf = new Map<string, string>();
+    for (const [slot, a] of Object.entries(call.assignments))
+      if ((a.kind === 'block' || a.kind === 'protect') && a.on) blockerOf.set(a.on, slot);
+
+    const carrierPlan = carrier ? planOf(carrier.id) : null;
+
+    /** Where and when a blocker meets his man (both sides read this), and how the pair drifts. */
+    const engagement = (
+      slot: string,
+    ): { tick: number; until: number; oSpot: Point; dSpot: Point; drift: Point } => {
+      const job = call.assignments[slot]!;
+      const a = alignOf(slot).at;
+      const protect = job.kind === 'protect';
+      const on = job.kind === 'block' || job.kind === 'protect' ? job.on : undefined;
+      const d = on ? alignOf(on).at : null;
+      const oSpot: Point = protect
+        ? [a[0] - 1.2, d ? a[1] + (d[1] - a[1]) * 0.3 : a[1]]
+        : d
+          ? [(a[0] + d[0]) / 2 - GAP / 2, (a[1] + d[1]) / 2]
+          : add(a, [0.6, 0]);
+      const dSpot = add(oSpot, [GAP, 0]);
+      const travel = Math.max(dist(a, oSpot), d ? dist(d, dSpot) : 0);
+      const tick = s + Math.max(protect ? 24 : 14, Math.round((travel / 4.5) * HZ));
+      const drift: Point =
+        job.kind === 'block' ? (job.drive ?? (running ? [1, 0] : [0, 0])) : [-0.8, 0];
+      return { tick, until: whistle + 20, oSpot, dSpot, drift };
+    };
+    const pursue = (plan: Plan, until: number, spread: number): void => {
+      if (!carrier) return;
+      const pos = (plan.actor as PlayerActor).pos;
+      plan.legs.push({
+        end: until,
+        follow: { at: ref(plan, carrier.id, 15), speed: speedOf(pos), near: 1.4 + spread },
+        face: 'travel',
+      });
+    };
+
+    // The carrier's run, after he has the ball.
+    const carrierLegs = (): Leg[] => {
+      if (!carrier || !end || !('at' in end) || endTick === null) return [];
+      const via = 'via' in end && end.via ? end.via : [];
+      return along(carrier.at, [...via, end.at], carrier.from, endTick, { ball: true });
+    };
+    const finish = (plan: Plan, build: BuildName): void => {
+      if (!end || endTick === null || !('at' in end)) return;
+      if (end.kind === 'tackle' || end.kind === 'sack') {
+        plan.acts.push({
+          from: endTick,
+          to: endTick + durationOf('tackled', build),
+          state: 'tackled',
+        });
+        plan.acts.push({
+          from: endTick + durationOf('tackled', build),
+          to: whistle + 50,
+          state: 'down',
+        });
+        plan.acts.push({
+          from: whistle + 50,
+          to: whistle + 50 + durationOf('getUp', build),
+          state: 'getUp',
+        });
+        plan.legs.push({ end: ticks });
+      } else if (end.kind === 'outOfBounds') {
+        const prev = carrierLegs().at(-2)?.to ?? carrier?.at ?? end.at;
+        plan.legs.push({
+          end: endTick + 40,
+          to: add(end.at, scale(unit(sub(end.at, prev)), 3)),
+          ball: true,
+        });
+        plan.legs.push({ end: ticks });
+      } else if (end.kind === 'touchdown') {
+        plan.legs.push({ end: endTick + 30, to: add(end.at, [3, 0]), ball: true });
+        plan.legs.push({ end: ticks });
+        plan.acts.push({ from: endTick + 30, to: ticks, state: 'celebrate' });
+      }
+    };
+
+    // ---- the quarterback ----
+    if (qb) {
+      const plan = planOf(qb.slot);
+      const b = qb.build;
+      const got = shotgun ? s + snapFlight : s;
+      if (shotgun) plan.acts.push({ from: s, to: got, state: 'shotgun' });
+      else plan.acts.push({ from: s, to: s + 8, state: 'takeSnap', frame: 0 });
+      const after = shotgun ? got : s + 8;
+      if (kneel) {
+        const k = tickOf(kneel.t);
+        plan.legs.push({ end: k });
+        plan.acts.push({ from: after, to: k, state: 'takeSnap', since: s });
+        plan.acts.push({ from: k, to: ticks, state: 'kneel', since: k });
+        plan.legs.push({ end: ticks });
+      } else if (spike) {
+        const k = tickOf(spike.t);
+        plan.legs.push({ end: k });
+        plan.acts.push({ from: after, to: k, state: 'takeSnap', since: s });
+        plan.acts.push({ from: k, to: k + durationOf('spike', b), state: 'spike', since: k });
+        plan.legs.push({ end: ticks });
+      } else if (handoff) {
+        const h = tickOf(handoff.t);
+        const leave = ballMoment('handoff', b, false);
+        const side = sign(handoff.at[1] || 1);
+        const stand: Point = add(handoff.at, [0.3, -0.9 * side]);
+        plan.legs.push({ end: h - leave, to: stand, face: 'travel' });
+        plan.acts.push({ from: after, to: h - leave, state: 'drop' });
+        plan.legs.push({
+          end: h - leave + durationOf('handoff', b),
+          face: { toward: ref(plan, handoff.to) },
+        });
+        plan.acts.push({
+          from: h - leave,
+          to: h - leave + durationOf('handoff', b),
+          state: 'handoff',
+        });
+        // The fake: carry on back as if he still had it.
+        plan.legs.push({ end: h + 60, to: add(stand, [-3.5, -1.5 * side]) });
+        plan.legs.push({ end: ticks });
+      } else if (throwing && release !== null) {
+        const set = call.qb ? tickOf(call.qb.t) : after + 30;
+        const wind = release - ballMoment('throw', b, false);
+        plan.legs.push({ end: set, to: qbSet, face: 'E' });
+        plan.acts.push({ from: after, to: set, state: 'drop' });
+        plan.legs.push({ end: wind, face: { toward: () => pass!.at } });
+        plan.acts.push({ from: set, to: wind, state: 'pocket' });
+        plan.legs.push({ end: ticks, face: { toward: () => pass!.at } });
+        plan.acts.push({
+          from: wind,
+          to: wind + durationOf('throw', b),
+          state: 'throw',
+          since: wind,
+        });
+      } else if (sack) {
+        const set = call.qb ? tickOf(call.qb.t) : after + 30;
+        const k = tickOf(sack.t);
+        plan.legs.push({ end: set, to: qbSet, face: 'E' });
+        plan.acts.push({ from: after, to: set, state: 'drop' });
+        plan.legs.push({ end: k, to: sack.at, face: 'E' });
+        plan.acts.push({ from: set, to: k, state: 'pocket' });
+        finish(plan, b);
+      } else if (scramble && carrier) {
+        const set = call.qb ? tickOf(call.qb.t) : after + 30;
+        plan.legs.push({ end: set, to: qbSet, face: 'E' });
+        plan.acts.push({ from: after, to: set, state: 'drop' });
+        plan.legs.push({ end: carrier.from, face: 'E' });
+        plan.acts.push({ from: set, to: carrier.from, state: 'pocket' });
+        plan.legs.push(...carrierLegs());
+        finish(plan, b);
+      }
+    }
+
+    // ---- everyone else on offense ----
+    for (const a of call.offense.players) {
+      if (a.slot === qb?.slot) continue;
+      const plan = planOf(a.slot);
+      const job = call.assignments[a.slot]!;
+      const pos = a.pos;
+      if (a.slot === center.slot)
+        plan.acts.push({
+          from: s,
+          to: s + 6,
+          state: 'snap',
+          since: s - ballMoment('snap', a.build, false),
+        });
+
+      if (carrier && a.slot === carrier.id && handoff) {
+        // The back: to the mesh, take it, run.
+        const take = tickOf(handoff.t) - ballMoment('takeHandoff', a.build, true);
+        plan.legs.push({ end: tickOf(handoff.t), to: handoff.at });
+        plan.acts.push({
+          from: take,
+          to: take + durationOf('takeHandoff', a.build),
+          state: 'takeHandoff',
+          since: take,
+        });
+        plan.legs.push(...carrierLegs());
+        finish(plan, a.build);
+        continue;
+      }
+
+      if (pass && a.slot === pass.to) {
+        // The target: his route, then to the ball as it arrives.
+        const route = job.kind === 'route' ? job.path.map((p) => add(a.at, p)) : [];
+        const at = caught ? pass.at : add(pass.at, [-0.9, 0.7 * sign(a.at[1])]);
+        plan.legs.push(...along(a.at, [...route, at], s + 4, arrive!));
+        const reach = arrive! - ballMoment('catch', a.build, true);
+        if (caught) {
+          plan.acts.push({
+            from: reach,
+            to: reach + durationOf('catch', a.build),
+            state: 'catch',
+            since: reach,
+          });
+          plan.legs.push(...carrierLegs());
+          finish(plan, a.build);
+        } else {
+          plan.acts.push({ from: reach, to: arrive! + 12, state: 'catch', frame: 0 });
+          plan.legs.push({ end: arrive! + 40, to: add(at, [1.5, 0]) });
+          plan.legs.push({ end: ticks });
+        }
+        continue;
+      }
+
+      if (job.kind === 'block' || job.kind === 'protect') {
+        const e = engagement(a.slot);
+        if (job.kind === 'protect') plan.acts.push({ from: s + 6, to: e.tick, state: 'passSet' });
+        plan.legs.push({ end: e.tick, to: e.oSpot, face: 'E' });
+        plan.legs.push({ end: e.until, to: add(e.oSpot, e.drift), face: 'E' });
+        plan.acts.push({
+          from: e.tick,
+          to: e.until,
+          state: job.on || job.kind === 'block' ? 'block' : 'passSet',
+        });
+        plan.legs.push({ end: ticks });
+        continue;
+      }
+
+      if (job.kind === 'route') {
+        const route = job.path.map((p) => add(a.at, p));
+        const length = route.reduce(
+          (acc, p, i) => acc + dist(i === 0 ? a.at : route[i - 1]!, p),
+          0,
+        );
+        const runEnd = s + 4 + Math.round((length / (speedOf(pos) * 0.85)) * HZ);
+        plan.legs.push(...along(a.at, route.length ? route : [a.at], s + 4, runEnd));
+        if (!throwing) {
+          // A run: the receiver stalks his man and blocks.
+          plan.acts.push({ from: runEnd, to: whistle + 20, state: 'block' });
+          plan.legs.push({ end: whistle + 20, face: 'E' });
+        } else if (carrier && team(carrier.id) === 'offense' && carrier.from > runEnd) {
+          plan.legs.push({ end: carrier.from });
+          plan.legs.push({
+            end: endTick ?? whistle,
+            follow: { at: ref(plan, carrier.id, 10), speed: 6, near: 4 },
+          });
+        }
+        plan.legs.push({ end: ticks });
+        continue;
+      }
+
+      if (job.kind === 'stay' || job.kind === 'mesh' || job.kind === 'qb') {
+        plan.legs.push({ end: ticks, face: 'E' });
+        continue;
+      }
+    }
+
+    // ---- the defense ----
+    const tacklers = end?.kind === 'tackle' ? end.by : [];
+    const offenseCarries = carrier ? team(carrier.id) === 'offense' : false;
+    let spread = 0;
+    for (const a of call.defense.players) {
+      const plan = planOf(a.slot);
+      const job = call.assignments[a.slot]!;
+      const pos = a.pos;
+      const react = running ? possession + 10 : (arrive ?? possession) + 6;
+      const blocker = blockerOf.get(a.slot);
+      const tackler = tacklers.indexOf(a.slot);
+
+      // Up to the moment the ball is out: the assignment.
+      const upTo =
+        picked && a.slot === picked.by
+          ? arrive!
+          : sack && a.slot === sack.by
+            ? tickOf(sack.t)
+            : react;
+      if (sack && a.slot === sack.by) {
+        // The sacker: beats his man round the edge, to the QB on the sack's tick.
+        const k = tickOf(sack.t);
+        const edge: Point = add(a.at, [-1.5, 1.6 * sign(a.at[1])]);
+        plan.legs.push(...along(a.at, [edge, add(sack.at, [0.6, 0.5 * sign(a.at[1])])], s + 2, k));
+        const c = contactOf(a.build);
+        plan.acts.push({
+          from: k - c,
+          to: k - c + durationOf('tackle', a.build),
+          state: 'tackle',
+          since: k - c,
+        });
+        plan.legs.push({ end: ticks });
+        continue;
+      }
+      if (picked && a.slot === picked.by) {
+        plan.legs.push(...along(a.at, [pass!.at], s + 4, arrive!));
+        const reach = arrive! - ballMoment('catch', a.build, true);
+        plan.acts.push({
+          from: reach,
+          to: reach + durationOf('catch', a.build),
+          state: 'catch',
+          since: reach,
+        });
+        plan.legs.push(...carrierLegs());
+        finish(plan, a.build);
+        continue;
+      }
+      if (missed?.defended === a.slot && pass && arrive !== null) {
+        const bat = arrive - 14;
+        plan.legs.push(...along(a.at, [add(pass.at, [0.8, -0.6 * sign(a.at[1])])], s + 4, arrive));
+        plan.acts.push({
+          from: bat,
+          to: bat + durationOf('batDown', a.build),
+          state: 'batDown',
+          since: bat,
+        });
+        plan.legs.push({ end: ticks });
+        continue;
+      }
+
+      if (blocker && (job.kind === 'rush' || job.kind === 'read')) {
+        const e = engagement(blocker);
+        const engage = e.tick;
+        plan.legs.push({ end: engage, to: e.dSpot, face: 'W' });
+        const shed =
+          tackler >= 0 && endTick !== null
+            ? Math.max(engage + 1, Math.min(endTick - 30, possession + 30))
+            : running
+              ? Math.min(whistle, possession + 50)
+              : whistle + 20;
+        const blockEnd = Math.min(shed, e.until);
+        const toDrift = lerp(
+          e.dSpot,
+          add(e.dSpot, e.drift),
+          (blockEnd - engage) / Math.max(1, e.until - engage),
+        );
+        plan.legs.push({ end: blockEnd, to: toDrift, face: 'W' });
+        plan.acts.push({ from: engage, to: blockEnd, state: 'block' });
+        if (tackler < 0 && shed < whistle && offenseCarries) {
+          pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.4);
+        }
+        if (tackler < 0) {
+          plan.legs.push({ end: ticks });
+          continue;
+        }
+      } else if (job.kind === 'man') {
+        const rec = ref(plan, job.on);
+        const startCushion = Math.max(1, a.at[0] - alignOf(job.on).at[0]);
+        plan.legs.push({
+          end: upTo,
+          follow: {
+            at: (t) => {
+              const r = rec(t);
+              if (!r) return null;
+              const k = Math.min(1, Math.max(0, (t - s) / 80));
+              return [r[0] + startCushion * (1 - k) + 0.8 * k, r[1] + 0.6 * sign(a.at[1])];
+            },
+            speed: speedOf(pos),
+            near: 0,
+          },
+          face: { toward: rec },
+        });
+      } else if (job.kind === 'zone') {
+        const spot = job.at;
+        const qbAt = qb ? ref(plan, qb.slot) : () => null;
+        plan.legs.push({
+          end: upTo,
+          follow: { at: () => spot, speed: speedOf(pos) * 0.75, near: 0 },
+          face: running ? 'travel' : { toward: qbAt },
+        });
+      } else if (job.kind === 'read') {
+        const step: Point = add(a.at, running ? [-0.8, 0] : [3, 0]);
+        const qbAt = qb ? ref(plan, qb.slot) : () => null;
+        plan.legs.push({ end: Math.min(upTo, s + 40), to: step, face: { toward: qbAt } });
+        plan.legs.push({ end: upTo, face: { toward: qbAt } });
+      } else if (job.kind === 'rush') {
+        if (running || !qb) plan.legs.push({ end: upTo, to: add(a.at, [-1.2, 0]), face: 'W' });
+        else
+          plan.legs.push({
+            end: upTo,
+            follow: { at: ref(plan, qb.slot), speed: 4.5, near: 1.8 },
+            face: { toward: ref(plan, qb.slot) },
+          });
+      } else {
+        plan.legs.push({ end: upTo, face: 'W' });
+      }
+
+      // After the ball is out.
+      if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null && carrierPlan) {
+        const c = contactOf(a.build);
+        const lead = tackler === 0 ? 0.7 : 0.9;
+        const angle: Point =
+          tackler === 0
+            ? [0.8, 0.6 * sign(a.at[1] - end.at[1])]
+            : [0.4, -0.9 * sign(a.at[1] - end.at[1])];
+        const hit = add(end.at, scale(unit(angle), lead));
+        plan.legs.push({ end: endTick, to: hit, face: { toward: ref(plan, carrier!.id) } });
+        plan.acts.push({
+          from: endTick - c,
+          to: endTick - c + durationOf('tackle', a.build),
+          state: 'tackle',
+          since: endTick - c,
+        });
+        plan.legs.push({ end: ticks });
+      } else if (missed && pass && arrive !== null) {
+        plan.legs.push({
+          end: whistle,
+          follow: { at: () => pass.at, speed: speedOf(pos), near: 2.5 + (spread++ % 3) * 0.7 },
+        });
+        plan.legs.push({ end: ticks });
+      } else if (offenseCarries) {
+        pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+        plan.legs.push({ end: ticks });
+      } else {
+        plan.legs.push({ end: ticks });
+      }
+    }
+
+    // After an interception the offense chases the ball.
+    if (picked && carrier) {
+      for (const a of call.offense.players) {
+        if (a.slot === pass?.to) continue;
+        const plan = planOf(a.slot);
+        const keep = plan.legs.filter((l) => l.end <= carrier.from);
+        plan.legs.splice(0, plan.legs.length, ...keep, { end: carrier.from });
+        const acts = plan.acts
+          .filter((x) => x.from < carrier.from)
+          .map((x) => ({ ...x, to: Math.min(x.to, carrier.from) }));
+        plan.acts.splice(0, plan.acts.length, ...acts);
+        const tackler = tacklers.indexOf(a.slot);
+        if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null) {
+          const c = contactOf(a.build);
+          const hit = add(end.at, scale(unit(sub(a.at, end.at)), 0.7));
+          plan.legs.push({ end: endTick, to: hit, face: { toward: ref(plan, carrier.id) } });
+          plan.acts.push({
+            from: endTick - c,
+            to: endTick - c + durationOf('tackle', a.build),
+            state: 'tackle',
+            since: endTick - c,
+          });
+          plan.legs.push({ end: ticks });
+          continue;
+        }
+        plan.legs.push({
+          end: endTick ?? whistle,
+          follow: { at: ref(plan, carrier.id, 15), speed: speedOf(a.pos), near: 1.6 },
+        });
+        plan.legs.push({ end: ticks });
+      }
+    }
+  }
+
+  if (deadFoul) planFoul(deadFoul);
+  else planSnap();
+
+  // Simulate in dependency order.
+  const order: Plan[] = [];
+  const state = new Map<string, 'busy' | 'done'>();
+  const visit = (plan: Plan): void => {
+    const id = plan.actor.id;
+    if (state.get(id) === 'done') return;
+    if (state.get(id) === 'busy') throw new Error(`${call.id}: ${id} depends on itself`);
+    state.set(id, 'busy');
+    for (const d of plan.deps) visit(planOf(d));
+    state.set(id, 'done');
+    order.push(plan);
+  };
+  plans.forEach(visit);
+  for (const plan of order) done.set(plan.actor.id, simulate(plan, ticks));
+
+  // ---- the ball ----
+  type Hold = { from: number } & (
+    | { kind: 'held'; id: string }
+    | { kind: 'air'; flight: FlightKind; a: Point; b: Point }
+    | { kind: 'ground'; at: Point }
+  );
+  const holds: Hold[] = [{ from: 0, kind: 'held', id: center.slot }];
+  const events: StripEvent[] = [];
+  const say = (tick: number, kind: string, text: string): void => {
+    events.push({ tick, kind, text });
+  };
+  if (snap !== null && qb) {
+    say(snap, 'snap', 'snap');
+    if (shotgun) {
+      holds.push({
+        from: snap,
+        kind: 'air',
+        flight: 'snap',
+        a: add(center.at, [0.6, 0]),
+        b: qb.at,
+      });
+      holds.push({ from: snap + snapFlight, kind: 'held', id: qb.slot });
+    } else holds.push({ from: snap, kind: 'held', id: qb.slot });
+    if (handoff) {
+      holds.push({ from: tickOf(handoff.t), kind: 'held', id: handoff.to });
+      say(tickOf(handoff.t), 'handoff', `handoff to ${handoff.to}`);
+    }
+    if (pass && release !== null && arrive !== null) {
+      holds.push({ from: release, kind: 'air', flight: pass.flight, a: passFrom, b: pass.at });
+      say(release, 'throw', `pass to ${pass.to}`);
+      if (caught) {
+        holds.push({ from: arrive, kind: 'held', id: pass.to });
+        say(arrive, 'catch', `caught by ${pass.to}`);
+      } else if (picked) {
+        holds.push({ from: arrive, kind: 'held', id: picked.by });
+        say(arrive, 'interception', `intercepted by ${picked.by}`);
+      } else if (missed && landTick !== null) {
+        holds.push({ from: arrive, kind: 'air', flight: 'loose', a: pass.at, b: missed.lands });
+        holds.push({ from: landTick, kind: 'ground', at: missed.lands });
+        say(
+          arrive,
+          'incomplete',
+          missed.defended ? `broken up by ${missed.defended}` : 'incomplete',
+        );
+      }
+    }
+    if (scramble && carrier) say(carrier.from, 'scramble', 'scramble');
+    if (spike && spikeRelease !== null) {
+      const from = add(qbSet, [0.6, 0]);
+      holds.push({ from: spikeRelease, kind: 'air', flight: 'loose', a: from, b: spikeLand });
+      holds.push({
+        from: spikeRelease + flightTicks('loose', from, spikeLand, 1),
+        kind: 'ground',
+        at: spikeLand,
+      });
+      say(spikeRelease, 'spike', 'spiked');
+    }
+    if (kneel) say(tickOf(kneel.t), 'kneel', 'kneel');
+    if (end?.kind === 'tackle') say(endTick!, 'tackle', `tackled by ${end.by.join(' and ')}`);
+    if (end?.kind === 'sack') say(endTick!, 'sack', `sacked by ${end.by}`);
+    if (end?.kind === 'outOfBounds') say(endTick!, 'outOfBounds', 'out of bounds');
+    if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');
+  }
+  say(whistle, 'whistle', 'whistle');
+  const ball: BallPose[] = [];
+  for (let t = 0; t < ticks; t++) {
+    const h = holds.findLast((x) => x.from <= t)!;
+    if (h.kind === 'held') {
+      const p = poseAt(h.id, t)!;
+      ball.push({ x: p.x, y: p.y, height: 1, holder: h.id, flight: null });
+    } else if (h.kind === 'air') {
+      const f = flightAt(h.flight, h.a, h.b, 1, t - h.from);
+      ball.push({
+        x: f.x,
+        y: f.y,
+        height: f.height,
+        holder: null,
+        flight: {
+          kind: h.flight,
+          tick: t - h.from,
+          facing: facingOf(h.b[0] - h.a[0], h.b[1] - h.a[1]),
+        },
+      });
+    } else ball.push({ x: h.at[0], y: h.at[1], height: 0, holder: null, flight: null });
+  }
+
+  // ---- the officials ----
+  const sideTop = -HALF_WIDTH - call.situation.hash;
+  const sideBottom = HALF_WIDTH - call.situation.hash;
+  const deep = Math.min(20, 100 - call.situation.yardline + 8);
+  const crew: {
+    id: Official;
+    at: Point;
+    facing: Facing;
+    skin: number;
+    role: 'wing' | 'deep' | 'back';
+  }[] = [
+    { id: 'R', at: [-11, 3], facing: 'E', skin: 1, role: 'back' },
+    { id: 'U', at: [7.5, 0.5], facing: 'W', skin: 3, role: 'back' },
+    { id: 'DJ', at: [0, sideBottom + 1], facing: 'N', skin: 0, role: 'wing' },
+    { id: 'LJ', at: [0, sideTop - 1], facing: 'S', skin: 2, role: 'wing' },
+    { id: 'SJ', at: [deep - 2, sideTop + 0.5], facing: 'W', skin: 1, role: 'deep' },
+    { id: 'FJ', at: [deep - 2, sideBottom - 0.5], facing: 'W', skin: 2, role: 'deep' },
+    { id: 'BJ', at: [deep + 4, 1], facing: 'W', skin: 0, role: 'deep' },
+  ];
+  const ballAt = (t: number): Point => {
+    const b = ball[Math.max(0, Math.min(ball.length - 1, t))]!;
+    return [b.x, b.y];
+  };
+  const flags: FlagThrow[] = [];
+  const first = end && 'at' in end && end.kind !== 'sack' && end.at[0] >= call.situation.distance;
+  const nearestWing = crew
+    .filter((o) => o.role === 'wing')
+    .sort((p, q) => Math.abs(p.at[1] - deadSpot[1]) - Math.abs(q.at[1] - deadSpot[1]))[0]!;
+  const flagger = foul
+    ? crew
+        .slice()
+        .sort((p, q) => dist(p.at, alignOf(foul.by).at) - dist(q.at, alignOf(foul.by).at))[0]!
+    : null;
+  const officialPlans: Plan[] = crew.map((o) => {
+    const plan: Plan = {
+      actor: { kind: 'official', id: o.id, skin: o.skin },
+      start: o.at,
+      facing: o.facing,
+      legs: [],
+      acts: [],
+      deps: new Set(),
+    };
+    const go = snap ?? whistle;
+    plan.legs.push({ end: go, face: o.facing });
+    const watch = { toward: ballAt };
+    if (snap !== null) {
+      if (o.role === 'wing')
+        plan.legs.push({
+          end: whistle,
+          follow: { at: (t) => [ballAt(t)[0], o.at[1]], speed: 6, near: 0.5 },
+          face: watch,
+        });
+      else if (o.role === 'deep')
+        plan.legs.push({
+          end: whistle,
+          follow: {
+            at: (t) => [Math.max(o.at[0], ballAt(t)[0] + 7), o.at[1]],
+            speed: 6.5,
+            near: 0.5,
+          },
+          face: watch,
+        });
+      else plan.legs.push({ end: whistle, face: watch });
+    }
+    // After the whistle: in toward the spot, and the signals.
+    const target: Point =
+      o.role === 'wing'
+        ? [deadSpot[0], o.at[1]]
+        : add(deadSpot, scale(unit(sub(o.at, deadSpot)), 5));
+    plan.legs.push({
+      end: whistle + 90,
+      follow: { at: () => target, speed: 2.5, near: o.role === 'wing' ? 0.3 : 1 },
+      face: { toward: () => deadSpot },
+    });
+    plan.legs.push({ end: ticks, face: { toward: () => deadSpot } });
+    const signal = (state: OfficialStateName, from: number, to: number): void => {
+      plan.acts.push({ from, to, state, since: from });
+    };
+    if (flagger === o && foul) {
+      const at = tickOf(foul.t);
+      signal('throwFlag', at, at + 40);
+      flags.push({ by: o.id, from: o.at, to: alignOf(foul.by).at, tick: at + 10 });
+    }
+    if (o.id === 'R' && end?.kind === 'touchdown') signal('touchdown', whistle + 10, whistle + 100);
+    if (o.id === 'R' && end?.kind === 'incomplete')
+      signal('incomplete', whistle + 10, whistle + 70);
+    if (o === nearestWing && end && 'at' in end && end.kind !== 'touchdown')
+      signal(first ? 'firstDown' : 'spot', whistle + 70, whistle + 120);
+    return plan;
+  });
+  const officialTracks: Track[] = officialPlans.map((plan) => ({
+    actor: plan.actor as OfficialActor,
+    poses: simulate(plan, ticks) as Pose<OfficialStateName>[],
+  }));
+  if (foul) say(tickOf(foul.t), 'foul', `flag: ${foul.foul} on ${foul.by}`);
+
+  return {
+    ticks,
+    snap,
+    whistle,
+    tracks: [
+      ...plans.map((plan) => ({
+        actor: plan.actor as PlayerActor,
+        poses: done.get(plan.actor.id) as Pose[],
+      })),
+      ...officialTracks,
+    ],
+    ball,
+    flags,
+    events: events.sort((a, b) => a.tick - b.tick),
+  };
+};

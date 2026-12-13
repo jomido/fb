@@ -1,0 +1,365 @@
+/**
+ * HAND-WRITTEN CALLS: one complete PlayCall per scrimmage outcome, for the
+ * lab and the tests (milestone 1 of plans/current.md). Each is the kind of
+ * call the server's fill step will make; `facts` marks what a real play's
+ * record would have pinned (the rest was chosen to fit).
+ *
+ * Numbers are checked against people: nobody runs faster than about 10
+ * yards a second (the tests hold every strip to it), and the beats leave
+ * time for the drawn exchanges (a handoff needs the QB at the mesh a third
+ * of a second early).
+ */
+
+import type { Assignment, Beat, PlayCall, Point } from './call';
+import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
+
+type Jobs = Record<string, Assignment>;
+
+const call = (
+  id: string,
+  title: string,
+  o: {
+    formation: OffenseFormation;
+    front: DefenseFront;
+    coverage: string;
+    concept: string;
+    jobs: Jobs;
+    beats: readonly Beat[];
+    qb?: { set: Point; t: number };
+    facts?: readonly string[];
+    hash?: number;
+    down?: number;
+    distance?: number;
+    yardline?: number;
+  },
+): PlayCall => {
+  const offense = OFFENSE[o.formation]();
+  const defense = o.front === 'nickel' ? DEFENSE.nickel(offense) : DEFENSE.base();
+  return {
+    id,
+    title,
+    situation: {
+      down: o.down ?? 1,
+      distance: o.distance ?? 10,
+      yardline: o.yardline ?? 35,
+      hash: o.hash ?? 0,
+    },
+    offense: {
+      personnel: o.formation === 'victory' ? '22' : '11',
+      formation: o.formation,
+      players: offense,
+    },
+    defense: {
+      personnel: o.front === 'nickel' ? 'nickel' : 'base',
+      front: o.front === 'nickel' ? '4-2-5' : '4-3',
+      coverage: o.coverage,
+      players: defense,
+    },
+    concept: o.concept,
+    ...(o.qb ? { qb: o.qb } : {}),
+    assignments: o.jobs,
+    beats: o.beats,
+    facts: o.facts ?? [],
+  };
+};
+
+// ---- assignments ----------------------------------------------------------------
+
+/** Man under, two deep: the nickel's usual look. */
+const COVER_2_MAN: Jobs = {
+  DE1: { kind: 'rush' },
+  DT1: { kind: 'rush' },
+  DT2: { kind: 'rush' },
+  DE2: { kind: 'rush' },
+  WLB: { kind: 'zone', at: [6, -3.5] },
+  MLB: { kind: 'zone', at: [6, 3] },
+  CB1: { kind: 'man', on: 'X' },
+  CB2: { kind: 'man', on: 'Z' },
+  NB: { kind: 'man', on: 'SL' },
+  FS: { kind: 'zone', at: [16, -8] },
+  SS: { kind: 'zone', at: [15, 8] },
+};
+
+/** Against the run: the linebackers read, the strong safety comes down. */
+const RUN_FIT: Jobs = {
+  ...COVER_2_MAN,
+  WLB: { kind: 'read' },
+  MLB: { kind: 'read' },
+  SS: { kind: 'zone', at: [8, 5] },
+};
+
+/** Zone blocking: each lineman on the man in front, the center and TE up to the linebackers. */
+const runBlocks = (drive: Point): Jobs => ({
+  LT: { kind: 'block', on: 'DE1', drive },
+  LG: { kind: 'block', on: 'DT1', drive },
+  C: { kind: 'block', on: 'WLB', drive },
+  RG: { kind: 'block', on: 'DT2', drive },
+  RT: { kind: 'block', on: 'DE2', drive },
+  TE: { kind: 'block', on: 'MLB', drive },
+});
+
+/** Receivers on a run: release and stalk their corner. */
+const STALK: Jobs = {
+  X: { kind: 'route', path: [[5, 0]] },
+  SL: { kind: 'route', path: [[4, 0]] },
+  Z: { kind: 'route', path: [[5, 0]] },
+};
+
+/** Five-man protection, the back helping. */
+const PROTECT: Jobs = {
+  LT: { kind: 'protect', on: 'DE1' },
+  LG: { kind: 'protect', on: 'DT1' },
+  C: { kind: 'protect' },
+  RG: { kind: 'protect', on: 'DT2' },
+  RT: { kind: 'protect', on: 'DE2' },
+  RB: { kind: 'protect' },
+};
+
+const ROUTES: Jobs = {
+  X: { kind: 'route', path: [[18, 0]] },
+  SL: { kind: 'route', path: [[3, 0]] },
+  Z: {
+    kind: 'route',
+    path: [
+      [10, 0],
+      [9, -1],
+    ],
+  },
+  TE: {
+    kind: 'route',
+    path: [
+      [6, 0],
+      [10, 3],
+    ],
+  },
+};
+
+const everyone = (slots: readonly string[], job: Assignment): Jobs =>
+  Object.fromEntries(slots.map((s) => [s, job]));
+
+const OFFENSE_SLOTS = (f: OffenseFormation): string[] => OFFENSE[f]().map((p) => p.slot);
+const DEFENSE_SLOTS = DEFENSE.base().map((p) => p.slot);
+
+// ---- the calls -------------------------------------------------------------------
+
+export const EXAMPLES: readonly PlayCall[] = [
+  call('run-inside', 'Inside zone right, 6 yards', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      {
+        kind: 'tackle',
+        t: 2.4,
+        by: ['MLB', 'SS'],
+        at: [6, 3.2],
+        via: [
+          [-1, 1.8],
+          [1.5, 2.4],
+        ],
+      },
+    ],
+    facts: ['beats.handoff.to', 'beats.tackle.at', 'beats.tackle.by', 'beats.tackle.t'],
+  }),
+  call('run-outside', 'Outside zone left, 12 yards', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'outside zone',
+    jobs: {
+      ...runBlocks([0.6, -1]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 0.9, to: 'RB', at: [-4.2, -1.2] },
+      {
+        kind: 'tackle',
+        t: 3.4,
+        by: ['CB1'],
+        at: [12, -11],
+        via: [
+          [-2.5, -4.5],
+          [0.5, -7.5],
+        ],
+      },
+    ],
+    facts: ['beats.tackle.at', 'beats.tackle.by'],
+  }),
+  call('run-loss', 'Stuffed in the backfield, -2', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      RG: { kind: 'block', on: 'DT2', drive: [-1.6, 0] },
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 0.9, to: 'RB', at: [-3.8, 0.5] },
+      { kind: 'tackle', t: 1.5, by: ['DT2'], at: [-2, 1.6], via: [[-2.8, 1.2]] },
+    ],
+    facts: ['beats.tackle.at', 'beats.tackle.by'],
+  }),
+  call('pass-short', 'Slant to the slot, 13 yards', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'quick game',
+    qb: { set: [-5.8, 0], t: 0.7 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      SL: { kind: 'route', path: [[3, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 1.2, to: 'SL', flight: 'bullet', at: [6, -6] },
+      { kind: 'catch', by: 'SL' },
+      { kind: 'tackle', t: 2.6, by: ['WLB'], at: [9.5, -4.5] },
+    ],
+    facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
+  }),
+  call('pass-deep', 'Go route down the left side, 41 yards', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-7.5, 0], t: 1.3 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      X: { kind: 'route', path: [[10, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 2.4, to: 'X', flight: 'lob', at: [38, -15] },
+      { kind: 'catch', by: 'X' },
+      { kind: 'tackle', t: 5.75, by: ['CB1'], at: [40.5, -15.5] },
+    ],
+    facts: ['beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
+  }),
+  call('pass-incomplete', 'Out route, broken up', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      Z: { kind: 'route', path: [[10, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 1.9, to: 'Z', flight: 'touch', at: [12, 20] },
+      { kind: 'incomplete', defended: 'CB2', lands: [13.5, 22] },
+    ],
+    facts: ['beats.throw.to', 'beats.incomplete.defended'],
+  }),
+  call('pass-interception', 'Picked off by the free safety', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-7, 0], t: 1.2 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      SL: { kind: 'route', path: [[8, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 2.2, to: 'SL', flight: 'touch', at: [16, -4] },
+      { kind: 'interception', by: 'FS' },
+      { kind: 'tackle', t: 4.9, by: ['TE'], at: [6, 3], via: [[12, -2]] },
+    ],
+    facts: ['beats.interception.by', 'beats.tackle.by'],
+  }),
+  call('sack', 'Sacked by the right end', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-7, 0], t: 1.3 },
+    jobs: { ...PROTECT, ...ROUTES, QB: { kind: 'qb' }, ...COVER_2_MAN },
+    beats: [{ kind: 'sack', t: 2.9, by: 'DE2', at: [-7.5, 0.6] }],
+    facts: ['beats.sack.by', 'beats.sack.at'],
+  }),
+  call('scramble', 'Scramble right, out of bounds', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8 },
+    jobs: { ...PROTECT, ...ROUTES, QB: { kind: 'qb' }, ...COVER_2_MAN },
+    beats: [
+      { kind: 'scramble', t: 2.6 },
+      { kind: 'outOfBounds', t: 6.3, at: [4, 26.4], via: [[-4, 8]] },
+    ],
+    facts: ['beats.outOfBounds.at'],
+  }),
+  call('kneel', 'Victory formation: the kneel', {
+    formation: 'victory',
+    front: 'base',
+    coverage: 'none',
+    concept: 'kneel',
+    jobs: {
+      ...everyone(OFFENSE_SLOTS('victory'), { kind: 'stay' }),
+      QB: { kind: 'qb' },
+      ...everyone(DEFENSE_SLOTS, { kind: 'stay' }),
+    },
+    beats: [{ kind: 'kneel', t: 0.25 }],
+    facts: ['concept'],
+    down: 4,
+    yardline: 30,
+  }),
+  call('spike', 'Spike to stop the clock', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'spike',
+    jobs: {
+      ...everyone(OFFENSE_SLOTS('singleback'), { kind: 'stay' }),
+      QB: { kind: 'qb' },
+      ...everyone(
+        DEFENSE_SLOTS.filter((s) => !['SLB'].includes(s)),
+        { kind: 'stay' },
+      ),
+      NB: { kind: 'stay' },
+    },
+    beats: [{ kind: 'spike', t: 0.2 }],
+    facts: ['concept'],
+    down: 2,
+    distance: 6,
+  }),
+  call('false-start', 'False start on the right tackle', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    jobs: { ...PROTECT, ...ROUTES, QB: { kind: 'qb' }, ...COVER_2_MAN },
+    beats: [{ kind: 'foul', t: -0.3, by: 'RT', foul: 'false start', dead: true }],
+    facts: ['beats.foul'],
+    hash: 3.1,
+  }),
+];

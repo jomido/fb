@@ -4,6 +4,8 @@ Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace)
 
 **Where guidance goes.** This file is loaded in every session, so it holds only what applies to every task. Guidance for one area goes in that area's CLAUDE.md (loaded when working there): `web/`, `server/`, `server/src/fb/nfl/`. Facts about how code works go in its docstring. Long references go in `docs/`, with a one-line pointer. `server/tests/test_docs.py` caps each file's size: when one fills, move or prune, don't raise the cap.
 
+**Plans.** The plan in progress is `plans/current.md`: read it at the start of a session, tick items and add to its log as work lands. A finished plan moves to `plans/retired/`.
+
 ## House rules (Jon's, non-negotiable)
 
 - **Functional core, imperative shell.** Pure functions over plain data in the middle; Pixi, DOM, sockets, fetch, sessions and clocks at the edges, passed in.

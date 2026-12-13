@@ -210,3 +210,46 @@ export const createGrid = (
     },
   };
 };
+
+/**
+ * A moving window of `w` x `h` art px onto a ground pixmap: `draw` takes the
+ * window's top left on the ground each time, so it can follow the ball. The
+ * whole ground and its shadowed twin are made RGBA once; each draw copies
+ * the window's rows out, then stamps the sprites (window coordinates).
+ */
+export const createCamera = (
+  ground: Pixmap,
+  w: number,
+  h: number,
+  scale: number,
+): {
+  canvas: HTMLCanvasElement;
+  draw: (gx: number, gy: number, sprites: readonly Placed[]) => void;
+} => {
+  const [all, allShaded] = groundOf(ground, 0, 0, ground.width, ground.height);
+  const base = new Uint32Array(w * h);
+  const shaded = new Uint32Array(w * h);
+  const ink = rgba(ramp('ink', 0));
+  const { canvas, ctx, image, out } = pixelCanvas(w, h, scale);
+  let last: { gx: number; gy: number; sprites: readonly Placed[] } | null = null;
+  return {
+    canvas,
+    draw: (gx, gy, sprites) => {
+      if (last && last.gx === gx && last.gy === gy && same(last.sprites, sprites)) return;
+      last = { gx, gy, sprites: [...sprites] };
+      for (let y = 0; y < h; y++) {
+        const fy = gy + y;
+        for (let x = 0; x < w; x++) {
+          const fx = gx + x;
+          const inside = fx >= 0 && fy >= 0 && fx < ground.width && fy < ground.height;
+          const i = fy * ground.width + fx;
+          base[y * w + x] = inside ? all[i]! : ink;
+          shaded[y * w + x] = inside ? allShaded[i]! : ink;
+        }
+      }
+      out.set(base);
+      stamp(out, w, shaded, sprites, { x0: 0, y0: 0, x1: w, y1: h });
+      ctx.putImageData(image, 0, 0);
+    },
+  };
+};

@@ -1,0 +1,109 @@
+/**
+ * THE ACTION STRIP: one down, baked. Every actor's pose on every 60 Hz tick
+ * from the set to the end, the ball on every tick, the flags thrown and the
+ * moments that matter. Made once per play by the choreographer (choreo.ts);
+ * drawing a down is reading it (`sample`), so scrubbing, replaying and
+ * pausing are free, and nothing at draw time can change what happens.
+ *
+ * Positions are yards in the call's frame (call.ts). A pose is a sprite key
+ * (players/sprite.ts) plus where: state and frame, facing and hand. The ball
+ * is either held (the holder's sprite draws it), in flight (drawn as its own
+ * object: players/ball.ts), or lying on the ground.
+ */
+
+import type { Facing } from '../players/body';
+import type { FlightKind } from '../players/ball';
+import type { Official, OfficialStateName } from '../players/officials';
+import type { BuildName, StateName } from '../players/poses';
+import type { Hand } from '../players/sprite';
+import type { Point } from './call';
+
+export const HZ = 60;
+
+export type Pose<S extends string = StateName> = {
+  readonly x: number;
+  readonly y: number;
+  readonly facing: Facing;
+  readonly state: S;
+  readonly frame: number;
+  readonly hand: Hand;
+};
+
+export type PlayerActor = {
+  readonly kind: 'player';
+  readonly id: string;
+  readonly team: 'offense' | 'defense';
+  readonly pos: string;
+  readonly build: BuildName;
+  readonly skin: number;
+};
+
+export type OfficialActor = {
+  readonly kind: 'official';
+  readonly id: Official;
+  readonly skin: number;
+};
+
+export type Track =
+  | { readonly actor: PlayerActor; readonly poses: readonly Pose[] }
+  | { readonly actor: OfficialActor; readonly poses: readonly Pose<OfficialStateName>[] };
+
+export type BallPose = {
+  readonly x: number;
+  readonly y: number;
+  /** Yards above the ground. */
+  readonly height: number;
+  /** Who holds it (their sprite draws it), or null. */
+  readonly holder: string | null;
+  /** In the air: the kind, ticks into the flight, and which way it travels. */
+  readonly flight: {
+    readonly kind: FlightKind;
+    readonly tick: number;
+    readonly facing: Facing;
+  } | null;
+};
+
+/** A penalty flag thrown at `tick` from `from` to `to`. */
+export type FlagThrow = {
+  readonly by: string;
+  readonly from: Point;
+  readonly to: Point;
+  readonly tick: number;
+};
+
+export type StripEvent = { readonly tick: number; readonly kind: string; readonly text: string };
+
+export type ActionStrip = {
+  readonly ticks: number;
+  /** The snap's tick (players are set before it); null when a dead-ball foul stopped play first. */
+  readonly snap: number | null;
+  readonly whistle: number;
+  readonly tracks: readonly Track[];
+  readonly ball: readonly BallPose[];
+  readonly flags: readonly FlagThrow[];
+  readonly events: readonly StripEvent[];
+};
+
+const clampTick = (strip: ActionStrip, tick: number): number =>
+  Math.max(0, Math.min(strip.ticks - 1, Math.floor(tick)));
+
+/** Everything at one tick (clamped to the strip). */
+export const sample = (
+  strip: ActionStrip,
+  tick: number,
+): {
+  tick: number;
+  actors: { track: Track; pose: Pose<string> }[];
+  ball: BallPose;
+  flags: { flag: FlagThrow; ticks: number }[];
+  events: StripEvent[];
+} => {
+  const t = clampTick(strip, tick);
+  return {
+    tick: t,
+    actors: strip.tracks.map((track) => ({ track, pose: track.poses[t]! })),
+    ball: strip.ball[t]!,
+    flags: strip.flags.filter((f) => f.tick <= t).map((flag) => ({ flag, ticks: t - flag.tick })),
+    events: strip.events.filter((e) => e.tick <= t),
+  };
+};

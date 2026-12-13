@@ -1,0 +1,181 @@
+/**
+ * THE PLAY CALL: everything decided about one down before it is drawn, as
+ * plain data (plans/current.md). The server will make these from the
+ * evidence, filling what the data doesn't say (milestone 2); today the lab
+ * writes them by hand. The choreographer (choreo.ts) turns one into an
+ * ActionStrip.
+ *
+ * Coordinates are yards in the play's own frame: x downfield from the line
+ * of scrimmage (the offense attacks +x), y across from the ball, + to the
+ * offense's right (down the screen when the offense goes E). Times are
+ * seconds after the snap.
+ *
+ * A call holds what happens, not how it looks: who lines up where, what
+ * each player is assigned, and the beats of the outcome (handoff, throw,
+ * catch, tackle, foul) with their times and spots, which the strip must pass
+ * through exactly.
+ */
+
+import type { FlightKind } from '../players/ball';
+import type { BuildName } from '../players/poses';
+
+export type Point = readonly [x: number, y: number];
+
+/** How a player waits for the snap. */
+export type Stance = 'stance3' | 'stance2' | 'underCenter' | 'shotgun' | 'idle';
+
+export type Alignment = {
+  /** The player's place in this call: LT, C, QB, RB, X, DE1, MLB, CB1, FS... */
+  readonly slot: string;
+  /** Roster position (QB, T, WR, DE, CB...). */
+  readonly pos: string;
+  readonly build: BuildName;
+  readonly skin: number;
+  readonly at: Point;
+  readonly stance: Stance;
+};
+
+export type Assignment =
+  /** Run block: engage defender `on` and drive by `drive` yards; with no one to block, step and hold. */
+  | { readonly kind: 'block'; readonly on?: string; readonly drive?: Point }
+  /** Pass protection: set back, then engage defender `on`. */
+  | { readonly kind: 'protect'; readonly on?: string }
+  /** A route: waypoints relative to the alignment. A target runs it, then to the catch. */
+  | { readonly kind: 'route'; readonly path: readonly Point[] }
+  /** The quarterback: what he does comes from the beats. */
+  | { readonly kind: 'qb' }
+  /** The back taking a handoff: his path comes from the beats. */
+  | { readonly kind: 'mesh' }
+  /** Rush the passer (or play the run) from the line. */
+  | { readonly kind: 'rush' }
+  /** Cover a receiver man to man. */
+  | { readonly kind: 'man'; readonly on: string }
+  /** Drop to a zone spot, relative to the ball. */
+  | { readonly kind: 'zone'; readonly at: Point }
+  /** Read the play, then pursue (linebackers against the run). */
+  | { readonly kind: 'read' }
+  /** Stand where lined up (victory formation). */
+  | { readonly kind: 'stay' };
+
+/** What the QB does after the snap, besides the beats. */
+export type Drop = {
+  /** Where he sets, relative to the ball. */
+  readonly set: Point;
+  /** Seconds after the snap when he is set. */
+  readonly t: number;
+};
+
+export type Beat =
+  | { readonly kind: 'handoff'; readonly t: number; readonly to: string; readonly at: Point }
+  /** A pass released at `t` toward `at`, where it arrives (or lands). */
+  | {
+      readonly kind: 'throw';
+      readonly t: number;
+      readonly to: string;
+      readonly flight: Extract<FlightKind, 'bullet' | 'touch' | 'lob'>;
+      readonly at: Point;
+    }
+  | { readonly kind: 'catch'; readonly by: string }
+  | { readonly kind: 'incomplete'; readonly defended?: string; readonly lands: Point }
+  | { readonly kind: 'interception'; readonly by: string }
+  | { readonly kind: 'scramble'; readonly t: number }
+  | { readonly kind: 'sack'; readonly t: number; readonly by: string; readonly at: Point }
+  | { readonly kind: 'kneel'; readonly t: number }
+  | { readonly kind: 'spike'; readonly t: number }
+  /** The ball carrier is brought down at `at`, having run through `via`. */
+  | {
+      readonly kind: 'tackle';
+      readonly t: number;
+      readonly by: readonly string[];
+      readonly at: Point;
+      readonly via?: readonly Point[];
+    }
+  | {
+      readonly kind: 'outOfBounds';
+      readonly t: number;
+      readonly at: Point;
+      readonly via?: readonly Point[];
+    }
+  | {
+      readonly kind: 'touchdown';
+      readonly t: number;
+      readonly at: Point;
+      readonly via?: readonly Point[];
+    }
+  /** A foul at `t` by `by`; `dead` fouls stop play before the snap (t < 0 is before it). */
+  | {
+      readonly kind: 'foul';
+      readonly t: number;
+      readonly by: string;
+      readonly foul: string;
+      readonly dead: boolean;
+    };
+
+export type BeatKind = Beat['kind'];
+
+export type PlayCall = {
+  readonly id: string;
+  readonly title: string;
+  readonly situation: {
+    readonly down: number;
+    readonly distance: number;
+    /** Yards from the offense's own goal line to the ball. */
+    readonly yardline: number;
+    /** The ball across the field: yards from the middle, + to the offense's right. */
+    readonly hash: number;
+  };
+  readonly offense: {
+    readonly personnel: string;
+    readonly formation: string;
+    readonly players: readonly Alignment[];
+  };
+  readonly defense: {
+    readonly personnel: string;
+    readonly front: string;
+    readonly coverage: string;
+    readonly players: readonly Alignment[];
+  };
+  readonly concept: string;
+  readonly qb?: Drop;
+  readonly assignments: Readonly<Record<string, Assignment>>;
+  readonly beats: readonly Beat[];
+  /** Paths into this call that are facts from the record; everything else was filled. */
+  readonly facts: readonly string[];
+};
+
+/** The first beat of a kind. */
+export const beatOf = <K extends BeatKind>(
+  call: PlayCall,
+  kind: K,
+): Extract<Beat, { kind: K }> | undefined =>
+  call.beats.find((b): b is Extract<Beat, { kind: K }> => b.kind === kind);
+
+/** Every reason a call can't be drawn; empty when it can. */
+export const problems = (call: PlayCall): string[] => {
+  const out: string[] = [];
+  const slots = [...call.offense.players, ...call.defense.players].map((p) => p.slot);
+  const known = new Set(slots);
+  if (known.size !== slots.length) out.push('a slot is used twice');
+  if (call.offense.players.length !== 11) out.push('the offense is not 11');
+  if (call.defense.players.length !== 11) out.push('the defense is not 11');
+  for (const p of call.offense.players) if (p.at[0] >= 0) out.push(`${p.slot} lines up offside`);
+  for (const p of call.defense.players) if (p.at[0] <= 0) out.push(`${p.slot} lines up offside`);
+  for (const [slot, a] of Object.entries(call.assignments)) {
+    if (!known.has(slot)) out.push(`assignment for unknown ${slot}`);
+    if ('on' in a && a.on && !known.has(a.on)) out.push(`${slot} is assigned unknown ${a.on}`);
+  }
+  for (const p of slots) if (!call.assignments[p]) out.push(`${p} has no assignment`);
+  for (const b of call.beats) {
+    const who = 'to' in b ? b.to : 'by' in b ? b.by : undefined;
+    for (const w of Array.isArray(who) ? who : who ? [who] : [])
+      if (!known.has(w)) out.push(`${b.kind} names unknown ${w}`);
+  }
+  const ends = call.beats.filter((b) =>
+    ['tackle', 'outOfBounds', 'touchdown', 'incomplete', 'sack', 'kneel', 'spike'].includes(b.kind),
+  );
+  const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);
+  if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
+  const timed = call.beats.filter((b) => 't' in b).map((b) => (b as { t: number }).t);
+  if (timed.some((t, i) => i > 0 && t < timed[i - 1]!)) out.push('beats are out of order');
+  return out;
+};
