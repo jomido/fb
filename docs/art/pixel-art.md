@@ -115,6 +115,7 @@ Neither projection has much parallax. Layers, bottom to top:
 - Walk cycles: 4–6 frames in either projection. Idle: actors breathe, blink or sway, even standing still.
 - **Facings:** world (3/4) units draw down, up, left and right (front, back, two sides). Tactical (overhead) units draw 4 facings, or 8 where diagonals matter to play.
 - **No engine transforms on art:** no scale other than 1, no tweened scale for "juice", no rotation except by multiples of 90°, **no mirroring**. A 90° turn rotates the painted light with it, and a horizontal flip moves it to the top right, so both are allowed **only** for flat or light-symmetric art (pebbles, coins, plain tiles). Lit actors and props get a drawing per facing; a left facing is drawn, not flipped from the right. Squash and stretch are drawn.
+- **Named exception: unlit masks** (players, section 12). A drawing made of materials and heights, with no colour or light yet, may be turned by 90° or flipped exactly, pixel for pixel; the light is painted after, per facing, so it still comes from the top left. Never a turn of less than 90°, and never a transform of lit pixels.
 - **Hit flash:** a palette swap to one light ramp colour (`ash` 4) for 2–3 frames. Never a white tint.
 - **Particles:** 1×1 or 2×2 squares, whole-pixel steps, decaying by `darker()` along their ramp, then vanishing. Never fading through alpha.
 - **Fades and transitions:** world-anchored dither steps or palette-ramp steps, never alpha.
@@ -198,3 +199,14 @@ The football field, overhead, as the tactical region (`web/src/field/`, judged i
 - **Yard numbers** come from a digit set drawn for each level's size (`field/digits.ts`; m6x11 at 5), never a scaled font.
 - **Grass, from a seed** (`field/grass.ts`): a texture of blade marks under the paint, then features (tufts, clover, dandelions, leaves, pebbles, divots) around it. Features are placed in yards, so each stands in the same place at every level, drawn with a sprite for that size. Grass never covers paint.
 - **Budgets:** the 8-colour tile budget applies to the ground (turf, texture, paint, grass features). Goalposts and pylons are props with their own budget, so tiles holding them may exceed 8 (Jon to confirm).
+
+## 12. Players
+
+Overhead players for the 16 px per yard field (`web/src/players/`, judged at `/lab.html?page=players`). Decided with Jon, 2026-12-13.
+
+- **Only at 16 px per yard.** At the far levels (5, 8) players will be simple team-coloured markers, not shrunken sprites.
+- **A pose is shapes, then a mask, then light.** Each frame is a figure (pads, helmet, arms, legs, ball at joint positions, `poses.ts`) rasterised into an unlit mask of materials and heights, facing E and NE (`body.ts`). The other six facings are exact 90° turns of those masks, and a left-hander is an exact flip (section 6's exception). The light pass runs after the turn (`light.ts`): edges facing the top left a step lighter, those facing away and anything beside something higher a step darker, one glint on the helmet, a 1 px `ink` 0 outline.
+- **Eight facings.** A turn sweeps through every facing in between, holding each a few ticks; facing and direction of travel are separate (backpedal, shuffle). Stride cycles advance by distance travelled, not time (`motion.ts`).
+- **Builds:** heavy (OL, DL), normal (QB, TE, FB, LB), light (RB, WR, DB, K, P), by shoulder width and limb thickness.
+- **Kits are data** (`kit.ts`): the home team wears its primary colour with white pants and a helmet one step lighter than the jersey; the away team wears white with primary pants; the helmet stripe and sleeve trim are the secondary colour. Skin tones vary per player (`clay` 1–3, `blush` 4). The light works in tones (material and step), so a kit is a lookup and the 12-colour budget is tested per drawing in every kit; to fit it, each material has fixed steps (`STEPS`).
+- **Cast shadow:** the silhouette offset down-right by `ceil(height / 8)`, at most 4 (standing 4, three-point stance 2); the ground under it steps one darker on its ramp.

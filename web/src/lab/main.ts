@@ -3,8 +3,8 @@
  * in the game. `vp dev`, then /lab.html. The production build takes only
  * index.html, so nothing here reaches players.
  *
- * Pages, picked by ?page= from the nav: team logos (the default; logos.ts)
- * and the field (field.ts). Art is shown at whole multiples of the device
+ * Pages, picked by ?page= from the nav: team logos (the default; logos.ts),
+ * the field (field.ts) and the players (players.ts). Art is shown at whole multiples of the device
  * pixel, as the stage scales it. G toggles grayscale everywhere, for the
  * value check. Plain DOM and 2D canvas: a quarantined view, not the game.
  */
@@ -14,8 +14,9 @@ import { LOGOS } from '../teams/logos/logo';
 import { ART, css, el, link } from './dom';
 import { fieldHref, renderField } from './field';
 import { renderDetail, renderGrid } from './logos';
+import { playerOptions, renderPlayers } from './players';
 
-const PAGES = { logos: 'Logos', field: 'Field' } as const;
+const PAGES = { logos: 'Logos', field: 'Field', players: 'Players' } as const;
 type Page = keyof typeof PAGES;
 
 const nav = (current: Page): HTMLElement => {
@@ -41,9 +42,11 @@ const main = (): void => {
   const root = el('div');
   document.body.append(root);
   const params = new URLSearchParams(location.search);
-  const page: Page = params.get('page') === 'field' ? 'field' : 'logos';
+  const wanted = params.get('page') ?? '';
+  const page: Page = wanted in PAGES ? (wanted as Page) : 'logos';
   root.append(nav(page));
-  if (page === 'field') {
+  if (page === 'players') renderPlayers(root, playerOptions(params));
+  else if (page === 'field') {
     const asked = Number(params.get('scale'));
     const scale = [1, 2, 3].includes(asked) ? asked : 2;
     const seed = Number.parseInt(params.get('seed') ?? '', 10) || 1;
