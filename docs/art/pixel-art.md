@@ -2,24 +2,44 @@
 
 How every pixel in fb is made. These are rules, not taste: each one is a number or a yes/no that can be checked. An exception is allowed only by name, written here, with its reason. Taste (composition, subject, charm) comes after the rules, never instead of them.
 
-Baseline reference: Mopan, *How to Make Real Pixel Art Games with AI* (Dec 2026). Its eight principles are adapted below for this game: pure overhead, pastoral and cozy, with painted light.
+Baseline reference: Mopan, *How to Make Real Pixel Art Games with AI* (Dec 2026). Its eight principles are adapted below for this game: a top-down tactical region inside a 3/4 world, pastoral and cozy, with painted light.
 
 ## The brief
 
 | | |
 |---|---|
 | Canvas | 640×360 art pixels. Scaled only by whole numbers, nearest-neighbour; letterbox bars fill the rest (`core/frame.ts`, `core/stage.ts`). |
-| View | Pure overhead: straight down, no front faces. |
+| View | Two projections on one screen: the **tactical region** is pure overhead; the **world** around it is classic 3/4. Units cross between them. See Projections. |
 | Tiles | 16×16. 40×22.5 tiles on screen. |
-| Actors | Fit a 32×32 cell. Bodies 16–20 px across; tools and limbs may reach the cell edge. |
+| Actors | Fit a 32×32 cell. 3/4: about 16 px wide, 24–32 px tall. Overhead: bodies 16–20 px across. Tools and limbs may reach the cell edge. |
 | Palette | Resurrect 64, strict (`gfx/palette.ts`). No other colour on screen, ever. |
-| Light | Painted, from the top left. Flat clusters, no gradients. Cast shadows fall down-right. |
+| Light | Painted, from the top left, in both projections. Flat clusters, no gradients. Cast shadows fall down-right. |
 | Outlines | 1 px, selective, on actors only (characters, creatures, pickups). None on terrain or props. |
 | Motion | Sprites on whole art pixels; the camera pans at screen-pixel precision. Fixed 60 Hz step. |
-| Text | m5x7 or m6x11, bitmap, at whole multiples of native size. |
+| Text | m5x7 or m6x11, rasterised exactly into glyph tables, drawn at whole-number scales (`gfx/label.ts`). |
 | Alpha | 0 or 1. Nothing is ever partly transparent. |
 | Mood | Pastoral, cozy: daylight, nature, settlements; warm and high-key. |
 | Avoid | Bloom and glow, gradients, vignettes, CRT and scanlines, neon, pure black, black outlines on everything, pillow shading, fades through transparency, rotated or stretched sprites, system fonts. |
+
+## Projections
+
+fb draws two projections, side by side on one screen, sharing everything except how upright things are drawn.
+
+| | Tactical region | World |
+|---|---|---|
+| Projection | Pure overhead: straight down, no front faces | Classic 3/4: ground straight down, upright things show their front (south) face |
+| Why | Positions, ranges and adjacency are unambiguous; nothing hides behind anything | Character: faces, doors, buildings, people |
+| Depth | Height layers (section 5) | Upright things y-sorted by their anchor (section 5) |
+| Height shown by | Cast-shadow offset and top-face value | Drawn front faces, plus cast shadows |
+
+- **Shared across both:** the 640×360 grid and scale, 16 px tiles, the palette, the light direction, outline rules, and **ground tiles**. Classic 3/4 already draws ground straight down, so terrain is identical on both sides of the boundary; only upright things change.
+- **The region sits on the world's tile grid.** Its edges fall on 16 px tile lines. A tactical cell is a whole number of tiles (16 or 32 px; to decide with the tactical design).
+- **The boundary is visible.** The region is framed by a border at least 1 tile wide drawn as ground (path, kerb, low hedge seen from above, worn earth), so the change of projection has a place to happen and reads as deliberate.
+- **The south edge is a hazard.** A 3/4 object rises from its feet, so anything tall standing south of the region draws up over its cells. No upright object stands within `ceil((spriteHeight - 16) / 16)` tiles south of the region; if one must, the part over region cells cuts away with the world-anchored checker dither. Objects to the north rise away from the region and are fine. **Tactical cells are never hidden.**
+- **Units have two drawing sets,** `world` (3/4) and `tactical` (overhead). They are one character: the same ramps, and the same signature colours placed so they read from both angles (a hat, cloak or banner seen from above is still that unit). Judge the two sets side by side.
+- **One anchor per unit:** its ground-contact point, in world pixels. The 3/4 drawing stands its feet on the anchor; the overhead drawing is centred on it. When the anchor crosses the region's edge, the unit swaps sets in place on that step, with no jump and no blend. A drawn transition frame (a hop, a turn) is allowed; a cross-fade or a scale is not.
+- **Inside the region, everything upright is overhead:** trees are canopies from above, rocks are tops with down-right shadows, units are overhead. Outside, everything upright is 3/4. Nothing straddles the edge: an object belongs to whichever side its anchor is on.
+- **In code (when built):** a unit carries both sprite sets; a system picks one each step by whether its anchor is in the region. The region is data (a tile-aligned rect, or a set of tiles), never inferred from art.
 
 ## 1. One grid
 
@@ -64,26 +84,27 @@ Baseline reference: Mopan, *How to Make Real Pixel Art Games with AI* (Dec 2026)
 
 - One light for the whole game: **top left**, high, warm. Every asset agrees.
 - **Form:** shade with flat clusters, 2–4 values per surface, lit on the top-left edges and dark on the bottom-right. Lone pixels are noise; remove them unless they are a deliberate highlight. Avoid pillow shading (darkening every edge toward the outline), banding (parallel stair-steps of colour) and uneven jaggies.
-- **Height without front faces:** in pure overhead, height is shown by
+- **Height in the tactical region (overhead, no front faces):**
   - *cast shadows:* down-right, offset by `ceil(height / 8)` px, capped at 4 px; shadow length grows with height;
   - *top-face value:* a raised surface is one ramp step lighter than the surface under it, per storey.
+- **Height in the world (3/4):** upright things show their faces, lit from the top left: **top faces lightest, west faces next, south (front) faces one step darker than the top, east faces darkest.** Each upright thing gets a 1–2 px contact shadow at its base (a ramp step down on the ground, not alpha), plus a down-right cast shadow if it is tall.
 - **Shadows are ramp steps, not black alpha.** Ground under a shadow takes its own ramp's next-darker colour. Until a palette-remap pass exists (a shadow mask that steps the pixels beneath it down their ramp, still pixel-exact), shadows are baked: tiles get shadowed variants.
 - **Lamps and glows:** 2–3 flat rings, each one ramp step darker going outward. Never a translucent circle.
 - **Computed light** (torches lighting walls, day and night): not now. If it comes later it must step its falloff and snap the final frame to the palette.
 
 ## 5. Depth from layers
 
-Pure overhead has almost no parallax. Layers order by **height**, bottom to top:
+Neither projection has much parallax. Layers, bottom to top:
 
-1. Ground: terrain tiles.
-2. Ground detail: paths, flowers, puddles, decals.
+1. Ground: terrain tiles (shared by both projections).
+2. Ground detail: paths, flowers, puddles, decals, the region's border.
 3. Shadows.
-4. Low objects and actors: fences, crops, characters, creatures.
-5. High objects: tree canopies, roofs.
-6. Weather and air: cloud shadows, falling leaves, birds.
-7. UI: never under the camera.
+4. **Tactical region contents:** everything upright inside the region, drawn overhead, ordered by height, then spawn order. The region behaves as part of the ground plane.
+5. **World uprights:** everything upright outside the region, drawn 3/4 and **y-sorted by anchor** (lower on screen draws in front; ties by x). Above layer 4, because a 3/4 object south of the region stands nearer the viewer than the region.
+6. High objects: tree canopies and roofs over walkable ground.
+7. Weather and air: cloud shadows, falling leaves, birds.
+8. UI: never under the camera.
 
-- Within a layer, draw order is by height, then by spawn order; no y-sort is needed, since nothing has a front face.
 - **High objects over walkable ground** (canopies, roofs): when an actor is under one, its pixels within a radius switch to a world-anchored 50% checker dither (pixels on or off, never alpha), or the roof lifts entirely. Nothing ever hides an actor, a pickup or a hazard.
 - Optional far parallax: cloud shadows drifting slower than the ground, drawn as ramp steps of what they cross.
 - The play surface carries the most contrast and detail. Ground detail stays quieter than actors.
@@ -91,8 +112,9 @@ Pure overhead has almost no parallax. Layers order by **height**, bottom to top:
 ## 6. Motion in whole pixels
 
 - Sprites move in whole art pixels (the render snaps them). Animation is frame by frame, each frame with its own duration. Hold key poses; wind up before actions.
-- Overhead walk cycles: 4–6 frames. Idle: actors breathe, blink or sway, even standing still.
-- **No engine transforms on art:** no scale other than 1, no tweened scale for "juice", no rotation except by multiples of 90°. Even a 90° turn rotates the painted light with it, so it is allowed **only** for flat or light-symmetric art (pebbles, coins, plain tiles). Lit actors and props get a drawing per facing: 4 directions, 8 where diagonals matter. Squash and stretch are drawn.
+- Walk cycles: 4–6 frames in either projection. Idle: actors breathe, blink or sway, even standing still.
+- **Facings:** world (3/4) units draw down, up, left and right (front, back, two sides). Tactical (overhead) units draw 4 facings, or 8 where diagonals matter to play.
+- **No engine transforms on art:** no scale other than 1, no tweened scale for "juice", no rotation except by multiples of 90°, **no mirroring**. A 90° turn rotates the painted light with it, and a horizontal flip moves it to the top right, so both are allowed **only** for flat or light-symmetric art (pebbles, coins, plain tiles). Lit actors and props get a drawing per facing; a left facing is drawn, not flipped from the right. Squash and stretch are drawn.
 - **Hit flash:** a palette swap to one light ramp colour (`ash` 4) for 2–3 frames. Never a white tint.
 - **Particles:** 1×1 or 2×2 squares, whole-pixel steps, decaying by `darker()` along their ramp, then vanishing. Never fading through alpha.
 - **Fades and transitions:** world-anchored dither steps or palette-ramp steps, never alpha.
@@ -118,9 +140,11 @@ Every source must end in the same thing: pixels on the 640×360 grid, palette co
   6. **Check** the colour budget, then hand-fix stray pixels and outlines.
 - Reference tools for the pipeline: Pixel Snapper, unfake.js, proper-pixel-art (MIT). Ours is still to be built (`tools/art/snap`).
 - **Consistency:** one style sentence, reused word for word, plus the first approved asset as the reference image for every later request. Judge assets side by side at 1:1 and at game scale.
-- **Style sentence (draft; fix it once the first asset is approved):**
-  > Pure top-down overhead view, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette.
-- Image models default to a 3/4 view. Pure overhead must be asked for explicitly and checked on every output. Terrain tiles are usually better drawn in code.
+- **Style sentences (drafts; fix them once the first asset of each kind is approved).** One per projection, identical except for the view clause, so the two sets stay one world:
+  > World: *Classic three-quarter top-down view, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette.*
+  >
+  > Tactical: *Pure top-down overhead view, seen straight down, pixel art, cozy pastoral countryside in warm afternoon light from the top left, flat clusters of colour with hue-shifted shading, 1-pixel selective outlines on characters only, no gradients, no anti-aliasing, no text, Resurrect 64 palette.*
+- Image models default to a 3/4 view, which suits the world. Pure overhead must be asked for explicitly and checked on every output. A unit's tactical drawing uses its approved world drawing as the reference image, so the two read as one character. Terrain tiles are usually better drawn in code.
 - Raw generations and prompts live in `art/src/` (outside the bundle). Only snapped results go into the game.
 
 ### Aseprite (to evaluate)
@@ -131,10 +155,14 @@ Every source must end in the same thing: pixels on the 640×360 grid, palette co
 
 ## 8. Text
 
-- **m5x7** (Daniel Linssen, CC0): dense UI, labels, numbers.
-- **m6x11** (Daniel Linssen): headings and dialogue. Licence still to be confirmed on its itch page before shipping.
-- Both are pre-rasterised to bitmap fonts at native size (one font pixel = one art pixel; confirm each font's native em when vendoring) and drawn only at whole multiples of that size. Text colour comes from the palette; no anti-aliasing, no outline filters.
-- No text inside generated pictures.
+- **m5x7** (Daniel Linssen, CC0): dense UI, labels, numbers. Capitals 5×7, proportional (`i` is 3 px wide), 2 px descenders, line height 10. Covers ASCII, Latin-1 and Latin Extended-A.
+- **m6x11** (Daniel Linssen): headings and dialogue. Bold, capitals 6×11, 3 px descenders, line height 15. ASCII and part of Latin-1, with **no accented capitals** (they fall back to `?`). Licence still to be confirmed on its itch page before shipping.
+- **How it works:** both TTFs are outlines on a 64-unit grid (1024 units/em, so native size 16 = one font pixel per art pixel). `scripts/gen-fonts.ts` rasterises them exactly into glyph tables (`gfx/fonts/*.ts`, generated and committed, staleness tested); `gfx/text.ts` lays text out into a 1-bit mask; `gfx/label.ts` colours it from the palette (alpha 0 or 1) as a texture. The TTFs themselves never ship.
+- **Never** Pixi `Text`, `BitmapFont.install` or a webfont: they rasterise through canvas `fillText`, which anti-aliases into partial alpha and off-palette greys.
+- `createLabel(font, text, { color, scale, align, maxWidth, letterSpacing, lineHeight })`. `color` must be a palette colour, `scale` a whole number (both throw otherwise).
+- **A label's box starts at the font's accent line**, not at the capitals: m5x7 has 3 empty rows above its capitals (ascent 10, capitals 7), m6x11 none. Position by `font.ascent` when aligning to capitals.
+- Text colour comes from the palette; no outline or shadow filters (draw a second label one pixel down-right in a darker ramp step for a shadow).
+- No text inside generated pictures. A new font goes in `src/assets/fonts/`, then `vp run gen:fonts`; it must be a pixel font on a 64-unit grid at 1024 units/em, or the generator refuses it.
 
 ## 9. Checks: measure, then look
 

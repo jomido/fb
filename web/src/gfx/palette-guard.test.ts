@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 import { expect, it } from 'vite-plus/test';
 
 const SRC = new URL('..', import.meta.url).pathname;
-const SKIP = [/\.test\.ts$/, /^gfx\/palette\.ts$/, /^net\/schema\.ts$/];
+const SKIP = [/\.test\.ts$/, /^gfx\/palette\.ts$/, /^net\/schema\.ts$/, /^gfx\/fonts\/m.*\.ts$/];
 const COLOR = /0x[0-9a-f]{6}\b|#[0-9a-f]{6}\b/i;
 
 const files = (dir: string): string[] =>

@@ -20,6 +20,7 @@ vp run test       # vitest + pytest
 vp run check      # oxfmt + oxlint (type-aware, type-checked, warnings fail) + ruff + ty
 vp run verify     # check, then test: what the pre-commit hook runs
 vp run gen:api    # server/openapi.json -> web/src/net/schema.ts
+vp run gen:fonts  # web/src/assets/fonts/*.ttf -> web/src/gfx/fonts/*.ts (exact pixel glyphs)
 ```
 
 Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
@@ -40,8 +41,9 @@ web/                  Vite+ app (pnpm package "web")
   src/ecs/            world, components, events, systems/
   src/scenes/         scenes compose a world and its system order
   src/net/            REST client, socket, inbox, generated schema.ts
-  src/gfx/            palette (Resurrect 64); drawing comes later
-  scripts/gen-api.ts  OpenAPI -> TS
+  src/gfx/            palette (Resurrect 64), pixel text (fonts/, text.ts, label.ts)
+  src/assets/fonts/   m5x7, m6x11 TTFs (read by the generator only, never shipped)
+  scripts/            gen-api.ts (OpenAPI -> TS), gen-fonts.ts (TTF -> glyph tables)
 server/               uv project (also a workspace package, for vp tasks)
   src/fb/             app factory, models, functional core (saves.py), shell (store.py, hub.py)
   migrations/         Alembic

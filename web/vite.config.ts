@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite-plus';
 
-const GENERATED = ['src/net/schema.ts'];
+const GENERATED = ['src/net/schema.ts', 'src/gfx/fonts/m*.ts'];
 
 export default defineConfig({
   server: {
@@ -34,6 +34,10 @@ export default defineConfig({
       'gen:api': {
         command: 'node scripts/gen-api.ts',
         dependsOn: ['server#gen:api'],
+        cache: false,
+      },
+      'gen:fonts': {
+        command: 'node scripts/gen-fonts.ts',
         cache: false,
       },
     },

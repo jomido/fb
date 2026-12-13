@@ -11,7 +11,7 @@ Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace)
 
 ## Art
 
-**Read `docs/art/pixel-art.md` before drawing anything.** In brief: 640x360, whole-number scale; pure overhead; 16px tiles, actors in 32x32 cells; strict Resurrect 64 (`web/src/gfx/palette.ts`, with no colour literals elsewhere, which a test enforces); painted light from the top left; alpha 0 or 1; no engine scale or rotation on art; selective outlines on actors only; m5x7/m6x11 bitmap text.
+**Read `docs/art/pixel-art.md` before drawing anything.** In brief: 640x360, whole-number scale; a pure-overhead tactical region inside a classic 3/4 world, on one screen, with units crossing between them (two sprite sets, one anchor); 16px tiles, actors in 32x32 cells; strict Resurrect 64 (`web/src/gfx/palette.ts`, with no colour literals elsewhere, which a test enforces); painted light from the top left; alpha 0 or 1; no engine scale, rotation or mirroring on lit art; selective outlines on actors only; m5x7/m6x11 text via `createLabel` (gfx/label.ts), never Pixi `Text`.
 
 ## Frontend shape (ECS, modelled on ~/code/rebounder)
 
@@ -30,6 +30,7 @@ Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace)
 
 ## Gotchas
 
+- Fonts are rasterised offline (`vp run gen:fonts`), because canvas text anti-aliases; tests fail if `gfx/fonts/*.ts` is stale.
 - `typescript` is 7 (Go), which has no compiler JS API. `.pnpmfile.cjs` gives openapi-typescript its own TS 5.9; leave it.
 - `vp check` passes on lint warnings, so web's `check` script is `vp fmt --check && vp lint --deny-warnings` instead.
 - `vp test` / `vp check` are built-ins; `vp run test` / `vp run check` are the project's tasks.
