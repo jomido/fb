@@ -4,6 +4,36 @@ Working plan across sessions (`plans/current.md`; retire to `plans/retired/` whe
 and a line on anything learned. Decisions here are Jon's (2026-12-13); change
 them only with him.
 
+## Start here (next session)
+
+Milestone 1 is done and committed (lab page Downs, `?page=downs`). Next is
+milestone 2, the server side. Suggested order:
+
+1. Read `server/src/fb/nfl/CLAUDE.md` (the no-real-names rules) and
+   `capture.py`, `transform.py`, `build.py`.
+2. ~~Capture participation and FTN~~ done: rows carry `part_*` and `ftn_*`
+   (see `capture.py`'s docstring). Games captured before this need
+   `fb select` again to gain them.
+3. Roster height and weight (`source.roster` keeps few columns today).
+4. Evidence (rows to a partial PlayCall), then team tendencies, then
+   completion. The completion must produce what `web/src/plays/call.ts`
+   describes, so the wire shape mirrors those types.
+
+Code map for the client side:
+- `web/src/plays/`: `call.ts` (the PlayCall), `formations.ts`,
+  `choreo.ts` (call to strip; `resultOf` decides line bouts),
+  `line.ts` (the struggle), `strip.ts`, `examples.ts`, and tests.
+- `web/src/lab/downs.ts`: the lab page.
+- `web/src/players/`: poses, sprites, motion, ball, officials (art rules
+  in `docs/art/pixel-art.md` section 12).
+
+Polish noted, not done:
+- After a sack or tackle, the tackler stays on his feet; the QB is down
+  only briefly before getting up.
+- Defense in the incompletion: the pass defender runs straight to the ball.
+- Wide receivers start off screen at 16 px per yard (camera rules come in
+  milestone 3).
+
 ## Goal
 
 Draw every down from snap to whistle with the overhead players
@@ -121,7 +151,7 @@ for a deep bomb).
 
 ## Milestones
 
-### 1. Lab first (TypeScript only) — done 2026-12-13, awaiting Jon's look
+### 1. Lab first (TypeScript only) — done and committed 2026-12-13
 
 - [x] `PlayCall` and provenance (`facts` paths) in `web/src/plays/call.ts`;
       formations in `formations.ts`; `ActionStrip` in `strip.ts`
@@ -151,15 +181,15 @@ for a deep bomb).
       The sacker and any blocked tackler engage, tip the struggle,
       unbalance their man and break through toward their target; a block
       marked `finish: 'pancake'` drives its man back and puts him down
-- [ ] Jon's look at decided bouts
+- [x] Jon's look at decided bouts: good, committed (2026-12-13)
 - [ ] Milestone 2 fill: infer more results from the record (a pancake on
       a long run; a rusher winning without a sack when `qb_hit` or
       `was_pressure` says so; a beaten blocker who grabs, for holding)
 
 ### 2. Server: evidence and completion (Python)
 
-- [ ] Capture participation (2016+) and FTN (2022+) into the stored source,
-      ids and codes only; the leak test still passes
+- [x] Capture participation (2016+) and FTN (2022+) into the stored source,
+      ids and codes only; the leak test still passes (2026-12-13)
 - [ ] Keep roster height and weight (for the build, and each lineman's strength in the line struggle)
 - [ ] Evidence: play rows become a partial PlayCall with facts marked
 - [ ] Team tendencies per team and season (personnel, formation, shotgun,
@@ -225,3 +255,16 @@ for a deep bomb).
   both players apart, and the physics adds a push to the winner, a twist
   his way, and forced poses: the winner swims or drives, the loser is
   off balance. An unblocked sacker still runs round the edge.
+- 2026-12-13: participation and FTN captured. `capture.join` puts them on
+  their play as `part_*` and `ftn_*` (FTN's `is_` dropped); the whitelist
+  then keeps codes, numbers and the two player lists, which must be pure
+  gsis ids. Names and real jersey numbers drop. The player lists line up
+  with `part_*_positions`, which are finer than the roster (T, G, C rather
+  than OL). Everyone on the field gets a Person. Checked on
+  2023_01_ARI_WAS in a scratch DB: participation on 163 of 175 rows, FTN
+  on 170, and none of the game's 93 real names stored.
+  - **Bug found and fixed on the way:** weekly rosters list cut, reserve
+    and practice squad players, up to 114 a team-week since 2016, more
+    than there are jersey numbers, so `fb select` crashed on modern games.
+    Only `ACT` and `INA` (dressed) count now, plus anyone in the game's
+    rows.

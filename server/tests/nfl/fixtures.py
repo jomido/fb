@@ -154,10 +154,45 @@ def roster_rows() -> list[dict[str, Any]]:
          "full_name": "Zedediah Realname"},
         {"season": 2019, "week": 5, "team": "CHI", "position": "LB", "gsis_id": "00-0000002",
          "full_name": "Zedediah Realname"},
-        {"season": 2019, "week": 5, "team": "OAK", "position": "RB", "gsis_id": "00-0000004"},
+        {"season": 2019, "week": 5, "team": "OAK", "position": "RB", "gsis_id": "00-0000004",
+         "status": "ACT"},
+        # Practice squad: on the roster only because he plays (returns the kickoff).
+        {"season": 2019, "week": 5, "team": "OAK", "position": "WR", "gsis_id": "00-0000003",
+         "status": "DEV"},
+        # Cut that week, and not in the game.
+        {"season": 2019, "week": 5, "team": "CHI", "position": "CB", "gsis_id": "00-0000012",
+         "status": "CUT"},
         {"season": 2019, "week": 6, "team": "OAK", "position": "QB", "gsis_id": "00-0000009"},
         {"season": 2019, "week": 5, "team": "GB", "position": "QB", "gsis_id": "00-0000010"},
     ]  # fmt: skip
+
+
+def participation_rows(game_id: str = GAME) -> list[dict[str, Any]]:
+    """nflverse participation for the first run (play 21), names and real numbers planted."""
+    return [{
+        "nflverse_game_id": game_id, "old_game_id": "2019100600", "play_id": 21.0,
+        "possession_team": "OAK", "offense_formation": "SHOTGUN",
+        "offense_personnel": "1 RB, 1 TE, 3 WR", "defense_personnel": "4 DL, 2 LB, 5 DB",
+        "defenders_in_box": 6, "number_of_pass_rushers": None,
+        "players_on_play": "00-0000001;00-0000002;00-0000011",
+        "offense_players": "00-0000001;00-0000011", "defense_players": "00-0000002",
+        "n_offense": 2, "n_defense": 1, "time_to_throw": None, "was_pressure": False,
+        "route": "", "defense_man_zone_type": "ZONE_COVERAGE",
+        "defense_coverage_type": "COVER_3", "offense_positions": "RB;QB",
+        "defense_positions": "ILB", "offense_names": "Zedediah Realname;Quincy Coachname",
+        "defense_names": "Otto Homecoach", "offense_numbers": "28;4", "defense_numbers": "54",
+    }]  # fmt: skip
+
+
+def ftn_rows(game_id: str = GAME) -> list[dict[str, Any]]:
+    """FTN charting for the first run (play 21)."""
+    return [{
+        "ftn_game_id": 6164, "nflverse_game_id": game_id, "season": 2019, "week": 5,
+        "ftn_play_id": 1009771, "nflverse_play_id": 21, "starting_hash": "L",
+        "qb_location": "S", "n_offense_backfield": 1, "n_defense_box": 6,
+        "is_play_action": False, "is_rpo": True, "n_blitzers": 0, "read_thrown": "0",
+        "date_pulled": datetime(2024, 9, 6, tzinfo=UTC),
+    }]  # fmt: skip
 
 
 def timeline() -> Timeline:

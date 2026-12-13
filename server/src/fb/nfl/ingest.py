@@ -106,8 +106,15 @@ def refresh_catalog(session: Session, rows: list[Row], banned: frozenset[str] = 
     return len(games)
 
 
-def game_roster(game: CatalogGame, roster_rows: list[Row]) -> list[Row]:
-    """The rows for this game's two teams (and week, when rows are weekly). Pure."""
+# Roster statuses of players dressed for a game; the rest (cut, reserve, practice
+# squad...) only count when they appear in the game's rows. Weekly lists run past
+# 100 a team, more than there are jersey numbers.
+DRESSED = frozenset({"ACT", "INA"})
+
+
+def game_roster(game: CatalogGame, roster_rows: list[Row], appear: set[str]) -> list[Row]:
+    """The rows for this game's two teams (and week, when rows are weekly), for
+    players dressed or appearing (`appear`). A row without a status counts. Pure."""
     codes = {game.home_code, game.away_code}
     return [
         r
@@ -115,6 +122,7 @@ def game_roster(game: CatalogGame, roster_rows: list[Row]) -> list[Row]:
         if r.get("team") in codes
         and r.get("gsis_id")
         and (r.get("week") is None or int(r["week"]) == game.week)
+        and (r.get("status") in DRESSED or not r.get("status") or r["gsis_id"] in appear)
     ]
 
 
@@ -166,10 +174,14 @@ def capture_game(
     if not rows:
         raise LookupError(f"no plays for {game_id}")
     _, parts = transform.game_plays(rows)
-    roster = game_roster(game, roster_rows)
+    on_field = {
+        pid for r in rows for k in capture.ID_LISTS if k in r for pid in str(r[k]).split(";")
+    }
+    appear = on_field | {p.person_id for p in parts}
+    roster = game_roster(game, roster_rows, appear)
     ensure_people(
         session,
-        {p.person_id: "player" for p in parts} | {r["gsis_id"]: "player" for r in roster},
+        dict.fromkeys(appear, "player") | {r["gsis_id"]: "player" for r in roster},
         banned,
     )
     ensure_roster(session, game.season, roster)

@@ -1,7 +1,7 @@
 """The stored source: numbers, codes and ids only; descriptions leave flags behind."""
 
-from fb.nfl.capture import clean_row, digest, source_rows
-from tests.nfl.fixtures import GAME, REAL_NAMES, pbp_rows
+from fb.nfl.capture import clean_row, digest, join, source_rows
+from tests.nfl.fixtures import GAME, REAL_NAMES, ftn_rows, participation_rows, pbp_rows
 
 
 def test_names_and_text_never_survive() -> None:
@@ -39,3 +39,26 @@ def test_source_is_one_game_in_play_order_with_a_stable_digest() -> None:
     assert digest(clean) == digest(source_rows(rows, GAME))
     clean[0]["yards_gained"] = 99
     assert digest(clean) != digest(source_rows(rows, GAME))
+
+
+def test_participation_and_ftn_join_their_play_ids_and_codes_only() -> None:
+    rows = source_rows(join(pbp_rows(), participation_rows(), ftn_rows()), GAME)
+    run = next(r for r in rows if r["play_id"] == 21.0)
+    assert run["part_offense_players"] == "00-0000001;00-0000011"
+    assert run["part_offense_positions"] == "RB;QB"
+    assert run["part_defense_coverage_type"] == "COVER_3"
+    assert run["part_defenders_in_box"] == 6
+    assert run["ftn_starting_hash"] == "L" and run["ftn_rpo"] is True
+    assert not any(k.endswith(("_names", "_numbers")) or "date_pulled" in k for k in run)
+    assert not {"part_play_id", "ftn_nflverse_play_id", "part_players_on_play"} & set(run)
+    others = [r for r in rows if r["play_id"] != 21.0]
+    assert not any(k.startswith(("part_", "ftn_")) for r in others for k in r)
+    text = str(rows).casefold()
+    for leak in REAL_NAMES:
+        assert leak.casefold() not in text, leak
+
+
+def test_id_lists_must_be_nothing_but_ids() -> None:
+    assert clean_row({"part_offense_players": "00-0000001;00-0000002"})
+    assert clean_row({"part_offense_players": "00-0000001;Z.Realname"}) == {}
+    assert clean_row({"part_defense_players": ""}) == {}

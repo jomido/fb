@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, criteria, ingest, reads, teams
+from fb.nfl import build, capture, criteria, ingest, reads, teams
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource
 
 app = typer.Typer(
@@ -130,7 +130,11 @@ def select_games(
             result = ingest.import_game(
                 session,
                 game_id,
-                source.game_pbp(game.season, game_id),
+                capture.join(
+                    source.game_pbp(game.season, game_id),
+                    source.game_participation(game.season, game_id),
+                    source.game_ftn(game.season, game_id),
+                ),
                 source.roster(game.season),
                 now=datetime.now(UTC),
                 banned=banned,

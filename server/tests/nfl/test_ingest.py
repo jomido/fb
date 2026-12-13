@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
-from fb.nfl import build, ingest
+from fb.nfl import build, capture, ingest
 from fb.nfl.models import (
     BuiltGame,
     CatalogGame,
@@ -14,7 +14,15 @@ from fb.nfl.models import (
     RosterEntry,
     Stadium,
 )
-from tests.nfl.fixtures import GAME, REAL_NAMES, pbp_rows, roster_rows, schedule_row
+from tests.nfl.fixtures import (
+    GAME,
+    REAL_NAMES,
+    ftn_rows,
+    participation_rows,
+    pbp_rows,
+    roster_rows,
+    schedule_row,
+)
 
 NOW = datetime(2026, 12, 13, tzinfo=UTC)
 
@@ -57,14 +65,17 @@ def test_import_game_captures_builds_and_selects(engine: Engine) -> None:
         assert source is not None and len(source.rows) == len(pbp_rows())
         assert result.source_digest == source.digest
         players = {p.id for p in s.exec(select(Person).where(Person.kind == "player"))}
-        # Participants plus this week's roster for the two teams; not week 6, not GB.
+        # Participants plus this week's dressed roster for the two teams;
+        # not week 6, not GB, not the cut player.
         assert players == {f"00-000000{n}" for n in range(1, 8)}
         roster = s.exec(select(RosterEntry)).all()
         assert {(r.franchise, r.person_id) for r in roster} == {
-            ("LV", "00-0000001"), ("LV", "00-0000004"), ("CHI", "00-0000002"),
+            ("LV", "00-0000001"), ("LV", "00-0000003"), ("LV", "00-0000004"),
+            ("CHI", "00-0000002"),
         }  # fmt: skip
         lv = [r.number for r in roster if r.franchise == "LV"]
-        assert len(set(lv)) == len(lv) and all(20 <= n < 50 for n in lv)
+        rbs = [r.number for r in roster if r.position == "RB"]
+        assert len(set(lv)) == len(lv) and all(20 <= n < 50 for n in rbs)
 
 
 def test_a_failed_build_stores_nothing_and_keeps_the_last_good_one(engine: Engine) -> None:
@@ -110,11 +121,14 @@ def test_banned_names_are_never_generated(engine: Engine) -> None:
 
 
 def test_no_real_name_or_play_text_reaches_the_database(engine: Engine) -> None:
+    rows = capture.join(pbp_rows(), participation_rows(), ftn_rows())
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row()])
-        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW)
+        ingest.import_game(s, GAME, rows, roster_rows(), NOW)
+        # Everyone on the field gets a fictional identity, even off the roster.
+        assert s.get(Person, "00-0000011") is not None
     everything = dump(engine).casefold()
-    for name in (*REAL_NAMES, "Realname", "Real Famous Stadium", "right tackle"):
+    for name in (*REAL_NAMES, "Realname", "Real Famous Stadium", "right tackle", "28;4"):
         assert name.casefold() not in everything, name
 
 

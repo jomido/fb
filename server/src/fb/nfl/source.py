@@ -30,6 +30,27 @@ def game_pbp(season: int, game_id: str) -> list[Row]:
     return pbp.filter(pl.col("game_id") == game_id).to_dicts()
 
 
+PARTICIPATION_FROM = 2016
+FTN_FROM = 2022
+
+
+def game_participation(season: int, game_id: str) -> list[Row]:
+    """Who was on the field and the charted look, per play (2016+; names
+    included here, dropped by capture)."""
+    if season < PARTICIPATION_FROM:
+        return []
+    frame = nfl.load_participation([season])
+    return frame.filter(pl.col("nflverse_game_id") == game_id).to_dicts()
+
+
+def game_ftn(season: int, game_id: str) -> list[Row]:
+    """FTN charting per play (2022+; CC-BY-SA, credited in help and the README)."""
+    if season < FTN_FROM:
+        return []
+    frame = nfl.load_ftn_charting([season])
+    return frame.filter(pl.col("nflverse_game_id") == game_id).to_dicts()
+
+
 def real_teams() -> dict[str, list[tuple[str, str, str]]]:
     """Each franchise's real (city, nickname, code), every era (in memory only)."""
     from fb.nfl.franchises import FRANCHISES, franchise_of
@@ -48,12 +69,12 @@ def real_teams() -> dict[str, list[tuple[str, str, str]]]:
 
 def roster(season: int) -> list[Row]:
     """Weekly rosters where nflverse has them (exact for trades), else the season roster."""
-    keep = ["season", "week", "team", "position", "gsis_id"]
+    keep = ["season", "week", "team", "position", "gsis_id", "status"]
     try:
         frame = nfl.load_rosters_weekly([season])
     except Exception:
         frame = nfl.load_rosters([season]).with_columns(pl.lit(None).alias("week"))
-    return frame.select(keep).to_dicts()
+    return frame.select([c for c in keep if c in frame.columns]).to_dicts()
 
 
 def real_names(schedule_rows: list[Row] | None = None) -> frozenset[str]:
