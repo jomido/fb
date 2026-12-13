@@ -1,0 +1,11 @@
+#!/bin/sh
+# Pre-commit: format/lint/type checks for both halves, then every test.
+#   FB_SKIP_TESTS=1 git commit ...   checks only, tests skipped
+#   VP_GIT_HOOKS=0  git commit ...   the whole hook skipped (vite+'s own switch)
+set -e
+vp run -r check
+if [ "${FB_SKIP_TESTS:-0}" = "1" ]; then
+  echo "pre-commit: FB_SKIP_TESTS=1, tests skipped"
+  exit 0
+fi
+vp run -r test

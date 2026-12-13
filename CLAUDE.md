@@ -1,0 +1,31 @@
+# CLAUDE.md: fb
+
+Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace). `server/` is Python 3.14 + FastAPI + SQLModel + sqlite + Alembic (uv). The README has the commands; `vp run verify` is the full gate.
+
+## House rules (Jon's, non-negotiable)
+
+- **Functional core, imperative shell.** Pure functions over plain data in the middle; Pixi, DOM, sockets, fetch, sessions and clocks at the edges, passed in.
+- **TypeScript: no classes, ever.** Plain objects and closures (`createX()` returning an object). Enforced by `house/no-class` (tools/lint/house.js). Type closure objects with property syntax (`step: (dt: number) => void`, not `step(dt): void`), because there is no `this` and the `unbound-method` lint fails on method syntax.
+- **Python: classes are data only** (pydantic/SQLModel/dataclass/Enum...). Behaviour lives in module functions; methods only for data-model semantics (dunders, properties, validators). Enforced by `server/tests/test_architecture.py`.
+- **Git is Jon's.** Never run a git command that changes anything without the passphrase from his global CLAUDE.md. Suggest commit messages as a single lead line followed by short bullets.
+
+## Frontend shape (ECS, modelled on ~/code/rebounder)
+
+- **Loop.** `core/clock.ts` is a pure fixed-step accumulator at 60Hz with `MAX_STEPS = 3`; time past the cap is dropped. `core/loop.ts` runs N steps, then one render with `alpha`.
+- **Frame.** 640x360 (`core/frame.ts`), integer-scaled in physical pixels (`core/stage.ts`), nearest-neighbour.
+- **World.** `ecs/world.ts`: numeric entities, `defineComponent<T>(name)` tokens, sparse Map stores. `each([A, B], (e, a, b) => ...)` is the hot path; `query` returns a snapshot. Events are double-buffered per step: `emit` now, read via `events()` next step, swapped by `endStep()`.
+- **Systems.** `{ name, update(dt) }` from factory functions closed over the world and their deps. Order lives in the scene and is the design. Keep each system's maths in exported pure helpers (`reflect`, `steer`, `between`) and test those.
+- **Render.** `renderSystem.update` runs last in a step and records the trail; `render(alpha)` draws pixel-snapped between steps.
+- **Network.** Sockets never touch the world. They push `NetEvent`s into an `Inbox`, and `netSystem` drains it at the top of a step.
+
+## Backend shape
+
+- `app.create_app(settings, engine?, now?)`. Routes are closures; tests inject an in-memory engine and a fixed clock.
+- WS messages are pydantic unions in `messages.py`, merged into OpenAPI as `ServerMessage` / `ClientMessage`.
+- After changing models or routes: `vp run server#migration "<msg>"` if tables changed, then `vp run gen:api`. Tests fail on migration drift and on a stale `openapi.json` or `schema.ts`.
+
+## Gotchas
+
+- `typescript` is 7 (Go), which has no compiler JS API. `.pnpmfile.cjs` gives openapi-typescript its own TS 5.9; leave it.
+- `vp check` passes on lint warnings, so web's `check` script is `vp fmt --check && vp lint --deny-warnings` instead.
+- `vp test` / `vp check` are built-ins; `vp run test` / `vp run check` are the project's tasks.

@@ -1,0 +1,23 @@
+{
+  "name": "fb",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp run -r --parallel dev",
+    "test": "vp run -r test",
+    "check": "vp run -r check",
+    "gen:api": "vp run -r gen:api",
+    "verify": "vp run -r check && vp run -r test"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  }
+}
