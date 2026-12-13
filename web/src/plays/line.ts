@@ -59,6 +59,11 @@ export type Bout = {
   readonly gap: number;
   /** A pass rush (moves allowed). */
   readonly pass: boolean;
+  /** A decided bout: from `decide` the winner takes over, the loser is unbalanced. */
+  readonly winner?: 'blocker' | 'rusher';
+  readonly decide?: number;
+  /** The way the winner goes: + to the offense's right. */
+  readonly side?: 1 | -1;
 };
 
 export type Nudge = {
@@ -147,6 +152,15 @@ export const wrestle = (bouts: readonly Bout[], seed: string): Map<string, Map<n
       const u: Point = [Math.cos(body.angle), Math.sin(body.angle)];
       let fx = along * u[0] - across * u[1];
       let fy = along * u[1] + across * u[0];
+      // A decided bout tips: the winner's push takes over, and the pair swings his way.
+      if (b.winner && b.decide !== undefined && t >= b.decide) {
+        fx += (b.winner === 'blocker' ? 7 : -7) * u[0];
+        fy += (b.winner === 'blocker' ? 7 : -7) * u[1];
+        if (t === b.decide) {
+          body.spin += (b.winner === 'rusher' ? 3 : 1) * (b.side ?? 1);
+          body.move = b.winner === 'rusher' && b.pass ? t : body.move;
+        }
+      }
       // A rush move: a sideways jolt and a twist, now and then.
       if (b.pass && body.move < t - 40 && t > b.from + 24 && r() < 0.5 * DT) {
         body.move = t;
@@ -200,7 +214,16 @@ export const wrestle = (bouts: readonly Bout[], seed: string): Map<string, Map<n
             ? [gain < -FAST ? 'offBalance' : 'anchor', 'drive']
             : ['block', 'block'];
       if (body.move >= 0 && t - body.move < 22) want[1] = 'rushMove';
-      if ((want[0] !== s.o || want[1] !== s.d) && (t - s.since >= HOLD || want[1] === 'rushMove')) {
+      const decided = b.winner && b.decide !== undefined && t >= b.decide;
+      if (decided && b.winner === 'rusher') {
+        want[0] = t >= b.decide! + 6 ? 'offBalance' : want[0];
+        if (want[1] !== 'rushMove') want[1] = 'drive';
+      } else if (decided)
+        [want[0], want[1]] = ['drive', t >= b.decide! + 6 ? 'offBalance' : 'anchor'];
+      if (
+        (want[0] !== s.o || want[1] !== s.d) &&
+        (t - s.since >= HOLD || want[1] === 'rushMove' || decided)
+      ) {
         if (want[1] !== s.d || want[0] !== s.o) s.since = want[1] === 'rushMove' ? body.move : t;
         [s.o, s.d] = want;
       }

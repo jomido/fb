@@ -146,7 +146,15 @@ for a deep bomb).
       one body (sumo), with surges, the hit, twists, rush moves, crowding
       between pairs, and a spring that releases on plan; four new poses
       (drive, anchor, rushMove, offBalance)
-- [ ] Jon's look at the line
+- [x] Jon's look at the line: good; but the sacker never engaged (2026-12-13)
+- [x] Decided bouts: the result of a one-on-one follows from the beats.
+      The sacker and any blocked tackler engage, tip the struggle,
+      unbalance their man and break through toward their target; a block
+      marked `finish: 'pancake'` drives its man back and puts him down
+- [ ] Jon's look at decided bouts
+- [ ] Milestone 2 fill: infer more results from the record (a pancake on
+      a long run; a rusher winning without a sack when `qb_hit` or
+      `was_pressure` says so; a beaten blocker who grabs, for holding)
 
 ### 2. Server: evidence and completion (Python)
 
@@ -211,3 +219,9 @@ for a deep bomb).
   1995: crowding pairs push apart). Mix across the examples: the hand
   fight is the most common pose, then drive and anchor; off balance and
   rush moves now and then.
+- 2026-12-13: decided bouts. `resultOf` in `choreo.ts` turns the beats
+  into who wins each bout, when it tips (about 0.6 s before the parting)
+  and which side the winner goes (toward his target). The plan moves
+  both players apart, and the physics adds a push to the winner, a twist
+  his way, and forced poses: the winner swims or drives, the loser is
+  off balance. An unblocked sacker still runs round the edge.

@@ -60,3 +60,34 @@ describe('the struggle on the line', () => {
     for (const s of ['drive', 'anchor', 'rushMove', 'block']) expect(seen, s).toContain(s);
   });
 });
+
+describe('decided bouts', () => {
+  const strip = (id: string) => choreograph(EXAMPLES.find((c) => c.id === id)!);
+  const states = (id: string, slot: string): string[] =>
+    strip(id)
+      .tracks.find((t) => t.actor.id === slot)!
+      .poses.map((p) => p.state);
+
+  it('the sacker engages his blocker, unbalances him and breaks through', () => {
+    const de = states('sack', 'DE2');
+    const rt = states('sack', 'RT');
+    const engaged = de.findIndex((s) => ['block', 'drive', 'anchor', 'rushMove'].includes(s));
+    expect(engaged).toBeGreaterThan(0);
+    expect(rt.slice(engaged)).toContain('offBalance');
+    expect(de.lastIndexOf('rushMove')).toBeLessThan(de.indexOf('tackle'));
+  });
+
+  it('a tackler who was blocked sheds his man first', () => {
+    const dt = states('run-loss', 'DT2');
+    expect(dt.indexOf('block') >= 0 || dt.indexOf('drive') >= 0).toBe(true);
+    expect(states('run-loss', 'RG')).toContain('offBalance');
+    expect(dt).toContain('tackle');
+  });
+
+  it('a pancake drives the man back and puts him down', () => {
+    const de = states('run-outside', 'DE1');
+    expect(de).toContain('offBalance');
+    expect(de).toContain('down');
+    expect(states('run-outside', 'LT')).toContain('drive');
+  });
+});

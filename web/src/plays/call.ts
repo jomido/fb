@@ -36,8 +36,16 @@ export type Alignment = {
 };
 
 export type Assignment =
-  /** Run block: engage defender `on` and drive by `drive` yards; with no one to block, step and hold. */
-  | { readonly kind: 'block'; readonly on?: string; readonly drive?: Point }
+  /**
+   * Run block: engage defender `on` and drive by `drive` yards; with no one to block, step and
+   * hold. `finish: 'pancake'` wins the bout outright: the man is driven back and put down.
+   */
+  | {
+      readonly kind: 'block';
+      readonly on?: string;
+      readonly drive?: Point;
+      readonly finish?: 'pancake';
+    }
   /** Pass protection: set back, then engage defender `on`. */
   | { readonly kind: 'protect'; readonly on?: string }
   /** A route: waypoints relative to the alignment. A target runs it, then to the catch. */

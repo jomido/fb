@@ -177,6 +177,7 @@ export const EXAMPLES: readonly PlayCall[] = [
     concept: 'outside zone',
     jobs: {
       ...runBlocks([0.6, -1]),
+      LT: { kind: 'block', on: 'DE1', drive: [0.6, -1], finish: 'pancake' },
       ...STALK,
       QB: { kind: 'qb' },
       RB: { kind: 'mesh' },

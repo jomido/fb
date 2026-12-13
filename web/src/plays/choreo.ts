@@ -480,6 +480,57 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         job.kind === 'block' ? (job.drive ?? (running ? [1, 0] : [0, 0])) : [-0.8, 0];
       return { tick, until: whistle + 20, oSpot, dSpot, drift };
     };
+
+    const tacklers = end?.kind === 'tackle' ? end.by : [];
+    const offenseCarries = carrier ? team(carrier.id) === 'offense' : false;
+
+    /**
+     * How the bout against `rusher` ends, from the beats: the sacker and a blocked tackler win
+     * theirs (they had to get free); a block marked `pancake` wins for the blocker. When it tips
+     * (`decide`), when they part (`release`), and which way the winner goes (`side`), with where
+     * each is meanwhile on the plan (`oAt`, `dAt`) and at the parting (`oEnd`, `dEnd`).
+     */
+    const resultOf = (rusher: string) => {
+      const blocker = blockerOf.get(rusher);
+      if (!blocker) return null;
+      const e = engagement(blocker);
+      const job = call.assignments[blocker]!;
+      const sacker = sack?.by === rusher;
+      const tackles = tacklers.includes(rusher) && offenseCarries && endTick !== null;
+      const pancake = job.kind === 'block' && job.finish === 'pancake';
+      const winner: 'blocker' | 'rusher' | null =
+        sacker || tackles ? 'rusher' : pancake ? 'blocker' : null;
+      let release = sacker
+        ? tickOf(sack.t) - 45
+        : tackles
+          ? Math.min(endTick! - 30, possession + 30)
+          : pancake
+            ? Math.min(whistle, (running ? possession : e.tick) + 40)
+            : running && offenseCarries
+              ? Math.min(whistle, possession + 50)
+              : whistle + 20;
+      release = Math.max(e.tick + 2, Math.min(release, e.until));
+      const decide = winner ? Math.max(e.tick + 1, Math.min(release - 1, release - 36)) : release;
+      const oAt = (t: number): Point =>
+        lerp(
+          e.oSpot,
+          add(e.oSpot, e.drift),
+          Math.max(0, Math.min(1, (t - e.tick) / Math.max(1, e.until - e.tick))),
+        );
+      const dAt = (t: number): Point => add(oAt(t), [GAP, 0]);
+      const target: Point | null = sacker ? sack.at : tackles && end && 'at' in end ? end.at : null;
+      const o = oAt(decide);
+      const side = sign(
+        (target ? target[1] - o[1] : alignOf(rusher).at[1] - alignOf(blocker).at[1]) || 1,
+      );
+      const [oEnd, dEnd]: [Point, Point] =
+        winner === 'rusher'
+          ? [add(o, [-0.5, -0.5 * side]), add(o, [-0.3, 1.3 * side])]
+          : winner === 'blocker'
+            ? [add(o, [1, 0.3 * side]), add(dAt(decide), [1.3, 0.4 * side])]
+            : [oAt(release), dAt(release)];
+      return { e, blocker, winner, decide, release, side, oAt, dAt, oEnd, dEnd };
+    };
     const pursue = (plan: Plan, until: number, spread: number): void => {
       if (!carrier) return;
       const pos = (plan.actor as PlayerActor).pos;
@@ -656,14 +707,29 @@ export const choreograph = (call: PlayCall): ActionStrip => {
 
       if (job.kind === 'block' || job.kind === 'protect') {
         const e = engagement(a.slot);
+        const r = job.on ? resultOf(job.on) : null;
         if (job.kind === 'protect') plan.acts.push({ from: s + 6, to: e.tick, state: 'passSet' });
         plan.legs.push({ end: e.tick, to: e.oSpot, face: 'E' });
-        plan.legs.push({ end: e.until, to: add(e.oSpot, e.drift), face: 'E' });
-        plan.acts.push({
-          from: e.tick,
-          to: e.until,
-          state: job.on || job.kind === 'block' ? 'block' : 'passSet',
-        });
+        if (r?.winner) {
+          // A decided bout: on the plan until it tips, then beaten (knocked aside) or driving through.
+          plan.legs.push({ end: r.decide, to: r.oAt(r.decide), face: 'E' });
+          plan.legs.push({ end: r.release, to: r.oEnd, face: 'E' });
+          plan.acts.push({ from: e.tick, to: r.release, state: 'block' });
+          if (r.winner === 'rusher')
+            plan.acts.push({
+              from: r.release,
+              to: r.release + 30,
+              state: 'offBalance',
+              since: r.release,
+            });
+        } else {
+          plan.legs.push({ end: e.until, to: add(e.oSpot, e.drift), face: 'E' });
+          plan.acts.push({
+            from: e.tick,
+            to: e.until,
+            state: job.on || job.kind === 'block' ? 'block' : 'passSet',
+          });
+        }
         plan.legs.push({ end: ticks });
         continue;
       }
@@ -698,8 +764,6 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     }
 
     // ---- the defense ----
-    const tacklers = end?.kind === 'tackle' ? end.by : [];
-    const offenseCarries = carrier ? team(carrier.id) === 'offense' : false;
     let spread = 0;
     for (const a of call.defense.players) {
       const plan = planOf(a.slot);
@@ -716,8 +780,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           : sack && a.slot === sack.by
             ? tickOf(sack.t)
             : react;
-      if (sack && a.slot === sack.by) {
-        // The sacker: beats his man round the edge, to the QB on the sack's tick.
+      if (sack && a.slot === sack.by && !blocker) {
+        // An unblocked sacker: round the edge, to the QB on the sack's tick.
         const k = tickOf(sack.t);
         const edge: Point = add(a.at, [-1.5, 1.6 * sign(a.at[1])]);
         plan.legs.push(...along(a.at, [edge, add(sack.at, [0.6, 0.5 * sign(a.at[1])])], s + 2, k));
@@ -758,23 +822,15 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       }
 
       if (blocker && (job.kind === 'rush' || job.kind === 'read')) {
-        const e = engagement(blocker);
+        const r = resultOf(a.slot)!;
+        const e = r.e;
         const ba = alignOf(blocker);
         const engage = e.tick;
+        const blockEnd = r.release;
+        const shed = r.release;
         plan.legs.push({ end: engage, to: e.dSpot, face: 'W' });
-        const shed =
-          tackler >= 0 && endTick !== null
-            ? Math.max(engage + 1, Math.min(endTick - 30, possession + 30))
-            : running
-              ? Math.min(whistle, possession + 50)
-              : whistle + 20;
-        const blockEnd = Math.min(shed, e.until);
-        const toDrift = lerp(
-          e.dSpot,
-          add(e.dSpot, e.drift),
-          (blockEnd - engage) / Math.max(1, e.until - engage),
-        );
-        plan.legs.push({ end: blockEnd, to: toDrift, face: 'W' });
+        if (r.winner) plan.legs.push({ end: r.decide, to: r.dAt(r.decide), face: 'W' });
+        plan.legs.push({ end: blockEnd, to: r.dEnd, face: 'W' });
         plan.acts.push({ from: engage, to: blockEnd, state: 'block' });
         const mid = lerp(e.oSpot, e.dSpot, 0.5);
         bouts.push({
@@ -793,7 +849,40 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             ),
           gap: GAP,
           pass: !running,
+          ...(r.winner ? { winner: r.winner, decide: r.decide, side: r.side } : {}),
         });
+        if (sack && a.slot === sack.by) {
+          // The sacker, free of his man: to the QB on the sack's tick.
+          const k = tickOf(sack.t);
+          plan.legs.push({ end: k, to: add(sack.at, [0.6, 0.5 * r.side]), face: 'travel' });
+          const c = contactOf(a.build);
+          plan.acts.push({
+            from: k - c,
+            to: k - c + durationOf('tackle', a.build),
+            state: 'tackle',
+            since: k - c,
+          });
+          plan.legs.push({ end: ticks });
+          continue;
+        }
+        if (r.winner === 'blocker') {
+          // Pancaked: driven back and put down.
+          const fall = durationOf('tackled', a.build);
+          plan.acts.push({
+            from: blockEnd,
+            to: blockEnd + fall,
+            state: 'tackled',
+            since: blockEnd,
+          });
+          plan.acts.push({ from: blockEnd + fall, to: whistle + 40, state: 'down' });
+          plan.acts.push({
+            from: whistle + 40,
+            to: whistle + 40 + durationOf('getUp', a.build),
+            state: 'getUp',
+          });
+          plan.legs.push({ end: ticks });
+          continue;
+        }
         if (tackler < 0 && shed < whistle && offenseCarries) {
           pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.4);
         }
