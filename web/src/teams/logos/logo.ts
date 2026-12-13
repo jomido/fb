@@ -9,7 +9,10 @@ import type { Legend } from '../../gfx/pixmap';
 import { ARROWS } from './arrows';
 import { BLUEBELLS } from './bluebells';
 import { BLUEBIRDS } from './bluebirds';
+import { BOILERS } from './boilers';
+import { BULLMEN } from './bullmen';
 import { CAPTAINS } from './captains';
+import { CLAWS } from './claws';
 import { CROWS } from './crows';
 import { DIGGERS } from './diggers';
 import { ELECTRONS } from './electrons';
@@ -19,9 +22,11 @@ import { KINGS } from './kings';
 import { LAMBS } from './lambs';
 import { MANATEES } from './manatees';
 import { RASCALS } from './rascals';
+import { SEAGULLS } from './seagulls';
 import { SPOTS } from './spots';
 import { SWORDS } from './swords';
 import { TIGERS } from './tigers';
+import { YELLOWS } from './yellows';
 
 export const LOGO_SIZE = 64;
 /** Most colours one logo may use, outline included. */
@@ -57,4 +62,9 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
   ELE: ELECTRONS,
   CAP: CAPTAINS,
   DIG: DIGGERS,
+  YEL: YELLOWS,
+  CLA: CLAWS,
+  BUL: BULLMEN,
+  BOI: BOILERS,
+  SAS: SEAGULLS,
 };
