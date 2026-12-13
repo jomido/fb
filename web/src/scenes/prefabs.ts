@@ -2,6 +2,7 @@
 
 import { Graphics } from 'pixi.js';
 import type { Rng } from '../core/rng';
+import { ramp } from '../gfx/palette';
 import { Bouncer, Box, Confined, Player, Position, Velocity, View } from '../ecs/components';
 import type { GameWorld } from '../ecs/events';
 import type { Entity } from '../ecs/world';
@@ -16,11 +17,11 @@ export const spawnPlayer = (world: GameWorld, x: number, y: number): Entity => {
   world.add(e, Box, { w: 8, h: 8 });
   world.add(e, Player, { speed: 120 });
   world.add(e, Confined, {});
-  world.add(e, View, { view: block(8, 8, 0xf4f1de) });
+  world.add(e, View, { view: block(8, 8, ramp('ash', 3)) });
   return e;
 };
 
-const BOUNCER_COLORS = [0x3d5a80, 0x98c1d9, 0xee6c4d, 0x81b29a] as const;
+const BOUNCER_COLORS = [ramp('sky', 2), ramp('sky', 4), ramp('clay', 2), ramp('sage', 3)] as const;
 
 export const spawnBouncer = (world: GameWorld, rng: Rng, width: number, height: number): Entity => {
   const size = rng.int(2, 5);

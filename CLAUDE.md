@@ -9,6 +9,10 @@ Pixel-art game. `web/` is TypeScript + Pixi.js 8 on Vite+ (`vp`, pnpm workspace)
 - **Python: classes are data only** (pydantic/SQLModel/dataclass/Enum...). Behaviour lives in module functions; methods only for data-model semantics (dunders, properties, validators). Enforced by `server/tests/test_architecture.py`.
 - **Git is Jon's.** Never run a git command that changes anything without the passphrase from his global CLAUDE.md. Suggest commit messages as a single lead line followed by short bullets.
 
+## Art
+
+**Read `docs/art/pixel-art.md` before drawing anything.** In brief: 640x360, whole-number scale; pure overhead; 16px tiles, actors in 32x32 cells; strict Resurrect 64 (`web/src/gfx/palette.ts`, with no colour literals elsewhere, which a test enforces); painted light from the top left; alpha 0 or 1; no engine scale or rotation on art; selective outlines on actors only; m5x7/m6x11 bitmap text.
+
 ## Frontend shape (ECS, modelled on ~/code/rebounder)
 
 - **Loop.** `core/clock.ts` is a pure fixed-step accumulator at 60Hz with `MAX_STEPS = 3`; time past the cap is dropped. `core/loop.ts` runs N steps, then one render with `alpha`.

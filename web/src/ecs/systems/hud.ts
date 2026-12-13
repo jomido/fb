@@ -1,12 +1,13 @@
 import { Graphics, type Container } from 'pixi.js';
+import { ramp } from '../../gfx/palette';
 import type { ConnectionState } from '../../net/messages';
 import type { GameEvent, GameWorld } from '../events';
 import type { System } from '../system';
 
 export const CONNECTION_COLORS: Record<ConnectionState, number> = {
-  connecting: 0xf2c14e,
-  open: 0x5fd068,
-  closed: 0xe0564a,
+  connecting: ramp('flame', 4),
+  open: ramp('leaf', 2),
+  closed: ramp('flame', 1),
 };
 
 /** The latest connection state among a step's events, or none. Pure. */

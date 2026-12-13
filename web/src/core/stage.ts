@@ -9,6 +9,7 @@
  */
 
 import { Application, Container, Graphics, TextureSource } from 'pixi.js';
+import { ramp } from '../gfx/palette';
 import { GAME_HEIGHT, GAME_WIDTH, fitFrame } from './frame';
 
 export type StageOptions = {
@@ -35,7 +36,7 @@ const physical = (box: number | undefined, css: number, dpr: number): number =>
 export const createStage = async (options: StageOptions = {}): Promise<Stage> => {
   const width = options.width ?? GAME_WIDTH;
   const height = options.height ?? GAME_HEIGHT;
-  const background = options.background ?? 0x0b0b12;
+  const background = options.background ?? ramp('ink', 0);
   const parent = options.parent ?? document.body;
 
   TextureSource.defaultOptions.scaleMode = 'nearest';
@@ -58,7 +59,7 @@ export const createStage = async (options: StageOptions = {}): Promise<Stage> =>
   parent.appendChild(canvas);
 
   const root = new Container();
-  const mask = new Graphics().rect(0, 0, width, height).fill(0xffffff);
+  const mask = new Graphics().rect(0, 0, width, height).fill(0xffffff); // palette-exempt: a mask is never drawn
   root.addChild(new Graphics().rect(0, 0, width, height).fill(background));
   root.mask = mask;
   app.stage.addChild(root, mask);

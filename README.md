@@ -40,10 +40,13 @@ web/                  Vite+ app (pnpm package "web")
   src/ecs/            world, components, events, systems/
   src/scenes/         scenes compose a world and its system order
   src/net/            REST client, socket, inbox, generated schema.ts
+  src/gfx/            palette (Resurrect 64); drawing comes later
   scripts/gen-api.ts  OpenAPI -> TS
 server/               uv project (also a workspace package, for vp tasks)
   src/fb/             app factory, models, functional core (saves.py), shell (store.py, hub.py)
   migrations/         Alembic
   openapi.json        committed; the frontend's source of types
 tools/lint/house.js   oxlint plugin: house/no-class
+art/palette/          palette for tools (.gpl for Aseprite, .hex)
+docs/art/pixel-art.md the pixel-art rules: read before drawing
 ```
