@@ -61,6 +61,9 @@ class CatalogGame(SQLModel, table=True):
     away_coach: str | None = Field(default=None, max_length=40)
     referee: str | None = Field(default=None, max_length=40)
     selected: bool = Field(default=False, index=True)
+    # Opaque public handle, set on selection.
+    # game_id holds real team codes and never leaves the server.
+    ref: str | None = Field(default=None, unique=True, index=True, max_length=16)
     plays_imported_at: datetime | None = None
 
 

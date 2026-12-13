@@ -1,5 +1,7 @@
 """The app factory: routes are closures over the engine, hub and clock it is given."""
 
+import asyncio
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -14,8 +16,20 @@ from fb import store
 from fb.config import Settings
 from fb.db import make_engine
 from fb.hub import Hub, broadcast, send
-from fb.messages import ClientMessage, Hello, Ping, Pong, SaveWritten, ServerMessage
+from fb.messages import (
+    ClientMessage,
+    ErrorMessage,
+    Hello,
+    Join,
+    Leave,
+    Ping,
+    Pong,
+    SaveWritten,
+    ServerMessage,
+)
 from fb.models import Health, SaveIn, SaveOut
+from fb.nfl import sessions as live_sessions
+from fb.nfl.api import nfl_router
 from fb.saves import to_out, valid_slot
 
 Clock = Callable[[], datetime]
@@ -31,9 +45,12 @@ def create_app(
     settings: Settings,
     engine: Engine | None = None,
     now: Clock = utc_now,
+    monotonic: live_sessions.Clock = time.monotonic,
+    sleep: live_sessions.Sleep = asyncio.sleep,
 ) -> FastAPI:
     engine = engine or make_engine(settings.database_url)
     hub = Hub()
+    live = live_sessions.Sessions()
     app = FastAPI(title="fb", version="0.0.0")
 
     def session() -> Iterator[Session]:
@@ -82,11 +99,23 @@ def create_app(
                 match message:
                     case Ping(t=t):
                         await send(socket, Pong(t=t))
+                    case Join(session=sid):
+                        joined = live.by_id.get(sid)
+                        if joined is None:
+                            await send(socket, ErrorMessage(message="no such session"))
+                        else:
+                            joined.subscribers.add(socket)
+                            await send(socket, live_sessions.joined(joined))
+                    case Leave(session=sid):
+                        if sid in live.by_id:
+                            live.by_id[sid].subscribers.discard(socket)
         except WebSocketDisconnect:
             pass
         finally:
             hub.sockets.discard(socket)
+            live_sessions.leave_all(live, socket)
 
+    app.include_router(nfl_router(session, live, monotonic, sleep))
     app.openapi = lambda: openapi_with_messages(app)
     return app
 

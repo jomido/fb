@@ -4,6 +4,8 @@
       "ClientMessage": {
         "discriminator": {
           "mapping": {
+            "join": "#/components/schemas/Join",
+            "leave": "#/components/schemas/Leave",
             "ping": "#/components/schemas/Ping"
           },
           "propertyName": "type"
@@ -11,8 +13,87 @@
         "oneOf": [
           {
             "$ref": "#/components/schemas/Ping"
+          },
+          {
+            "$ref": "#/components/schemas/Join"
+          },
+          {
+            "$ref": "#/components/schemas/Leave"
           }
         ]
+      },
+      "ErrorMessage": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ErrorMessage",
+        "type": "object"
+      },
+      "GameOut": {
+        "description": "A selected game, without its result.",
+        "properties": {
+          "away": {
+            "$ref": "#/components/schemas/TeamOut"
+          },
+          "home": {
+            "$ref": "#/components/schemas/TeamOut"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "season": {
+            "title": "Season",
+            "type": "integer"
+          },
+          "stadium": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stadium"
+          },
+          "stage": {
+            "enum": [
+              "regular",
+              "playoff",
+              "championship"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ref",
+          "season",
+          "week",
+          "stage",
+          "home",
+          "away"
+        ],
+        "title": "GameOut",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -60,6 +141,44 @@
         "title": "Hello",
         "type": "object"
       },
+      "Join": {
+        "properties": {
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "join",
+            "default": "join",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "Join",
+        "type": "object"
+      },
+      "Leave": {
+        "properties": {
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "leave",
+            "default": "leave",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "Leave",
+        "type": "object"
+      },
       "Ping": {
         "properties": {
           "t": {
@@ -77,6 +196,270 @@
           "t"
         ],
         "title": "Ping",
+        "type": "object"
+      },
+      "PlayEvent": {
+        "properties": {
+          "play": {
+            "$ref": "#/components/schemas/PlayOut"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "play",
+            "default": "play",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "play"
+        ],
+        "title": "PlayEvent",
+        "type": "object"
+      },
+      "PlayOut": {
+        "properties": {
+          "away_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Score"
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance"
+          },
+          "down": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down"
+          },
+          "home_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Score"
+          },
+          "home_wp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Wp"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerRole"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "possession": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Possession"
+          },
+          "qtr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtr"
+          },
+          "scoring": {
+            "title": "Scoring",
+            "type": "boolean"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "yardline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yardline"
+          },
+          "yards": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yards"
+          }
+        },
+        "required": [
+          "seq",
+          "qtr",
+          "clock",
+          "down",
+          "distance",
+          "yardline",
+          "possession",
+          "kind",
+          "text",
+          "yards",
+          "scoring",
+          "home_score",
+          "away_score",
+          "home_wp",
+          "players"
+        ],
+        "title": "PlayOut",
+        "type": "object"
+      },
+      "PlayerOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Number"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          }
+        },
+        "required": [
+          "ref",
+          "side",
+          "name",
+          "short"
+        ],
+        "title": "PlayerOut",
+        "type": "object"
+      },
+      "PlayerRole": {
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "role"
+        ],
+        "title": "PlayerRole",
         "type": "object"
       },
       "Pong": {
@@ -165,9 +548,14 @@
       "ServerMessage": {
         "discriminator": {
           "mapping": {
+            "error": "#/components/schemas/ErrorMessage",
             "hello": "#/components/schemas/Hello",
+            "play": "#/components/schemas/PlayEvent",
             "pong": "#/components/schemas/Pong",
-            "save_written": "#/components/schemas/SaveWritten"
+            "save_written": "#/components/schemas/SaveWritten",
+            "session": "#/components/schemas/SessionJoined",
+            "session_ended": "#/components/schemas/SessionEnded",
+            "speed": "#/components/schemas/SpeedChanged"
           },
           "propertyName": "type"
         },
@@ -180,8 +568,202 @@
           },
           {
             "$ref": "#/components/schemas/Pong"
+          },
+          {
+            "$ref": "#/components/schemas/SessionJoined"
+          },
+          {
+            "$ref": "#/components/schemas/PlayEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SpeedChanged"
+          },
+          {
+            "$ref": "#/components/schemas/SessionEnded"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorMessage"
           }
         ]
+      },
+      "SessionEnded": {
+        "properties": {
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "session_ended",
+            "default": "session_ended",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "SessionEnded",
+        "type": "object"
+      },
+      "SessionIn": {
+        "properties": {
+          "game": {
+            "title": "Game",
+            "type": "string"
+          },
+          "speed": {
+            "default": 1.0,
+            "title": "Speed",
+            "type": "number"
+          },
+          "trim": {
+            "default": false,
+            "title": "Trim",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "game"
+        ],
+        "title": "SessionIn",
+        "type": "object"
+      },
+      "SessionJoined": {
+        "description": "Sent on join: the session, its roster, and every play so far (never one ahead).",
+        "properties": {
+          "plays": {
+            "items": {
+              "$ref": "#/components/schemas/PlayOut"
+            },
+            "title": "Plays",
+            "type": "array"
+          },
+          "roster": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerOut"
+            },
+            "title": "Roster",
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionOut"
+          },
+          "type": {
+            "const": "session",
+            "default": "session",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "roster",
+          "plays"
+        ],
+        "title": "SessionJoined",
+        "type": "object"
+      },
+      "SessionOut": {
+        "properties": {
+          "emitted": {
+            "title": "Emitted",
+            "type": "integer"
+          },
+          "ended": {
+            "title": "Ended",
+            "type": "boolean"
+          },
+          "game": {
+            "$ref": "#/components/schemas/GameOut"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "plays_total": {
+            "title": "Plays Total",
+            "type": "integer"
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number"
+          },
+          "trim": {
+            "title": "Trim",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "game",
+          "speed",
+          "trim",
+          "plays_total",
+          "emitted",
+          "ended"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "SessionPatch": {
+        "properties": {
+          "speed": {
+            "title": "Speed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "speed"
+        ],
+        "title": "SessionPatch",
+        "type": "object"
+      },
+      "SpeedChanged": {
+        "properties": {
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number"
+          },
+          "type": {
+            "const": "speed",
+            "default": "speed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "speed"
+        ],
+        "title": "SpeedChanged",
+        "type": "object"
+      },
+      "TeamOut": {
+        "properties": {
+          "abbr": {
+            "title": "Abbr",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "nickname": {
+            "title": "Nickname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "nickname",
+          "abbr"
+        ],
+        "title": "TeamOut",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -231,6 +813,28 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/games": {
+      "get": {
+        "operationId": "games_api_games_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GameOut"
+                  },
+                  "title": "Response Games Api Games Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Games"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -355,6 +959,130 @@
           }
         },
         "summary": "Put Save"
+      }
+    },
+    "/api/sessions": {
+      "post": {
+        "operationId": "create_session_api_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Session"
+      }
+    },
+    "/api/sessions/{sid}": {
+      "get": {
+        "operationId": "get_session_api_sessions__sid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session"
+      },
+      "patch": {
+        "operationId": "patch_session_api_sessions__sid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Session"
       }
     }
   }

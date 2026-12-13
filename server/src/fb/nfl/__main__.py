@@ -4,7 +4,7 @@ catalog                     refresh every game since 1999 from nflverse
 candidates [--season N] [--limit N]
                             rank unselected games worth replaying
 select GAME_ID [GAME_ID…]   approve: import plays and select the game
-selected                    list selected games
+selected                    list selected games with their public refs
 """
 
 import argparse
@@ -72,13 +72,14 @@ def main(argv: list[str] | None = None) -> None:
                         now=datetime.now(UTC),
                         banned=banned,
                     )
-                    print(f"selected {game_id}: {n} plays")
+                    session.refresh(game)
+                    print(f"selected {game_id} as {game.ref}: {n} plays  (open /?game={game.ref})")
             case "selected":
                 teams = {f.key: f for f in session.exec(select(Franchise))}
                 for g in session.exec(
                     select(CatalogGame).where(CatalogGame.selected).order_by(CatalogGame.gameday)
                 ):
-                    print(f"{g.game_id:<16} {_label(g, teams)}")
+                    print(f"{g.ref or '-':<12} {g.game_id:<16} {_label(g, teams)}")
 
 
 if __name__ == "__main__":

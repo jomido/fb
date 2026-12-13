@@ -5,6 +5,8 @@ for any id seen for the first time, and an existing name (generated or
 curated) is never changed.
 """
 
+import secrets
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -137,6 +139,7 @@ def import_game(
     roster_rows: list[Row],
     now: datetime,
     banned: frozenset[str] = frozenset(),
+    make_ref: Callable[[], str] = lambda: secrets.token_hex(6),
 ) -> int:
     """Replace a catalog game's plays, create everyone in it, select it. Returns plays imported."""
     game = session.get(CatalogGame, game_id)
@@ -159,6 +162,7 @@ def import_game(
     session.add_all(parts)
     game.selected = True
     game.plays_imported_at = now
+    game.ref = game.ref or make_ref()
     session.add(game)
     session.commit()
     return len(plays)
