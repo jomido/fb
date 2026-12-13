@@ -57,6 +57,7 @@ const boot = async (): Promise<() => void> => {
       () => null,
     );
     const scene = createPickerScene({
+      width: stage.width,
       height: stage.height,
       keys,
       games,

@@ -6,7 +6,7 @@
  */
 
 import { Container } from 'pixi.js';
-import type { Keys } from '../core/keys';
+import { type Keys, clearKeys } from '../core/keys';
 import { createRng } from '../core/rng';
 import type { GameWorld } from '../ecs/events';
 import { type System, runSystems } from '../ecs/system';
@@ -21,6 +21,8 @@ import { createWorld } from '../ecs/world';
 import type { Inbox } from '../net/inbox';
 import type { NetEvent } from '../net/messages';
 import { spawnBouncer, spawnPlayer } from './prefabs';
+import { DEMO_HELP, LIVE_HELP } from '../ui/help';
+import { createHelpOverlay } from '../ui/overlay';
 import type { Scene } from './scene';
 
 export type PlayDeps = {
@@ -69,9 +71,14 @@ export const createPlayScene = ({
     render,
   ];
 
+  const help = createHelpOverlay(keys, width, height, live ? LIVE_HELP : DEMO_HELP);
+  container.addChild(help.view);
+
   return {
     container,
     step: (dt) => {
+      // The game runs on under the help; only the demo player waits.
+      if (help.step() && !live) clearKeys(keys);
       runSystems(systems, dt);
       world.endStep();
     },

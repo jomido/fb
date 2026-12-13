@@ -1,7 +1,7 @@
 /**
  * What the bare URL shows: the selected games, up/down to choose, left/right
- * for pace, T to cut dead time, Enter to watch (or click a game). Starting a
- * game is the shell's `start(search)`, which navigates.
+ * for pace, T to cut dead time, Enter to watch (or click a game), ? for help.
+ * Starting a game is the shell's `start(search)`, which navigates.
  */
 
 import { Container } from 'pixi.js';
@@ -21,9 +21,12 @@ import {
   toggleTrim,
   windowStart,
 } from '../live/picker';
+import { PICKER_HELP } from '../ui/help';
+import { createHelpOverlay } from '../ui/overlay';
 import type { Scene } from './scene';
 
 export type PickerDeps = {
+  width: number;
   height: number;
   keys: Keys;
   /** null: the server could not be reached. */
@@ -41,7 +44,13 @@ type Row = { normal: Label; lit: Label };
 const OFFLINE_HINT =
   "Can't reach the game server.\n\nStart both halves with  vp run dev\nthen reload this page.";
 
-export const createPickerScene = ({ height, keys, games: found, start }: PickerDeps): Scene => {
+export const createPickerScene = ({
+  width,
+  height,
+  keys,
+  games: found,
+  start,
+}: PickerDeps): Scene => {
   const games = found ?? [];
   const container = new Container();
   const rowsFit = Math.floor((height - LIST_TOP - MARGIN * 2) / m5x7.lineHeight);
@@ -49,18 +58,18 @@ export const createPickerScene = ({ height, keys, games: found, start }: PickerD
 
   const title = createLabel(m6x11, 'Pick a game', { color: ramp('ash', 4) });
   title.view.position.set(MARGIN, MARGIN);
-  const help = createLabel(
+  const hint = createLabel(
     m5x7,
     games.length ? 'up/down  choose      enter  watch' : found ? EMPTY_HINT : OFFLINE_HINT,
     {
       color: ramp('ash', 2),
     },
   );
-  help.view.position.set(MARGIN, games.length ? height - MARGIN - m5x7.lineHeight * 2 : LIST_TOP);
+  hint.view.position.set(MARGIN, games.length ? height - MARGIN - m5x7.lineHeight * 2 : LIST_TOP);
   const pace = createLabel(m5x7, '', { color: ramp('olive', 4) });
   pace.view.position.set(MARGIN, height - MARGIN - m5x7.lineHeight);
   pace.view.visible = games.length > 0;
-  container.addChild(title.view, help.view, pace.view);
+  container.addChild(title.view, hint.view, pace.view);
 
   const rows: Row[] = Array.from({ length: Math.min(rowsFit, games.length) }, (_, i) => {
     const row: Row = {
@@ -98,10 +107,14 @@ export const createPickerScene = ({ height, keys, games: found, start }: PickerD
     if (search) start(search);
   };
 
+  const help = createHelpOverlay(keys, width, height, PICKER_HELP);
+  container.addChild(help.view);
+
   paint();
   return {
     container,
     step: () => {
+      if (help.step()) return;
       const before = picker;
       if (justPressed(keys, 'ArrowUp', 'KeyW')) picker = moveCursor(picker, -1);
       if (justPressed(keys, 'ArrowDown', 'KeyS')) picker = moveCursor(picker, 1);
