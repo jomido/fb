@@ -9,11 +9,16 @@ import type { Legend } from '../../gfx/pixmap';
 import { ARROWS } from './arrows';
 import { BLUEBELLS } from './bluebells';
 import { BLUEBIRDS } from './bluebirds';
+import { CAPTAINS } from './captains';
 import { CROWS } from './crows';
+import { DIGGERS } from './diggers';
+import { ELECTRONS } from './electrons';
+import { FAUNS } from './fauns';
 import { FORKS } from './forks';
 import { KINGS } from './kings';
 import { LAMBS } from './lambs';
 import { MANATEES } from './manatees';
+import { RASCALS } from './rascals';
 import { SPOTS } from './spots';
 import { SWORDS } from './swords';
 import { TIGERS } from './tigers';
@@ -47,4 +52,9 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
   BLU: BLUEBELLS,
   SPO: SPOTS,
   ARR: ARROWS,
+  RAS: RASCALS,
+  FAU: FAUNS,
+  ELE: ELECTRONS,
+  CAP: CAPTAINS,
+  DIG: DIGGERS,
 };
