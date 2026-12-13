@@ -9,7 +9,10 @@ import { LOGOS, LOGO_BUDGET, LOGO_SIZE } from './logos/logo';
 // Only fictional abbreviations and nicknames are compared; nothing from it is imported by the client.
 const CURATED = new URL('../../../server/curated/teams.json', import.meta.url);
 const curated = Object.values(
-  JSON.parse(readFileSync(CURATED, 'utf8')) as Record<string, { nickname: string; abbr: string }>,
+  JSON.parse(readFileSync(CURATED, 'utf8')) as Record<
+    string,
+    { city: string; nickname: string; abbr: string }
+  >,
 );
 
 const rampOf = (c: number): RampName =>
@@ -18,8 +21,9 @@ const rampOf = (c: number): RampName =>
 describe.each(Object.entries(LOGOS))('logo %s', (abbr, logo) => {
   const map = parsePixmap(logo.rows, logo.legend);
 
-  it('belongs to a current team, by abbreviation and nickname', () => {
-    expect(curated.find((t) => t.abbr === abbr)?.nickname).toBe(logo.nickname);
+  it('belongs to a current team, by abbreviation, city and nickname', () => {
+    const team = curated.find((t) => t.abbr === abbr);
+    expect([team?.city, team?.nickname]).toEqual([logo.city, logo.nickname]);
   });
 
   it(`is ${LOGO_SIZE}x${LOGO_SIZE}`, () => {

@@ -17,4 +17,9 @@ export const NEUTRALS: readonly RampName[] = ['ink', 'ash'];
 
 export const TEAM_COLOURS: Readonly<Record<string, TeamColours>> = {
   BBB: { primary: 'sky', secondary: 'clay' },
+  TIG: { primary: 'flame', secondary: 'leaf' },
+  KIN: { primary: 'plum', secondary: 'flame' },
+  LAM: { primary: 'rose', secondary: 'leaf' },
+  SWO: { primary: 'brick', secondary: 'flame' },
+  FOR: { primary: 'clay', secondary: 'olive' },
 };

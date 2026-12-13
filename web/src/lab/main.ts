@@ -3,10 +3,12 @@
  * in the game. `vp dev`, then /lab.html. The production build takes only
  * index.html, so nothing here reaches players.
  *
- * Shows each team logo at whole multiples of the device pixel (as the stage
- * scales), on backgrounds the game will put it on, with a grayscale toggle
- * for the value check and the colours it uses. ?team=<abbr> picks one; G
- * toggles grayscale. Plain DOM and 2D canvas: a quarantined view, not the game.
+ * The front page is every team logo in a grid at its smallest size (one
+ * device pixel per art pixel), under the team's city and nickname. Clicking
+ * one (?team=<abbr>) shows it in detail: whole multiples of the device pixel
+ * (as the stage scales), on backgrounds the game will put it on, with the
+ * colours it uses. G toggles grayscale everywhere, for the value check.
+ * Plain DOM and 2D canvas: a quarantined view, not the game.
  */
 
 import { RAMPS, type RampName, ramp } from '../gfx/palette';
@@ -82,22 +84,64 @@ const swatch = (c: number, label: string): HTMLElement => {
   return row;
 };
 
-const render = (root: HTMLElement, abbr: string): void => {
+const ART = 'art';
+
+const link = (href: string): HTMLAnchorElement => {
+  const a = el('a', { color: 'inherit', textDecoration: 'none' });
+  a.href = href;
+  return a;
+};
+
+/** Every logo at its smallest, each under its city (small, quiet) and nickname (larger, bright). */
+const renderGrid = (root: HTMLElement): void => {
+  const grid = el('div', {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+    gap: '16px',
+  });
+  grid.id = ART;
+  for (const [abbr, logo] of Object.entries(LOGOS)) {
+    const card = link(`?team=${abbr}`);
+    Object.assign(card.style, {
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '2px',
+      padding: '12px 8px',
+      background: css(ramp('ink', 0)),
+    });
+    card.append(
+      el('div', { fontSize: '11px', color: css(ramp('ash', 2)) }, logo.city),
+      el(
+        'div',
+        { fontSize: '15px', fontWeight: 'bold', color: css(ramp('ash', 4)) },
+        logo.nickname,
+      ),
+      el('div', { height: '8px' }),
+      drawMap(parsePixmap(logo.rows, logo.legend), 1),
+    );
+    grid.append(card);
+  }
+  const head = el('h1', { fontSize: '18px', margin: '0 0 4px' }, 'Team logos');
+  const sub = el(
+    'div',
+    { marginBottom: '12px', color: css(ramp('ash', 2)) },
+    `${Object.keys(LOGOS).length} logos at one device pixel per art pixel · click one for detail · G toggles grayscale`,
+  );
+  root.append(head, sub, grid);
+};
+
+const renderDetail = (root: HTMLElement, abbr: string): void => {
   const logo = LOGOS[abbr]!;
   const map = parsePixmap(logo.rows, logo.legend);
   const team = TEAM_COLOURS[abbr];
-  root.replaceChildren();
 
-  const nav = el('div', { display: 'flex', gap: '12px', marginBottom: '16px' });
-  for (const [k, other] of Object.entries(LOGOS)) {
-    const a = el('a', { color: css(ramp('ash', 3)), textAlign: 'center' });
-    a.href = `?team=${k}`;
-    a.append(drawMap(parsePixmap(other.rows, other.legend), 1), el('div', {}, k));
-    nav.append(a);
-  }
+  const back = link('?');
+  Object.assign(back.style, { color: css(ramp('ash', 3)), display: 'block', marginBottom: '12px' });
+  back.textContent = '< all teams';
 
   const art = el('div', {});
-  art.id = 'art';
+  art.id = ART;
   for (const [name, bg] of BACKDROPS) {
     const row = el('div', {
       display: 'flex',
@@ -118,13 +162,17 @@ const render = (root: HTMLElement, abbr: string): void => {
   info.append(el('div', { fontWeight: 'bold' }, `${used.length} colours`));
   for (const [c, n] of used) info.append(swatch(c, `${homeOf(c)}: ${n} px`));
 
-  const head = el('h1', { fontSize: '18px', margin: '0 0 4px' }, `${logo.nickname} (${abbr})`);
+  const head = el(
+    'h1',
+    { fontSize: '18px', margin: '0 0 4px' },
+    `${logo.city} ${logo.nickname} (${abbr})`,
+  );
   const sub = el(
     'div',
     { marginBottom: '12px', color: css(ramp('ash', 2)) },
     `team colours: ${team ? `${team.primary} / ${team.secondary}` : 'none'} · scales are device pixels per art pixel (×${SCALES.join(', ×')}) · G toggles grayscale`,
   );
-  root.append(nav, head, sub, art, info);
+  root.append(back, head, sub, art, info);
 };
 
 const main = (): void => {
@@ -137,14 +185,14 @@ const main = (): void => {
   });
   const root = el('div');
   document.body.append(root);
-  const keys = Object.keys(LOGOS);
   const asked = new URLSearchParams(location.search).get('team')?.toUpperCase() ?? '';
-  render(root, keys.includes(asked) ? asked : keys[0]!);
+  if (asked in LOGOS) renderDetail(root, asked);
+  else renderGrid(root);
   let gray = false;
   addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'g') return;
     gray = !gray;
-    const art = document.getElementById('art');
+    const art = document.getElementById(ART);
     if (art) art.style.filter = gray ? 'grayscale(1)' : '';
   });
 };

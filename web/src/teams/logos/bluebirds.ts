@@ -7,6 +7,7 @@ import { ramp } from '../../gfx/palette';
 import type { Logo } from './logo';
 
 export const BLUEBIRDS: Logo = {
+  city: 'Boston',
   nickname: 'Bluebirds',
   legend: {
     k: ramp('ink', 0), // outline, eye
