@@ -7,6 +7,8 @@
  *     640x360 window (the camera's view);
  *   - the playground: one player follows the pointer, so turning and
  *     striding can be judged; keys start the one-shot actions.
+ *   - markers: the discs that stand in for players at 5 and 8 px per yard,
+ *     and the formation on the field at each.
  * Pick team, opponent, build, skin, hand and scale from the bar; G toggles
  * grayscale. Composited here in plain 2D canvas: shadows step the grass
  * under them one darker along its ramp (pixel-art.md 4), never alpha.
@@ -18,6 +20,7 @@ import { darker, ramp } from '../gfx/palette';
 import type { Pixmap } from '../gfx/pixmap';
 import { ANCHOR, FACINGS, type Facing } from '../players/body';
 import { type Kit, SKINS, type Side, kitFor } from '../players/kit';
+import { MARKER_LEVELS, type MarkerLevel, drawMarker } from '../players/markers';
 import { CELL, type Lit } from '../players/light';
 import {
   STRIDE_PX,
@@ -70,7 +73,8 @@ export const playerOptions = (params: URLSearchParams): Options => {
 const rgba = (c: number): number =>
   (0xff000000 | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)) >>> 0;
 
-type Placed = { lit: Lit; x: number; y: number };
+/** Something drawn at (x, y): a sprite (anchor ANCHOR) or a marker (its own anchor). */
+type Placed = { lit: Pick<Lit, 'pixmap' | 'shadow'>; anchor?: number; x: number; y: number };
 
 /**
  * A window of `w` x `h` art px onto a ground pixmap at (gx, gy), shown at
@@ -89,7 +93,9 @@ const createView = (
   const shaded = new Uint32Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const c = ground.pixels[(gy + y) * ground.width + gx + x] ?? ramp('ink', 0);
+      const [fx, fy] = [gx + x, gy + y];
+      const inside = fx >= 0 && fy >= 0 && fx < ground.width && fy < ground.height;
+      const c = (inside ? ground.pixels[fy * ground.width + fx] : null) ?? ramp('ink', 0);
       base[y * w + x] = rgba(c);
       shaded[y * w + x] = rgba(darker(c));
     }
@@ -111,15 +117,16 @@ const createView = (
     canvas,
     draw: (sprites) => {
       out.set(base);
-      for (const { lit, x, y } of sprites)
+      for (const { lit, x, y, anchor = ANCHOR } of sprites)
         for (const [sx, sy] of lit.shadow) {
-          const [px, py] = [x - ANCHOR + sx, y - ANCHOR + sy];
+          const [px, py] = [x - anchor + sx, y - anchor + sy];
           if (px >= 0 && py >= 0 && px < w && py < h) out[py * w + px] = shaded[py * w + px]!;
         }
-      for (const { lit, x, y } of sprites)
+      for (const { lit, x, y, anchor = ANCHOR } of sprites)
         lit.pixmap.pixels.forEach((c, i) => {
           if (c === null) return;
-          const [px, py] = [x - ANCHOR + (i % CELL), y - ANCHOR + Math.floor(i / CELL)];
+          const pw = lit.pixmap.width;
+          const [px, py] = [x - anchor + (i % pw), y - anchor + Math.floor(i / pw)];
           if (px >= 0 && py >= 0 && px < w && py < h) out[py * w + px] = rgba(c);
         });
       sctx.putImageData(image, 0, 0);
@@ -273,6 +280,8 @@ const DEFENSE: readonly Spot[] = [
   { yards: [12, 5], build: 'light', state: 'idle', facing: 'SW', skin: 2 },
 ];
 const LOS = 35;
+/** Where a field that fits the frame sits, as on the field page: room above for the scoreboard. */
+const MARKER_FIELD_Y = 64;
 
 const fieldWindow = (
   o: Options,
@@ -324,6 +333,70 @@ const formation = (o: Options, ground: Pixmap, steps: Step[]): HTMLElement => {
     );
   });
   return view.canvas;
+};
+
+/** The formation as markers, on the field drawn at a marker level: the whole field at 5, a window at 8. */
+const markerField = (o: Options, level: MarkerLevel): HTMLElement => {
+  const g = fieldGeometry(level);
+  const ground = drawField(g, 1);
+  const fits = ground.width <= GAME_WIDTH;
+  const origin: [number, number] = fits
+    ? [-Math.floor((GAME_WIDTH - ground.width) / 2), -MARKER_FIELD_Y]
+    : [yardX(g, LOS) - 260, midY(g) - GAME_HEIGHT / 2];
+  const view = createView(ground, origin[0], origin[1], GAME_WIDTH, GAME_HEIGHT, o.scale);
+  const other: Side = o.side === 'home' ? 'away' : 'home';
+  const teams: [readonly Spot[], string, Side][] = [
+    [OFFENSE, o.team, o.side],
+    [DEFENSE, o.opponent, other],
+  ];
+  view.draw(
+    teams.flatMap(([spots, team, side]) =>
+      spots.map((s) => {
+        const m = drawMarker(
+          { level, build: s.build, facing: s.facing, ball: s.state === 'underCenter' },
+          kitFor(TEAM_COLOURS[team]!, side, 0),
+        );
+        return {
+          lit: m,
+          anchor: m.anchor,
+          x: Math.round(yardX(g, LOS) + s.yards[0] * level) - origin[0],
+          y: Math.round(midY(g) + s.yards[1] * level) - origin[1],
+        };
+      }),
+    ),
+  );
+  return view.canvas;
+};
+
+/** Every marker for the picked team: each level, build and facing, without and with the ball. */
+const markerSheet = (o: Options, ground: Pixmap): HTMLElement => {
+  const box = el('div', { display: 'flex', flexDirection: 'column', gap: '4px' });
+  const g = fieldGeometry(YARD);
+  const kits: [string, Kit][] = (['home', 'away'] as Side[]).map((side) => [
+    `${o.team} ${side}`,
+    kitFor(TEAM_COLOURS[o.team]!, side, 0),
+  ]);
+  const step = 14;
+  for (const [label, kit] of kits)
+    for (const level of MARKER_LEVELS) {
+      const row = el('div', { display: 'flex', alignItems: 'center', gap: '12px' });
+      const placed: Placed[] = [];
+      let x = 8;
+      for (const ball of [false, true])
+        for (const build of Object.keys(BUILDS) as BuildName[]) {
+          for (const facing of level === 8 ? FACINGS : (['E'] as const)) {
+            const m = drawMarker({ level, build, facing, ball }, kit);
+            placed.push({ lit: m, anchor: m.anchor, x, y: 9 });
+            x += step;
+          }
+          x += 6;
+        }
+      const view = createView(ground, yardX(g, 46) + 4, midY(g) - 100, x, 18, o.scale);
+      view.draw(placed);
+      row.append(el('span', { minWidth: '150px' }, `${label}, ${level} px/yd`), view.canvas);
+      box.append(row);
+    }
+  return box;
 };
 
 const ACTIONS: Readonly<Record<string, StateName>> = {
@@ -459,6 +532,15 @@ export const renderPlayers = (root: HTMLElement, o: Options): void => {
       'the player follows the pointer: watch the turns sweep through each facing · B ball on/off · T throw · H hand off · K take a handoff · C catch',
     ),
     playground(o, ground, kit, steps),
+    ...heading(
+      'Markers',
+      'players at the far zoom levels: a disc in the kit (jersey with a trim dot; the ball colour for the carrier) · at 8 px per yard lit, larger for linemen, with a nub for the facing · plain at 5 · light, normal, heavy; then the same carrying the ball',
+    ),
+    markerSheet(o, ground),
+    ...heading('Formation at 5 px per yard', 'the whole field in the frame'),
+    markerField(o, 5),
+    ...heading('Formation at 8 px per yard', 'a window onto the field'),
+    markerField(o, 8),
     ...heading('Still to draw', 'the second list'),
     el('div', { columns: '2', maxWidth: '520px' }, LATER.join(' · ')),
   );
