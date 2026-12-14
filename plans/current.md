@@ -698,3 +698,6 @@ waits for a Pixi filter (its own slice).
   A build in an older shape no longer reads (its `break` moments): the
   server crashed at start resuming a session on one. reads.readable now
   skips it (the session is gone; the game needs `fb build --all`).
+- 2026-12-14: the glow was scale times too big, and drifted down and right:
+  Pixi did not honour the texture's resolution. The sprite is now scaled
+  by 1/scale. Checked at device scale 2 (the stage at 3x), not only at 1x.

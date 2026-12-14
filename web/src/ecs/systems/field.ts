@@ -50,7 +50,7 @@ export const unitKits = (
  * never a blend. A down it cannot draw yet (no call: a kick, a fumble) is marked by the
  * last drawn down's players back where they were set, celebrating while the ball is live
  * (plays/celebrate.ts). Nothing shows before the first down drawn. The carrier's halo
- * glows (gfx/glow.ts): a texture at the stage's whole-number scale, so at device pixels,
+ * glows (gfx/glow.ts): a texture at the stage's whole-number scale, shown at 1/scale, so on device pixels,
  * added over the field and breathing once a second.
  */
 export const fieldSystem = (
@@ -97,7 +97,6 @@ export const fieldSystem = (
         resource: bytes,
         width: g.width,
         height: g.height,
-        resolution: scale,
         format: 'rgba8unorm',
         alphaMode: 'premultiplied-alpha',
         scaleMode: 'nearest',
@@ -193,6 +192,8 @@ export const fieldSystem = (
       if (halo) {
         const scale = Math.max(1, Math.round(layer.worldTransform.a));
         glow.texture = glowTexture(halo.pixmap, scale);
+        // The texture is in device px; the layer is scaled to art px, so undo that here.
+        glow.scale.set(1 / scale);
         glow.position.set(halo.x - GLOW_REACH, halo.y - GLOW_REACH);
         glow.alpha = glowAlpha(breathAt(t));
       }
