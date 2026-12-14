@@ -18,6 +18,7 @@ from fb.nfl.call import (
     PartialPlayer,
     PlayCall,
     Pressure,
+    Protect,
     QbLocation,
     Sack,
     Spot,
@@ -202,6 +203,28 @@ def test_kneel_spike_and_fouls() -> None:
                         players=ALL_22, dropback=False))  # fmt: skip
     flag, before = late.beats[-1], late.beats[-2]
     assert isinstance(flag, Foul) and isinstance(before, Tackle) and flag.t > before.t
+
+
+def test_a_hold_by_a_blocker_on_a_free_man_happens_while_the_ball_is_live() -> None:
+    plain = done(PASS)
+    holder = next(
+        who for who in ("lt", "lg", "c", "rg", "rt")
+        if getattr(plain.assignments[slot_of(PASS, who)], "on", None)
+    )  # fmt: skip
+    hold = beat("foul", who=[holder], foul="offensive holding", dead=False)
+    held = done(PASS.model_copy(update={"beats": [*PASS.beats, hold]}))
+    flag = next(b for b in held.beats if isinstance(b, Foul))
+    throw = next(b for b in held.beats if isinstance(b, Throw))
+    job = held.assignments[flag.by]
+    assert isinstance(job, Protect) and job.on
+    assert 0.9 <= flag.t <= throw.t - 0.3 and held.beats.index(flag) < held.beats.index(throw)
+    # A holder whose man makes the tackle: no grab, so the flag waits for the end, as before.
+    tackler = done(partial(*RUN.beats, beat("foul", who=["rg"], foul="offensive holding",
+                   dead=False), players=ALL_22, dropback=False))  # fmt: skip
+    rg = tackler.assignments[slot_of(RUN, "rg")]
+    tackle = next(b for b in tackler.beats if isinstance(b, Tackle))
+    if isinstance(rg, Block) and rg.on in tackle.by:
+        assert isinstance(tackler.beats[-1], Foul)
 
 
 def test_the_same_seed_gives_the_same_call_and_another_seed_another() -> None:

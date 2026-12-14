@@ -27,9 +27,8 @@ milestone 2, the server side. Suggested order:
    measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
    Milestone 2 is done but for the fill item under milestone 1. The 2023
    timing gap is mostly closed (94.6% clean; see the log). Now:
-   milestone 3 is done (see its section). Next: the milestone 2 fill
-   (F2, F3 under milestone 1), then milestone 4 (feats of heroism),
-   then the Later list (kicks first).
+   milestone 3 and the milestone 2 fill are done. Next: milestone 4
+   (feats of heroism), then the Later list (kicks first).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -215,7 +214,7 @@ for a deep bomb).
       unbalance their man and break through toward their target; a block
       marked `finish: 'pancake'` drives its man back and puts him down
 - [x] Jon's look at decided bouts: good, committed (2026-12-13)
-- [ ] Milestone 2 fill: infer more results from the record (a pancake on
+- [x] Milestone 2 fill: infer more results from the record (a pancake on
       a long run; a rusher winning without a sack when `qb_hit` or
       `was_pressure` says so; a beaten blocker who grabs, for holding)
   - [x] F1 a run of 10 yd or more has the block on the lineman nearest
@@ -224,7 +223,8 @@ for a deep bomb).
   - [x] F2 a rusher beats his man and reaches the passer as he throws
         (`qb_hit`), or closes on him (`was_pressure`), without a sack
         (2026-12-14: a `pressure` beat; lab pass-hit, pass-pressure)
-  - [ ] F3 a holding foul on a blocker: beaten, he grabs his man
+  - [x] F3 a holding foul on a blocker: beaten, he grabs his man
+        (2026-12-14: a `grab` pose; lab example holding; build v13)
 
 ### 2. Server: evidence and completion (Python)
 
@@ -766,3 +766,22 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   beaten blocker on a pass now follows the ball (the contract's idle check
   found him standing). 12 of 121 contract plays have one. Still build v12
   (F1 not yet committed).
+- 2026-12-14: F3, holding. A hold by a blocker on a man the play doesn't
+  otherwise need (not a tackler, sacker or presser) is placed while the
+  ball is live: between 0.9 s and 0.3 s before the throw, scramble, sack
+  or end (`complete.holding`), where the record put it after the play.
+  choreo.ts: the bout ends at the foul; the rusher slips half past him
+  (SLIP, 30 ticks) and strains after the ball, the blocker sits back on his
+  jersey in a new `grab` pose, both to the whistle. A holder with no man
+  keeps the flag after the play, as before. Found on the way: a named
+  fouler was looked up on the defense only, so an offensive foul went to
+  a random tackle or guard (intentional grounding on a defensive tackle);
+  a foul's man is now found on either side. Build v13.
+- 2026-12-14: the flag made obvious (Jon). plays/flag.ts: a streak behind
+  a flag in flight at every zoom, about 64 px on screen, gold at the flag
+  and darker behind (the ring's trail colours), 2 px thick at 16; at 5 and
+  8 px per yard the flag is a gold square outlined in ink (it was not drawn
+  there at all); its thrower wears a blinking halo in the flag's colour for
+  2.5 s from the throw (blinking, so never taken for the carrier's). The
+  flag now flies from where the official is at the throw to where the
+  fouler is (it flew between where they had lined up).

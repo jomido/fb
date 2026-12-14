@@ -120,6 +120,7 @@ const BUSY = new Set([
   'catch',
   'throw',
   'offBalance',
+  'grab',
   'snap',
   'kneel',
   'spike',

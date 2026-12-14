@@ -15,6 +15,8 @@
  * - **Possession:** whoever has the ball is circled by it, under everyone,
  *   and wears a gold halo just under his drawing; the halo is returned so a
  *   shell can glow it (players/possession.ts).
+ * - **Flags:** a flag in flight trails a streak at every level, is a small
+ *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
  * - **Direction:** a call sees the field from its offense, going right. A
  *   down going `left` is turned half round: positions and facings, never the
  *   art (pixel-art.md: no engine rotation or mirroring on lit art).
@@ -50,6 +52,7 @@ import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
 import { choreograph } from './choreo';
+import { flagMarker, streakPixmap, streakPoints, thrower } from './flag';
 import { type ActionStrip, sample } from './strip';
 
 /** The zoom levels, px per yard (field/field.ts FIELD_SCALES): discs at 5 and 8, players at 16. */
@@ -173,6 +176,16 @@ const haloLit = (pixmap: Pixmap): Placed['lit'] => {
   return lit;
 };
 const markers = new Map<string, Marker>();
+const flagLits = new Map<number, Placed['lit'] & { anchor: number }>();
+const flagLit = (zoom: number): Placed['lit'] & { anchor: number } => {
+  let lit = flagLits.get(zoom);
+  if (!lit) {
+    const pixmap = flagMarker(zoom);
+    lit = { pixmap, shadow: [], anchor: Math.floor(pixmap.width / 2) };
+    flagLits.set(zoom, lit);
+  }
+  return lit;
+};
 const pointerLits = new Map<string, Placed['lit']>();
 
 type Level = {
@@ -239,6 +252,30 @@ export const createDownView = (o: DownViewOptions): DownView => {
     return { lit, anchor: anchor + 1, x, y, depth: depth - 0.001 };
   };
 
+  /** The official who threw a flag, while his blink is on: the halo, not glowed. */
+  const blink = (pixmap: Pixmap, anchor: number, x: number, y: number, depth: number) => ({
+    lit: haloLit(pixmap),
+    anchor: anchor + 1,
+    x,
+    y,
+    depth: depth - 0.001,
+  });
+  /** The streak behind a flag, on top of everything (its top left is its place). */
+  const streakAt = (
+    flag: Now['flags'][number]['flag'],
+    ticks: number,
+    zoom: Zoom,
+    toPx: Level['toPx'],
+    gx: number,
+    gy: number,
+  ): Placed[] => {
+    const px = streakPoints(flag, ticks, zoom).map(([x, y]) => toPx(x, y));
+    const s = streakPixmap(px, zoom === 16);
+    return s
+      ? [{ lit: { pixmap: s.pixmap, shadow: [] }, anchor: 0, x: s.x - gx, y: s.y - gy }]
+      : [];
+  };
+
   /** The closest level, 16 px per yard: the players drawn whole. */
   const spritesAt = (now: Now, { toPx, cam }: Level): Placed[] => {
     const [gx, gy] = cam[now.tick]!;
@@ -272,6 +309,8 @@ export const createDownView = (o: DownViewOptions): DownView => {
       placed.push({ lit, x: x - gx, y: y - gy, depth: y });
       if (track.actor.id === now.ball.holder)
         placed.push(enshrine(lit.pixmap, ANCHOR, x - gx, y - gy, y));
+      if (track.actor.kind === 'official' && thrower(strip.flags, track.actor.id, now.tick))
+        placed.push(blink(lit.pixmap, ANCHOR, x - gx, y - gy, y));
     }
     placed.sort((a, b) => a.depth - b.depth);
     const extra: Placed[] = [];
@@ -293,6 +332,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       });
     }
     for (const { flag, ticks } of now.flags) {
+      extra.push(...streakAt(flag, ticks, 16, toPx, gx, gy));
       const f = flightAt('flag', flag.from, flag.to, 1, ticks);
       const [x, y] = toPx(f.x, f.y);
       extra.push({
@@ -343,6 +383,8 @@ export const createDownView = (o: DownViewOptions): DownView => {
       out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth: y });
       if (track.actor.id === now.ball.holder)
         out.push(enshrine(m.pixmap, m.anchor, x - gx, y - gy, y));
+      if (official && thrower(strip.flags, track.actor.id, now.tick))
+        out.push(blink(m.pixmap, m.anchor, x - gx, y - gy, y));
     }
     out.sort((p, q) => p.depth - q.depth);
     out.unshift(...ringAt(now, zoom, toPx, gx, gy).map((r) => ({ ...r, depth: -Infinity })));
@@ -352,6 +394,15 @@ export const createDownView = (o: DownViewOptions): DownView => {
       const facing = face(b.flight?.facing ?? 'E');
       const m = drawBallMarker(zoom, facing, b.height * HEIGHT_PX, kitOf('offense', 0));
       out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth: y });
+    }
+    for (const { flag, ticks } of now.flags) {
+      out.push(
+        ...streakAt(flag, ticks, zoom, toPx, gx, gy).map((p) => ({ ...p, depth: Infinity })),
+      );
+      const f = flightAt('flag', flag.from, flag.to, 1, ticks);
+      const [x, y] = toPx(f.x, f.y);
+      const lit = flagLit(zoom);
+      out.push({ lit, anchor: lit.anchor, x: x - gx, y: y - gy, depth: Infinity });
     }
     return out;
   };

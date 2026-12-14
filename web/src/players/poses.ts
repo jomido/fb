@@ -1390,6 +1390,28 @@ const SECOND = {
       ];
     },
   },
+  grab: {
+    title: 'holding (beaten, sat back and clutching his man by the jersey)',
+    loop: true,
+    frames: (b) => {
+      const pose = (tug: number): Figure => ({
+        lean: -0.5,
+        head: [1.5, 0.5 * tug],
+        twist: 0.25 * tug,
+        right: { elbow: [5, b.pad + 0.5], hand: [9, 1.3], high: true },
+        left: { elbow: [5, -(b.pad + 0.5)], hand: [8.5, -1.3], high: true },
+        feet: [
+          [-5 + tug, 5],
+          [-3 - tug, -5],
+        ],
+        height: 28,
+      });
+      return [
+        { figure: pose(1), ticks: 12 },
+        { figure: pose(-1), ticks: 12 },
+      ];
+    },
+  },
 } satisfies Record<string, State>;
 
 export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };

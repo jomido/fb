@@ -74,6 +74,7 @@ SPEED = {
 }  # fmt: skip
 PRESSURE_AFTER = 2.0  # a throw this quick left no time to beat a blocker
 HIT_AFTER = 0.25  # a hit lands this long after the throw, once the ball has gone
+HOLD_FROM = 0.9  # a hold comes once the blocks are on
 PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
@@ -536,7 +537,11 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if b is None:
             return []
         ours = b.kind in ("handoff", "throw", "catch") or (b.kind in ENDS and pick_off is not None)
-        unit = set(people_o) if ours else set(people_d)
+        # A foul may be on either side.
+        unit = (
+            set(people_o) | set(people_d) if b.kind == "foul"
+            else set(people_o) if ours else set(people_d)
+        )  # fmt: skip
         return [slot_of[w] for w in b.who if w in slot_of and slot_of[w] in unit]
 
     def nearest(candidates: list[str], to: Point, n: int = 1) -> list[str]:
@@ -782,6 +787,27 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         fact("beats.pressure.hit", True if hitters else None)
         fact("beats.pressure.by", hitters or None)
         return Pressure(t=round(t, 2), by=by, hit=bool(hitters))
+
+    def holding(name: str, by: str) -> tuple[int, float] | None:
+        """A hold by a blocker on a man the rest of the play doesn't need happens
+        while the ball is live, before the throw or the end: where it goes in the
+        beats, and when. The choreographer has him grab his man then (choreo.ts)."""
+        job = jobs.get(by)
+        if "holding" not in name or not isinstance(job, Block | Protect) or not job.on:
+            return None
+        busy = {
+            *(b.by for b in beats if isinstance(b, Sack | Pressure)),
+            *(x for b in beats if isinstance(b, Tackle) for x in b.by),
+        }
+        stops = [b.t for b in beats if isinstance(b, Throw | Scramble | Sack | Pressure)]
+        hi = min(stops or [timed(beats[-1]) or 0.0]) - 0.3
+        if job.on in busy or hi <= HOLD_FROM:
+            return None
+        t = round(rng.uniform(HOLD_FROM, hi), 2)
+        at = next(
+            (i for i, b in enumerate(beats) if (bt := timed(b)) is not None and bt > t), len(beats)
+        )
+        return at, t
 
     def coverage(passing: bool) -> str:
         label = p.look.coverage or (d_pick("coverage", "cover 3") if passing else "cover 3")
@@ -1107,7 +1133,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 fact("beats.incomplete.defended", by_d or None)
     if foul and not presnap:
         by = foul_slot(foul.foul or "foul", slots_named(foul))
-        if p.wiped:
+        held = holding(foul.foul or "foul", by)
+        if held is not None:
+            beats.insert(held[0], Foul(t=held[1], by=by, foul=foul.foul or "foul", dead=False))
+        elif p.wiped:
             # The foul happened during a play we can't see: flag it before the end.
             lo = max((t for b in beats[:-1] if (t := timed(b)) is not None), default=0.3) + 0.1
             hi = max(lo, (timed(beats[-1]) or lo + 0.6) - 0.1)

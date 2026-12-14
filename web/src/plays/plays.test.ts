@@ -189,6 +189,21 @@ describe('the beats are where and when the record says', () => {
     expect(trackOf(s, 'QB').poses.some((p) => p.state === 'tackled')).toBe(false);
   });
 
+  it('holding: beaten, the blocker grabs his man at the foul and keeps him to the whistle', () => {
+    const s = stripOf('holding');
+    const foul = beatOf(
+      EXAMPLES.find((x) => x.id === 'holding')!,
+      'foul',
+    )!;
+    const [rt, de] = [trackOf(s, 'RT'), trackOf(s, 'DE2')];
+    for (let t = tickOf(foul.t); t < s.whistle; t++) {
+      const [o, d] = [rt.poses[t]!, de.poses[t]!];
+      expect(o.state, `tick ${t}`).toBe('grab');
+      expect(Math.hypot(o.x - d.x, o.y - d.y), `tick ${t}`).toBeLessThan(1.8);
+    }
+    expect(s.flags).toHaveLength(1);
+  });
+
   it('a false start stops play before the snap, with a flag', () => {
     const s = stripOf('false-start');
     expect(s.snap).toBeNull();

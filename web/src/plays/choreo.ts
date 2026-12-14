@@ -338,6 +338,9 @@ const ENDS = [
 ] as const;
 type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
 
+/** Ticks a beaten man takes to slip half past the blocker who grabs him (holding). */
+const SLIP = 30;
+
 /** The tick of a time in seconds after the snap. */
 const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 
@@ -529,22 +532,30 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const sacker = sack?.by === rusher;
       const presser = pressure?.by === rusher && pressTick !== null;
       const tackles = tacklers.includes(rusher) && offenseCarries && endTick !== null;
+      // Holding: beaten, the blocker grabs his man at the foul and keeps him to the whistle.
+      const grab =
+        foul && !foul.dead && foul.foul.includes('holding') && foul.by === blocker
+          ? tickOf(foul.t)
+          : null;
+      const held = grab !== null && !(sacker || tackles || presser) && grab < whistle - SLIP;
       const pancake = job.kind === 'block' && job.finish === 'pancake';
       const winner: 'blocker' | 'rusher' | null =
-        sacker || tackles || presser ? 'rusher' : pancake ? 'blocker' : null;
+        sacker || tackles || presser ? 'rusher' : pancake && !held ? 'blocker' : null;
       let release = sacker
         ? tickOf(sack.t) - 45
-        : presser
-          ? pressTick! - 45
-          : tackles
-            ? Math.min(endTick! - 30, possession + 30)
-            : pancake
-              ? Math.min(whistle, (running ? possession : e.tick) + 40)
-              : offenseCarries
-                ? Math.min(whistle, possession + 50)
-                : picked
-                  ? Math.min(whistle, possession + 10)
-                  : whistle + 20;
+        : held
+          ? grab!
+          : presser
+            ? pressTick! - 45
+            : tackles
+              ? Math.min(endTick! - 30, possession + 30)
+              : pancake
+                ? Math.min(whistle, (running ? possession : e.tick) + 40)
+                : offenseCarries
+                  ? Math.min(whistle, possession + 50)
+                  : picked
+                    ? Math.min(whistle, possession + 10)
+                    : whistle + 20;
       // A decided bout takes time to tip and part: never a winner gone in a tick.
       release = Math.max(e.tick + (winner ? 24 : 2), Math.min(release, e.until));
       const decide = winner ? Math.max(e.tick + 1, Math.min(release - 1, release - 36)) : release;
@@ -572,7 +583,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           : winner === 'blocker'
             ? [add(o, [1, 0.3 * side]), add(dAt(decide), [1.3, 0.4 * side])]
             : [oAt(release), dAt(release)];
-      return { e, blocker, winner, decide, release, side, oAt, dAt, oEnd, dEnd };
+      // Held: the rusher half past him toward the ball, the blocker sat back on his jersey.
+      const dHeld = add(oEnd, [-0.2, 1.1 * side]);
+      const oHeld = add(oEnd, [-0.4, 0.2 * side]);
+      return {
+        e,
+        blocker,
+        winner,
+        decide,
+        release,
+        side,
+        oAt,
+        dAt,
+        oEnd,
+        dEnd,
+        held,
+        oHeld,
+        dHeld,
+      };
     };
     /** Inside the field, with room to spare: yards across, relative to the ball. */
     const inField = (y: number): number =>
@@ -1013,6 +1041,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const r = job.on ? resultOf(job.on) : null;
         if (job.kind === 'protect') plan.acts.push({ from: s + 6, to: e.tick, state: 'passSet' });
         plan.legs.push({ end: e.tick, to: e.oSpot, face: 'E' });
+        if (r?.held) {
+          plan.legs.push({ end: r.release, to: r.oEnd, face: 'E' });
+          plan.acts.push({ from: e.tick, to: r.release, state: 'block' });
+          const on: Face = { toward: () => r.dHeld };
+          plan.legs.push({ end: r.release + SLIP, to: r.oHeld, face: on });
+          plan.legs.push({ end: whistle + 20, face: on });
+          plan.acts.push({ from: r.release, to: whistle + 20, state: 'grab' });
+          plan.legs.push({ end: ticks });
+          continue;
+        }
         if (r?.winner) {
           // A decided bout: on the plan until it tips, then beaten (knocked aside) or driving through.
           plan.legs.push({ end: r.decide, to: r.oAt(r.decide), face: 'E' });
@@ -1217,6 +1255,15 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           pass: !running,
           ...(r.winner ? { winner: r.winner, decide: r.decide, side: r.side } : {}),
         });
+        if (r.held) {
+          // Held: half past his man and straining after the ball, to the whistle.
+          const after: Face = { toward: () => (end && 'at' in end ? end.at : qbSet) };
+          plan.legs.push({ end: blockEnd + SLIP, to: r.dHeld, face: after });
+          plan.legs.push({ end: whistle + 20, face: after });
+          plan.acts.push({ from: blockEnd, to: whistle + 20, state: 'drive' });
+          plan.legs.push({ end: ticks });
+          continue;
+        }
         if (sack && a.slot === sack.by) {
           // The sacker, free of his man: to the QB on the sack's tick.
           const k = tickOf(sack.t);
@@ -1644,6 +1691,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     poses: simulate(plan, ticks) as Pose<OfficialStateName>[],
   }));
   if (foul) say(tickOf(foul.t), 'foul', `flag: ${foul.foul} on ${foul.by}`);
+  // The flag flies from where the official is as it leaves his hand, to where the fouler is.
+  const where = (id: string, tick: number): Point | null => {
+    const poses = done.get(id) ?? officialTracks.find((t) => t.actor.id === id)?.poses;
+    const p = poses?.[Math.max(0, Math.min(ticks - 1, tick))];
+    return p ? [p.x, p.y] : null;
+  };
+  const thrown = flags.map((f) => ({
+    ...f,
+    from: where(f.by, f.tick) ?? f.from,
+    to: (foul && where(foul.by, f.tick)) ?? f.to,
+  }));
 
   return {
     ticks,
@@ -1657,7 +1715,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       ...officialTracks,
     ],
     ball,
-    flags,
+    flags: thrown,
     events: events.sort((a, b) => a.tick - b.tick),
   };
 };

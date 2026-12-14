@@ -337,6 +337,26 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.throw.to'],
   }),
+  call('holding', 'Holding on the right tackle, incomplete', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      X: { kind: 'route', path: [[12, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'foul', t: 1.7, by: 'RT', foul: 'offensive holding', dead: false },
+      { kind: 'throw', t: 2.6, to: 'X', flight: 'touch', at: [14, -16] },
+      { kind: 'incomplete', lands: [15.5, -18] },
+    ],
+    facts: ['beats.foul.by', 'beats.foul.foul'],
+  }),
   call('sack', 'Sacked by the right end', {
     formation: 'singleback',
     front: 'nickel',
