@@ -24,7 +24,19 @@ milestone 2, the server side. Suggested order:
    (`PlayOut.call`, `Alignment.player`). ~~Dev-only endpoint~~ done
    (`lab_api.py`; the lab's Downs page draws the contract's real plays).
    ~~FTN credit~~ done (help's Data section, README). Next: the audit
-   measure.
+   measure (how many plays complete cleanly per season), then milestone 3.
+
+Done since, in the lab and the choreographer (see the log, 2026-12-13):
+players keep their own space (`plays/crowd.ts`); spare zone defenders
+bracket; the Downs page camera centres on the ball and fits everyone when
+it can; 640x360 stays (Jon), with off-screen pointers (`ui/offscreen.ts`);
+zoom 5, 8, 16 px per yard with a dithered cut (`gfx/dither.ts`); the
+ball carrier is circled by an orbiting arc and football and enshrined in
+a gold halo with a breathing glow (`players/possession.ts`,
+`lab/compose.ts` `createGlow`; a named exception in pixel-art.md). For
+milestone 3 these move from the lab into the game's Pixi scene (the glow
+becomes a Pixi filter). The Downs page keeps a `frame=960` choice for
+comparison; Jon may want it removed.
 
 Code map for the client side:
 - `web/src/plays/`: `call.ts` (the PlayCall), `formations.ts`,
@@ -48,8 +60,6 @@ Polish noted, not done:
 - After a sack or tackle, the tackler stays on his feet; the QB is down
   only briefly before getting up.
 - Defense in the incompletion: the pass defender runs straight to the ball.
-- Wide receivers start off screen at 16 px per yard (camera rules come in
-  milestone 3).
 
 ## Goal
 
