@@ -23,7 +23,7 @@ from fb.nfl.call import (
     Touchdown,
     problems,
 )
-from fb.nfl.complete import Styles, complete, pair_up
+from fb.nfl.complete import Styles, complete, length, pair_up
 from fb.nfl.formations import defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
@@ -78,7 +78,8 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     assert handoff.to == slot_of(RUN, "rb")
     assert tackle.at[0] == 6 and tackle.at[1] > 0  # right, as the record says
     assert tackle.by == [slot_of(RUN, "mlb")]
-    assert tackle.t == pytest.approx(5.0)  # the whistle half a second later
+    assert tackle.t == pytest.approx(5.3)  # the whistle 12 ticks later, as choreo.ts blows it
+    assert length(call) == pytest.approx(5.5)
     assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.t",
             "offense.players", "situation.down"} <= set(call.facts)  # fmt: skip
     assert call.assignments[handoff.to].kind == "mesh"

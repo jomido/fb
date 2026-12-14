@@ -251,7 +251,11 @@ def build_game(
         p = people.get(pid)
         return (f"{p.first} {p.last}", f"{p.first[0]}. {p.last}") if p else None
 
-    result = build.build(game, source.rows, franchises, stadium, name_of, roster)
+    styles = {
+        t.franchise: t.counts
+        for t in session.exec(select(TeamStyle).where(TeamStyle.season == game.season))
+    }
+    result = build.build(game, source.rows, franchises, stadium, name_of, roster, styles)
     if isinstance(result, build.Failed):
         session.rollback()
         return result

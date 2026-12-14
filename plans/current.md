@@ -19,7 +19,8 @@ milestone 2, the server side. Suggested order:
 4. ~~Evidence~~ done (`server/src/fb/nfl/evidence.py`, shapes in `call.py`).
    ~~Team tendencies~~ done (`tendencies.py`). ~~Completion~~ done
    (`complete.py`). ~~Contract test~~ done (`contract.py`,
-   `web/src/plays/contract.test.ts`). Next: hash chaining and duration, then the PlayCall in
+   `web/src/plays/contract.test.ts`). ~~Hash chaining and duration~~ done
+   (`plan.py`, build v4). Next: the PlayCall in
    the timeline (and `Alignment` needs a player ref, below). The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
 
@@ -215,8 +216,8 @@ for a deep bomb).
       outcome (`complete.py`, `formations.py`; 2026-12-13, Jon to look)
 - [x] Contract test: completed real calls drawn by the real choreographer;
       stale when completion changes (`contract.py`, `vp run gen:plays`; 2026-12-13)
-- [ ] Hash chaining pre-2022; duration rules; rebuild the timeline when the
-      plan sets a play's length
+- [x] Hash chaining pre-2022; duration rules; rebuild the timeline when the
+      plan sets a play's length (`plan.py`, `build.plans`, v4; 2026-12-13)
 - [ ] PlayCall in the timeline (`wire.py`; `vp run gen:api`)
 - [ ] Dev-only endpoint: post a partial PlayCall, get it back completed
 - [ ] FTN credit in `ui/help.ts` and the README
@@ -373,3 +374,30 @@ for a deep bomb).
   sack. It found one bug at once: an interception with no tackler on record
   had the intended receiver filled in, and the choreographer never sends
   him after the ball; fixed in `complete.py`.
+- 2026-12-13: **Hash chaining and duration.** `plan.plan_game` completes a
+  game's downs in the order of play (`build.in_order`'s, not play_id's) and
+  carries the ball across the field: the next snap starts where the play
+  ended, clamped to the hashes; out of bounds goes to that side's hash; an
+  incompletion, spike, pre-snap or wiped foul stays; a touchdown, kick or
+  fumble breaks the chain (completion picks); a change of possession
+  mirrors it. FTN's hash always wins and is the only one marked a fact.
+  `complete(..., spot=)` takes the chained hash.
+  - **Length is the drawn whistle.** `complete.length(call)` is choreo.ts's
+    `whistle` to the tick (12 ticks after a tackle or sack, 6 after a
+    touchdown or out of bounds, 50 after a kneel, after the loose ball lands
+    on an incompletion or spike); `contract.test.ts` checks the two agree
+    on all 119. Completion now ends a timed play at its length minus that
+    (it assumed 0.5 s).
+  - **build v4** runs the plan between ordering and placing (`Built.plans`,
+    by play id, for the wire step). A snap's live time is the record's,
+    else the drawn length, else 4.7 s (kicks). Styles come from
+    `teamstyle` (ingest); the audit uses the era fallback. A down that
+    can't be drawn is a warning, never a failed build. `evidence` and
+    `build` share `transform.live_time`. Built games are stale: `fb build
+    --all`.
+  - **Measured:** 2019 still 267/267 and 2023 284/285 (the failure, ARI at
+    PIT's Q2 end, is the same with planning off); 2019's out-of-place real
+    times fall from 232 to 226. Planning adds about 40 ms a game. Chaining
+    with FTN hidden, 2023 (15,362 snaps of 120 games): 65% land on FTN's
+    hash, against 46% for always L; misses are mostly invented end spots
+    across the field.

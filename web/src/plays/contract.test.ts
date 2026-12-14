@@ -8,13 +8,18 @@ import { sample } from './strip';
 // Calls the server completed from real plays (server/src/fb/nfl/contract.py), one of each
 // shape it has met. Generated: `vp run gen:plays` from the root; the server's test fails
 // when this copy is stale. Here each must draw within the choreographer's rules.
-type Completed = { readonly call: PlayCall; readonly notes: readonly string[] };
+type Completed = {
+  readonly call: PlayCall;
+  /** Seconds from the snap to the whistle, as the server works it out for the clock. */
+  readonly length: number;
+  readonly notes: readonly string[];
+};
 const COMPLETED = JSON.parse(
   readFileSync(new URL('./completed.json', import.meta.url), 'utf8'),
 ) as Completed[];
 
 const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
-const cases = COMPLETED.map((c) => [c.call.id, c.call] as const);
+const cases = COMPLETED.map((c) => [c.call.id, c] as const);
 
 describe('calls the server completed', () => {
   it('cover every kind of beat', () => {
@@ -37,13 +42,15 @@ describe('calls the server completed', () => {
       expect(kinds, k).toContain(k);
   });
 
-  it.each(cases)('%s draws within the rules', (_, call) => {
+  it.each(cases)('%s draws within the rules', (_, { call, length }) => {
     expect(problems(call)).toEqual([]);
     expect(call.facts.length).toBeGreaterThan(0);
     const s = choreograph(call);
     const track = (id: string) => s.tracks.find((t) => t.actor.id === id)!;
 
     expect(s.tracks).toHaveLength(29);
+    // The server's clock runs for as long as the play is drawn.
+    if (s.snap !== null) expect((s.whistle - s.snap) / 60).toBeCloseTo(length, 5);
     // Gathered, then asserted once: an expect per pose is most of the run time.
     const wrong: string[] = [];
     for (const t of s.tracks) {

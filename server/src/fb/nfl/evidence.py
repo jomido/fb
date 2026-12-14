@@ -31,7 +31,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from fb.nfl import transform
-from fb.nfl.build import MAX_PLAY
 from fb.nfl.call import Lane, Look, PartialBeat, PartialCall, PartialPlayer, QbLocation, Spot, Unit
 from fb.nfl.models import Play, RosterEntry
 
@@ -106,11 +105,8 @@ def _int(row: Row, key: str) -> int | None:
 
 
 def _length(p: Play) -> float | None:
-    if p.wallclock and p.end_wallclock:
-        live = (p.end_wallclock - p.wallclock).total_seconds()
-        if 0 < live <= MAX_PLAY:
-            return round(live, 2)
-    return None
+    live = transform.live_time(p)
+    return None if live is None else round(live, 2)
 
 
 def _groups(text: Any) -> dict[str, int]:

@@ -1,0 +1,108 @@
+"""A game's downs drawn in order: the ball chained across the field, and the
+clock run for as long as each down is drawn."""
+
+from typing import Any
+
+import pytest
+
+from fb.nfl import build, capture, transform
+from fb.nfl.call import OutOfBounds, PlayCall, Tackle
+from fb.nfl.complete import Styles
+from fb.nfl.evidence import HASH
+from fb.nfl.models import Franchise
+from fb.nfl.plan import Planned, plan_game
+from fb.nfl.timeline import PlayMoment
+from tests.nfl.fixtures import FRANCHISES, GAME, pbp_rows, schedule_row
+from tests.nfl.test_evidence import LB, QB, RB, ROSTER, WR, row
+
+
+def plan(*rows: dict[str, Any], seed: str = "g") -> list[Planned]:
+    numbered = [r | {"play_id": float(i + 1)} for i, r in enumerate(rows)]
+    warnings: list[str] = []
+    out = plan_game(numbered, list(ROSTER.values()), lambda o, d: Styles(), seed, warnings)
+    assert warnings == []
+    return [out[i + 1] for i in range(len(rows)) if i + 1 in out]
+
+
+def call(p: Planned) -> PlayCall:
+    return p.done.call
+
+
+def end_y(c: PlayCall) -> float:
+    return next(b.at[1] for b in c.beats if isinstance(b, (Tackle, OutOfBounds)))
+
+
+RUN = {"rusher_player_id": RB, "yards_gained": 4.0, "run_location": "left",
+       "solo_tackle_1_player_id": LB}  # fmt: skip
+OUT_RIGHT = {"rusher_player_id": RB, "yards_gained": 6.0, "run_location": "right",
+             "out_of_bounds": 1.0}  # fmt: skip
+MISS = {"play_type": "pass", "play_type_nfl": "PASS", "passer_player_id": QB,
+        "receiver_player_id": WR, "incomplete_pass": 1.0, "air_yards": 12.0,
+        "pass_location": "right"}  # fmt: skip
+TIMEOUT = {"play_type": "no_play", "play_type_nfl": "TIMEOUT", "timeout": 1.0}
+PUNT = {"play_type": "punt", "play_type_nfl": "PUNT"}
+
+
+def test_the_next_snap_starts_where_the_last_play_ended_inside_the_hashes() -> None:
+    first, second = plan(row(**RUN), row(**RUN))
+    a = call(first)
+    want = max(-HASH, min(HASH, a.situation.hash + end_y(a)))
+    assert call(second).situation.hash == pytest.approx(want, abs=0.01)
+    assert "situation.hash" not in call(second).facts  # chained, not recorded
+
+
+def test_out_of_bounds_goes_to_that_sides_hash_and_an_incompletion_stays() -> None:
+    _, after_out, after_miss = plan(row(**OUT_RIGHT), row(**MISS), row(**RUN))
+    assert call(after_out).situation.hash == HASH
+    assert call(after_miss).situation.hash == HASH
+
+
+def test_a_change_of_possession_sees_the_spot_from_the_other_side() -> None:
+    _, theirs = plan(row(**OUT_RIGHT), row(**RUN, posteam="CHI", defteam="LV"))
+    assert call(theirs).situation.hash == -HASH
+
+
+def test_a_timeout_keeps_the_ball_where_it_was() -> None:
+    _, after = plan(row(**OUT_RIGHT), row(**TIMEOUT), row(**RUN))
+    assert call(after).situation.hash == HASH
+
+
+def test_a_kick_breaks_the_chain_and_a_charted_hash_always_wins() -> None:
+    seen = set()
+    for seed in range(12):
+        rows = [row(**OUT_RIGHT), row(**PUNT), row(**RUN)]
+        seen.add(call(plan(*rows, seed=f"g{seed}")[1]).situation.hash)
+    assert seen != {HASH}  # completion picks again after a kick
+    _, charted = plan(row(**OUT_RIGHT), row(**RUN, ftn_starting_hash="L"))
+    assert call(charted).situation.hash == -HASH
+    assert "situation.hash" in call(charted).facts
+
+
+def test_a_down_that_cannot_be_drawn_is_a_warning_not_a_lost_game() -> None:
+    warnings: list[str] = []
+
+    def broken(o: str | None, d: str | None) -> Styles:
+        raise ValueError("no styles")
+
+    out = plan_game([row(**RUN, play_id=1.0)], [], broken, "g", warnings)
+    assert out == {} and warnings == ["play 1: could not be drawn (ValueError: no styles)"]
+
+
+def test_the_clock_runs_for_as_long_as_an_untimed_down_is_drawn() -> None:
+    rows = pbp_rows()
+    for r in rows:
+        if r["play_type"] in ("run", "pass", "qb_kneel"):
+            r.pop("end_clock_time", None)
+    game = transform.catalog_game(schedule_row()).model_copy(update={"ref": "r"})
+    teams = {k: Franchise(key=k, city=k, nickname=k, abbr=k) for k in FRANCHISES}
+    built = build.build(
+        game, capture.source_rows(rows, GAME), teams, None, lambda _: ("A Bee", "A. Bee")
+    )
+    assert isinstance(built, build.Built), built
+    assert built.plans, "every down is planned"
+    first_run = next(r for r in rows if r["play_type"] == "run")
+    planned = built.plans[int(first_run["play_id"])]
+    seq = next(i for i, p in enumerate(built.timeline.plays) if p.seq == 2)  # the run at 40 s
+    whistle = next(m for m in built.timeline.moments if isinstance(m, PlayMoment) and m.play == seq)
+    assert whistle.at == pytest.approx(40.0 + planned.length)
+    assert planned.length != build.DEFAULT_PLAY

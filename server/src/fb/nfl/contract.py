@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from fb.nfl.call import PartialCall
-from fb.nfl.complete import Styles, complete
+from fb.nfl.complete import Styles, complete, length
 
 PARTIALS = Path(__file__).with_name("contract.json")
 
@@ -29,7 +29,11 @@ def render() -> str:
     lines = []
     for p in partials():
         done = complete(p, Styles(), f"contract:{p.id}")
-        item = {"call": done.call.model_dump(mode="json"), "notes": done.notes}
+        item = {
+            "call": done.call.model_dump(mode="json"),
+            "length": length(done.call),
+            "notes": done.notes,
+        }
         lines.append(json.dumps(item, sort_keys=True, separators=(",", ":")))
     return "[\n" + ",\n".join(lines) + "\n]\n"  # a call a line, for readable diffs
 

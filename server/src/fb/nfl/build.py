@@ -5,7 +5,8 @@ rules. For every gap between two rows it knows how far the clock moved and how
 much real time passed, and it places the running time by one rule:
 
 - the clock runs while the ball is live (the play's real length, from
-  end_clock_time, or DEFAULT_PLAY when nflverse lacks it);
+  end_clock_time; else as long as the down is drawn, plan.py; else
+  DEFAULT_PLAY, for kicks);
 - any further run-off happens just before the next snap (the clock restarting
   when the ball is set, or simply running throughout);
 - in between, the clock is stopped, and the stop gets a reason from the row
@@ -48,8 +49,11 @@ from itertools import groupby
 from typing import Literal
 
 from fb.nfl import transform
+from fb.nfl.complete import Styles
 from fb.nfl.live import game_out, yardline_text
 from fb.nfl.models import CatalogGame, Franchise, Play, PlayParticipant, RosterEntry, Stadium
+from fb.nfl.plan import Planned, plan_game
+from fb.nfl.tendencies import LEAGUE, Counts
 from fb.nfl.text import describe
 from fb.nfl.timeline import (
     Break,
@@ -66,10 +70,9 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 3
+VERSION = 4
 
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
-MAX_PLAY = 60.0  # longer than this, end_clock_time is a glitch: use DEFAULT_PLAY
 TOLERANCE = (
     2.5  # the clock may beat real time by this much (p99.5 of 2025 is 1.9s); +1s for coarse times
 )
@@ -106,6 +109,7 @@ class Placed:
 @dataclass
 class Built:
     timeline: Timeline
+    plans: dict[int, Planned] = field(default_factory=dict)  # each down as drawn, by play id
 
 
 @dataclass
@@ -147,14 +151,13 @@ def kind_of(p: Play) -> Kind:
     raise BuildError(f"{where(p)}: unknown row type {t!r} (play_type {p.play_type!r})")
 
 
-def duration(p: Play, kind: Kind) -> float:
+def duration(p: Play, kind: Kind, drawn: Mapping[int, float]) -> float:
+    """The ball's live time: the record's, else as the play is drawn, else
+    the median."""
     if kind != "snap":
         return 0.0
-    if p.wallclock and p.end_wallclock:
-        live = (p.end_wallclock - p.wallclock).total_seconds()
-        if 0 < live <= MAX_PLAY:
-            return live
-    return DEFAULT_PLAY
+    live = transform.live_time(p)
+    return live if live is not None else drawn.get(p.play_id, DEFAULT_PLAY)
 
 
 def deduplicated(plays: Sequence[Play], warnings: list[str]) -> list[Play]:
@@ -279,7 +282,9 @@ def fits(x: Placed, y: Play, y_at: float) -> bool:
     return float((x.play.clock or 0) - (y.clock or 0)) <= y_at - x.at + slack
 
 
-def place(plays: Sequence[Play], warnings: list[str]) -> list[Placed]:
+def place(
+    plays: Sequence[Play], warnings: list[str], drawn: Mapping[int, float] | None = None
+) -> list[Placed]:
     """Each row on the broadcast time axis (seconds from the first timed row).
 
     A timestamp is trusted when it fits the row before and doesn't break the
@@ -289,7 +294,7 @@ def place(plays: Sequence[Play], warnings: list[str]) -> list[Placed]:
     """
     rows = [Placed(p, kind_of(p)) for p in plays]
     for r in rows:
-        r.dur = duration(r.play, r.kind)
+        r.dur = duration(r.play, r.kind, drawn or {})
     # Time zero is the first timed row, as listed: a garbage stamp elsewhere
     # (hours early) must not move it.
     t0 = next((r.play.wallclock for r in rows if r.play.wallclock), None)
@@ -554,14 +559,17 @@ def build(
     stadium: Stadium | None,
     name_of: Callable[[str], tuple[str, str] | None],
     roster: Sequence[RosterEntry] = (),
+    styles: Mapping[str, Counts] | None = None,
 ) -> Built | Failed:
     """The game as fb plays it, or why it can't be built. `name_of` gives a
-    person's fictional (full, short) name."""
+    person's fictional (full, short) name; `styles` the season's tendencies
+    by franchise key, the league's as tendencies.LEAGUE."""
     plays, parts = transform.game_plays(list(source))
     warnings: list[str] = []
     try:
         ordered, reset_rows = in_order(deduplicated(plays, warnings))
-        rows = place(ordered, warnings)
+        plans = plan_downs(game, source, ordered, roster, styles or {}, warnings)
+        rows = place(ordered, warnings, {k: v.length for k, v in plans.items()})
         timeouts = check_timeouts(game, rows, warnings)
         scores = check_scores(game, rows)
         spans, resets, stops, breaks, warns = clock(game, rows, reset_rows)
@@ -624,8 +632,28 @@ def build(
             breaks=breaks,
             warnings=warnings,
             end=max((m.at for m in moments), default=0.0),
-        )
+        ),
+        plans,
     )
+
+
+def plan_downs(
+    game: CatalogGame,
+    source: Sequence[transform.Row],
+    ordered: Sequence[Play],
+    roster: Sequence[RosterEntry],
+    styles: Mapping[str, Counts],
+    warnings: list[str],
+) -> dict[int, Planned]:
+    """Each down completed in the order of play (plan.py), seeded by the game."""
+    by_id = {int(float(r["play_id"])): r for r in source}
+    league = styles.get(LEAGUE, {})
+
+    def styles_for(offense: str | None, defense: str | None) -> Styles:
+        return Styles(styles.get(offense or "", {}), styles.get(defense or "", {}), league)
+
+    rows = [by_id[p.play_id] for p in ordered if p.play_id in by_id]
+    return plan_game(rows, roster, styles_for, game.game_id, warnings)
 
 
 def clock(

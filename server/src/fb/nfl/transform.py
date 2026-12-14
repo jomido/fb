@@ -99,6 +99,19 @@ def catalog_game(row: Row) -> CatalogGame:
     )
 
 
+MAX_PLAY = 60.0  # longer than this, end_clock_time is a glitch
+
+
+def live_time(p: Play) -> float | None:
+    """Seconds the ball was live, snap to whistle, when nflverse times both
+    (end_clock_time) and the time is believable."""
+    if p.wallclock and p.end_wallclock:
+        live = (p.end_wallclock - p.wallclock).total_seconds()
+        if 0 < live <= MAX_PLAY:
+            return live
+    return None
+
+
 def play(row: Row, seq: int) -> Play:
     return Play(
         game_id=row["game_id"],

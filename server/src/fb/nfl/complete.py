@@ -76,7 +76,14 @@ CARRY = 0.9  # a ball carrier runs nearly flat out
 CLOSE = 1.0  # and whoever has to catch him runs flat out
 FLIGHT_SPEED = {"bullet": 24.0, "touch": 19.0, "lob": 16.0}  # ball.ts FLIGHTS
 HASH = evidence.HASH
-WHISTLE = 0.5  # seconds from the end of the play to the whistle
+# choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
+# after a dead foul, after an incomplete pass lands, after a spike lands.
+HZ = 60
+WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50}
+WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
+SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
+LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
+PLAY_ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
 HEAVY, LIGHT = 270, 215  # pounds: the drawn build's edges
 ENDS = ("tackle", "outOfBounds", "touchdown")
 ALIGNMENTS: dict[str, QbLocation] = {a: a for a in ("shotgun", "under center", "pistol")}
@@ -96,6 +103,47 @@ class Completed:
     call: PlayCall
     people: dict[str, str]  # slot -> person id, for those the record names
     notes: list[str]  # facts the drawing could not meet exactly
+
+
+def ticks(seconds: float) -> int:
+    """Seconds to whole ticks, rounding as JavaScript's Math.round does."""
+    return math.floor(seconds * HZ + 0.5)
+
+
+def flight_ticks(speed: float, a: Point, b: Point) -> int:
+    """ball.ts flightTicks: at least one."""
+    return max(1, math.floor(dist(a, b) / speed * HZ + 0.5))
+
+
+def whistle_after(kind: str) -> float:
+    """Seconds from a play's end beat to the whistle, as choreo.ts draws it."""
+    return WHISTLE_AFTER.get(kind, 12) / HZ
+
+
+def length(call: PlayCall) -> float:
+    """Seconds from the snap to the whistle, exactly as choreo.ts draws it
+    (its `whistle`): the play's live time, for the clock. The contract test
+    checks the two agree."""
+    beats = {b.kind: b for b in reversed(call.beats)}  # the first of each kind
+    foul = beats.get("foul")
+    if isinstance(foul, Foul) and foul.dead:
+        return (ticks(foul.t) + WHISTLE_AFTER_FOUL) / HZ
+    end = next(b for b in call.beats if b.kind in PLAY_ENDS)
+    qb = next((p for p in call.offense.players if call.assignments[p.slot].kind == "qb"), None)
+    qb_set = call.qb.set if call.qb else qb.at if qb else (-1.2, 0.0)
+    if isinstance(end, Incomplete):
+        throw = beats["throw"]
+        assert isinstance(throw, Throw)
+        pass_from = (qb_set[0] + 0.5, qb_set[1])
+        arrive = ticks(throw.t) + flight_ticks(FLIGHT_SPEED[throw.flight], pass_from, throw.at)
+        return (
+            arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
+        ) / HZ
+    if isinstance(end, Spike):
+        a, b = (qb_set[0] + 0.6, qb_set[1]), (qb_set[0] + 2, qb_set[1] + 0.4)
+        lands = ticks(end.t) + SPIKE_RELEASE + flight_ticks(LOOSE_SPEED, a, b)
+        return (lands + WHISTLE_AFTER_LANDING) / HZ
+    return (ticks(getattr(end, "t", 0.0)) + WHISTLE_AFTER.get(end.kind, 12)) / HZ
 
 
 def rng_for(seed: str) -> random.Random:
@@ -279,8 +327,10 @@ def _counts(people: list[str | None]) -> dict[str, int]:
     return out
 
 
-def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
-    """Every gap filled, in the order a snap is decided."""
+def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = None) -> Completed:
+    """Every gap filled, in the order a snap is decided. `spot` is where the
+    ball is across the field when the record doesn't say (chained from the
+    play before, plan.py): used, but not a fact."""
     rng = rng_for(seed)
     facts: list[str] = []
     notes: list[str] = []
@@ -291,7 +341,13 @@ def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
 
     # 1. The situation.
     down, distance, yardline = p.down or 1, p.distance or 10, p.yardline or 25
-    hash_ = p.hash if p.hash is not None else rng.choice((-HASH, 0.0, HASH))
+    hash_ = (
+        p.hash
+        if p.hash is not None
+        else spot
+        if spot is not None
+        else rng.choice((-HASH, 0.0, HASH))
+    )
     for path, v in (("down", p.down), ("distance", p.distance), ("yardline", p.yardline),
                     ("hash", p.hash)):  # fmt: skip
         fact(f"situation.{path}", v)
@@ -509,7 +565,7 @@ def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
         for s in by:
             t = max(t, ready(s))
         if p.length is not None and not invented:
-            want = p.length - WHISTLE
+            want = p.length - whistle_after(kind_)
             if want >= t:
                 t = want
                 facts.append(f"beats.{kind_}.t")
@@ -738,7 +794,7 @@ def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
             for s in by:
                 t = max(t, reach(s, at, CLOSE) + 0.6)
             if p.length is not None:
-                want = p.length - WHISTLE
+                want = p.length - whistle_after("sack")
                 if want >= t:
                     t = want
                     facts.append("beats.sack.t")
