@@ -1,0 +1,162 @@
+"""Where eleven line up, from personnel and formation. Pure.
+
+The server's counterpart of `web/src/plays/formations.ts`, but generative:
+any personnel ('11', '4-2-5') and QB alignment, not a fixed list. Spots are
+in the call's frame (call.py: yards from the ball, + downfield and to the
+offense's right); `strong` (+1 or -1) is the side the tight end and the
+flanker take, mirrored as a whole. Spacing follows formations.ts: linemen
+1.55 yards apart just behind the ball, the neutral zone the ball's length,
+wide receivers kept inside the sideline wherever the ball is.
+
+Slots name a player's place in the call (LT, QB, RB, X, DE1, CB2, FS...);
+`pos` is the drawing's vocabulary (the choreographer's speeds): T, G, C, TE,
+QB, RB, FB, WR, DE, DT, NT, LB, CB, S.
+"""
+
+from dataclasses import dataclass
+
+from fb.nfl.call import Point, QbLocation, Stance
+
+HALF_WIDTH = 160 / 6  # yards from the middle of the field to a sideline
+LINE_X = -0.8  # an offensive lineman's depth (the center's is -0.6)
+
+
+@dataclass(frozen=True)
+class Spot:
+    """A place to line up, before anyone is put in it."""
+
+    slot: str
+    pos: str
+    group: str  # QB, OL, TE, RB, WR, DL, LB, DB: who may fill it
+    at: Point
+    stance: Stance
+
+
+def room(side: int, hash_: float) -> float:
+    """Yards from the ball to the sideline on `side` (+1 right, -1 left)."""
+    return HALF_WIDTH - side * hash_
+
+
+def offense(
+    backs: int,
+    ends: int,
+    receivers: int,
+    linemen: int,
+    alignment: QbLocation,
+    offense_set: str | None,
+    strong: int,
+    hash_: float,
+) -> list[Spot]:
+    """Eleven spots: linemen, tight ends, the QB, backs and receivers."""
+    s = strong
+    out = [
+        Spot(slot, pos, "OL", (-0.6 if slot == "C" else LINE_X, y), "stance3")
+        for slot, pos, y in (
+            ("LT", "T", -3.1), ("LG", "G", -1.55), ("C", "C", 0.0), ("RG", "G", 1.55),
+            ("RT", "T", 3.1),
+        )
+    ]  # fmt: skip
+    extra = [(s, "OT"), (-s, "OT2")][: max(0, linemen - 5)]
+    out += [Spot(slot, "T", "OL", (-0.9, side * 4.65), "stance3") for side, slot in extra]
+    outside = {side: 4.65 + 1.55 * sum(1 for e, _ in extra if e == side) for side in (1, -1)}
+    end_spots = [(s, -0.9, "TE"), (-s, -0.9, "TE2"), (s, -1.6, "TE3"), (-s, -1.6, "TE4")]
+    for i, (side, x, slot) in enumerate(end_spots[:ends]):
+        y = side * (outside[side] + (1.3 if i >= 2 else 0))
+        out.append(Spot(slot, "TE", "TE", (x, y), "stance3"))
+
+    if alignment == "under center":
+        out.append(Spot("QB", "QB", "QB", (-1.2, 0.0), "underCenter"))
+    else:
+        out.append(
+            Spot("QB", "QB", "QB", (-4.0 if alignment == "pistol" else -5.0, 0.0), "shotgun")
+        )
+
+    empty = offense_set == "empty"
+    if empty:
+        receivers, backs = receivers + backs, 0
+    back_spots: list[tuple[str, str, Point]]
+    if alignment == "shotgun":
+        back_spots = [("RB", "RB", (-5.0, s * 1.7)), ("RB2", "RB", (-5.0, -s * 1.7)),
+                      ("FB", "FB", (-7.0, 0.0)), ("RB3", "RB", (-8.0, -s * 2.0))]  # fmt: skip
+    elif alignment == "pistol":
+        back_spots = [("RB", "RB", (-7.0, 0.0)), ("FB", "FB", (-4.5, s * 1.6)),
+                      ("RB2", "RB", (-4.5, -s * 1.6)), ("RB3", "RB", (-8.0, -s * 2.0))]  # fmt: skip
+    elif backs >= 2 and offense_set in (None, "i form"):
+        back_spots = [("RB", "RB", (-6.8, 0.0)), ("FB", "FB", (-4.2, 0.0)),
+                      ("RB2", "RB", (-4.2, -s * 1.5)), ("RB3", "RB", (-8.0, -s * 2.0))]  # fmt: skip
+    else:
+        back_spots = [("RB", "RB", (-6.5, 0.0)), ("FB", "FB", (-4.2, s * 1.4)),
+                      ("RB2", "RB", (-4.2, -s * 1.4)), ("RB3", "RB", (-8.0, -s * 2.0))]  # fmt: skip
+    out += [Spot(slot, pos, "RB", at, "stance2") for slot, pos, at in back_spots[:backs]]
+
+    def wide(side: int, depth: float) -> float:
+        return side * min(depth, room(side, hash_) - 6)
+
+    # Split end weak, flanker strong, then slots inside them, weak side first.
+    wr_spots = [
+        ("X", (-0.9, wide(-s, 16))), ("Z", (-1.6, wide(s, 15))),
+        ("SL", (-1.6, wide(-s, 9))), ("SL2", (-1.6, wide(s, 9))),
+        ("SL3", (-1.6, wide(-s, 5.5))), ("SL4", (-1.6, wide(s, 5.5))),
+    ]  # fmt: skip
+    out += [Spot(slot, "WR", "WR", at, "stance2") for slot, at in wr_spots[:receivers]]
+    return out
+
+
+def victory() -> list[Spot]:
+    """The kneel: everyone tight around the QB, a back deep (formations.ts `victory`)."""
+    line = offense(0, 0, 0, 5, "under center", None, 1, 0.0)[:6]  # linemen and the QB
+    return [
+        *line,
+        Spot("TE", "TE", "TE", (-0.9, 4.65), "stance3"),
+        Spot("TE2", "TE", "TE", (-0.9, -4.65), "stance3"),
+        Spot("UB1", "FB", "RB", (-2.6, -1.4), "stance2"),
+        Spot("UB2", "RB", "RB", (-2.6, 1.4), "stance2"),
+        Spot("RB", "RB", "RB", (-8.0, 0.0), "stance2"),
+    ]
+
+
+def defense(
+    linemen: int, backers: int, dbs: int, against: list[Spot], strong: int, deep: bool
+) -> list[Spot]:
+    """Eleven spots against the offense they see: corners over the widest
+    receivers, nickel backs over the slots, safeties deep (`deep`) or one
+    rolled down into the box."""
+    s = strong
+    front = {
+        1: [("NT", "NT", 0.0)],
+        2: [("DE1", "DE", -2.4), ("DE2", "DE", 2.4)],
+        3: [("DE1", "DE", -3.6), ("NT", "NT", 0.0), ("DE2", "DE", 3.6)],
+        4: [("DE1", "DE", -4.6), ("DT1", "DT", -1.2), ("DT2", "DT", 1.2), ("DE2", "DE", 4.6)],
+        5: [("DE1", "DE", -5.4), ("DT1", "DT", -2.4), ("NT", "NT", 0.0), ("DT2", "DT", 2.4),
+            ("DE2", "DE", 5.4)],
+        6: [("DE1", "DE", -6.2), ("DT1", "DT", -3.6), ("DT3", "DT", -1.2), ("DT4", "DT", 1.2),
+            ("DT2", "DT", 3.6), ("DE2", "DE", 6.2)],
+        0: [],
+    }[min(linemen, 6)]  # fmt: skip
+    out = [Spot(slot, pos, "DL", (0.9, y), "stance3") for slot, pos, y in front]
+    lb_y = {
+        0: [], 1: [0.0], 2: [-2.4 * s, 2.2 * s], 3: [-3.5 * s, 0.0, 3.5 * s],
+        4: [-5.5 * s, -2.0 * s, 2.0 * s, 5.5 * s], 5: [-6.0, -3.0, 0.0, 3.0, 6.0],
+    }[min(backers, 5)]  # fmt: skip
+    lb_names = {1: ["MLB"], 2: ["WLB", "MLB"], 3: ["WLB", "MLB", "SLB"]}.get(
+        len(lb_y), [f"LB{i + 1}" for i in range(len(lb_y))]
+    )
+    out += [Spot(n, "LB", "LB", (4.5, y), "stance2") for n, y in zip(lb_names, lb_y, strict=True)]
+
+    safeties = min(2, max(0, dbs - 2))
+    corners = dbs - safeties
+    wide = sorted(
+        (a for a in against if a.group in ("WR", "TE", "RB") and abs(a.at[1]) > 5),
+        key=lambda a: -abs(a.at[1]),
+    )
+    names = ["CB1", "CB2", "NB", "DB4", "DB5", "DB6", "DB7"]
+    for i in range(corners):
+        y = wide[i].at[1] if i < len(wide) else (-s if i % 2 == 0 else s) * (12.0 - i)
+        depth = 6.0 if i < 2 else 5.0
+        out.append(Spot(names[i], "CB", "DB", (depth, y), "stance2"))
+    if safeties == 2:
+        out.append(Spot("FS", "S", "DB", (13.0, -s * 6.0), "idle"))
+        out.append(Spot("SS", "S", "DB", ((7.5, s * 4.5) if not deep else (12.0, s * 6.5)), "idle"))
+    elif safeties == 1:
+        out.append(Spot("FS", "S", "DB", (13.0, 0.0), "idle"))
+    return out

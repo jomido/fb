@@ -37,14 +37,14 @@ def kinds(p: PartialCall) -> list[str]:
 
 
 def test_a_handoff_run_ends_at_the_yards_gained() -> None:
-    p = of(rusher_player_id=RB, yards_gained=6.0, run_location="right",
+    p = of(rusher_player_id=RB, yards_gained=6.0, run_location="right", run_gap="tackle",
            solo_tackle_1_player_id=LB)  # fmt: skip
     assert kinds(p) == ["handoff", "tackle"]
     assert p.beats[0].who == [RB]
     tackle = p.beats[1]
     assert tackle.who == [LB] and tackle.at and (tackle.at.x, tackle.at.lane) == (6, "right")
     assert (p.down, p.distance, p.yardline, p.length) == (2, 7, 35, 5.5)
-    assert p.dropback is False and p.hash is None
+    assert p.dropback is False and p.hash is None and p.gap == "tackle"
 
 
 def test_a_quarterback_run_has_no_handoff_and_a_touchdown_no_tackler() -> None:

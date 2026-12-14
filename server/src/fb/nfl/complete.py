@@ -1,0 +1,943 @@
+"""A PartialCall to a complete PlayCall: fill every gap so the play reaches
+the outcome the record shows. Pure and seeded: the same partial, styles and
+seed always give the same call (plans/current.md, "How a snap is really
+decided").
+
+Choices go in the real order (situation, offense personnel, formation,
+defense personnel, then the calls on both sides, then what happens), and
+each one is drawn from the team's season (`Styles`, tendencies.py) given
+the situation and the kind of play the outcome needs. Facts are never
+changed: a fact the drawing cannot meet exactly (a tackle too soon for
+anyone to reach it) is kept, and noted in `notes`.
+
+Timing keeps the strip physical: a planned run uses `PACE` of the player's
+top speed (the choreographer's `SPEED`), a pass flies at its flight's speed
+(`web/src/players/ball.ts`), and the end of the play waits for whoever has
+to get there.
+"""
+
+import hashlib
+import itertools
+import math
+import random
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from fb.nfl import evidence, tendencies
+from fb.nfl.call import (
+    Alignment,
+    Assignment,
+    Beat,
+    Block,
+    BuildName,
+    Catch,
+    Defense,
+    Drop,
+    FlightKind,
+    Foul,
+    Handoff,
+    Incomplete,
+    Interception,
+    Kneel,
+    Man,
+    Mesh,
+    Offense,
+    OutOfBounds,
+    PartialBeat,
+    PartialCall,
+    PlayCall,
+    Point,
+    Protect,
+    Qb,
+    QbLocation,
+    Read,
+    Route,
+    Rush,
+    Sack,
+    Scramble,
+    Situation,
+    Spike,
+    Stay,
+    Tackle,
+    Throw,
+    Touchdown,
+    Zone,
+)
+from fb.nfl.formations import Spot, defense, offense, room, victory
+from fb.nfl.tendencies import Counts
+
+# Top speeds by position, yards per second (choreo.ts SPEED).
+SPEED = {
+    "T": 5.5, "G": 5.5, "C": 5.5, "DT": 6.0, "DE": 6.5, "NT": 6.0, "QB": 7.0, "TE": 7.5,
+    "FB": 7.0, "LB": 7.5, "RB": 8.5, "WR": 8.5, "CB": 8.5, "S": 8.0,
+}  # fmt: skip
+PACE = 0.8  # the share of top speed a planned run uses
+CARRY = 0.9  # a ball carrier runs nearly flat out
+CLOSE = 1.0  # and whoever has to catch him runs flat out
+FLIGHT_SPEED = {"bullet": 24.0, "touch": 19.0, "lob": 16.0}  # ball.ts FLIGHTS
+HASH = evidence.HASH
+WHISTLE = 0.5  # seconds from the end of the play to the whistle
+HEAVY, LIGHT = 270, 215  # pounds: the drawn build's edges
+ENDS = ("tackle", "outOfBounds", "touchdown")
+ALIGNMENTS: dict[str, QbLocation] = {a: a for a in ("shotgun", "under center", "pistol")}
+
+
+@dataclass
+class Styles:
+    """How the two teams played that season (tendencies.measure), and the league."""
+
+    offense: Counts = field(default_factory=dict)
+    defense: Counts = field(default_factory=dict)
+    league: Counts = field(default_factory=dict)
+
+
+@dataclass
+class Completed:
+    call: PlayCall
+    people: dict[str, str]  # slot -> person id, for those the record names
+    notes: list[str]  # facts the drawing could not meet exactly
+
+
+def rng_for(seed: str) -> random.Random:
+    return random.Random(int.from_bytes(hashlib.sha256(seed.encode()).digest()[:8], "big"))
+
+
+def pick(rng: random.Random, team: Counts, league: Counts, key: str, default: str) -> str:
+    mix = tendencies.shares(team, league, key)
+    if not mix:
+        return default
+    values = sorted(mix)
+    return rng.choices(values, weights=[mix[v] for v in values])[0]
+
+
+def pass_rate(styles: Styles, where: str) -> float:
+    def n(c: Counts, k: str) -> int:
+        return sum(c.get(f"off.formation|{where}|{k}", {}).values())
+
+    lp, lr = n(styles.league, "pass"), n(styles.league, "run")
+    prior = lp / (lp + lr) if lp + lr else 0.55
+    tp, tr = n(styles.offense, "pass"), n(styles.offense, "run")
+    return (tp + 30 * prior) / (tp + tr + 30)
+
+
+# ---- geometry --------------------------------------------------------------------------
+
+
+def dist(a: Point, b: Point) -> float:
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def path_length(points: list[Point]) -> float:
+    return sum(dist(a, b) for a, b in itertools.pairwise(points))
+
+
+def clamp(v: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, v))
+
+
+def r2(p: Point) -> Point:
+    return (round(p[0], 2), round(p[1], 2))
+
+
+def lane_side(lane: str | None, rng: random.Random) -> int:
+    return {"left": -1, "right": 1}.get(lane or "", 0) or rng.choice((-1, 1))
+
+
+def lane_band(lane: str | None, hash_: float) -> tuple[float, float]:
+    """The y range a lane means, inside the sidelines."""
+    if lane == "left":
+        return (-(room(-1, hash_) - 2), -4.0)
+    if lane == "right":
+        return (4.0, room(1, hash_) - 2)
+    if lane == "middle":
+        return (-5.0, 5.0)
+    return (-(room(-1, hash_) - 2), room(1, hash_) - 2)
+
+
+def sideline(side: int, hash_: float) -> float:
+    return side * (room(side, hash_) - 0.3)
+
+
+# ---- people into places ---------------------------------------------------------------
+
+GROUP_OF = {**evidence.GROUPS, "QB": "QB", "WR": "WR"}
+# A charted or roster position in the drawing's words (formations.py `pos`).
+DRAWN = {
+    "ILB": "LB", "OLB": "LB", "MLB": "LB", "FS": "S", "SS": "S", "SAF": "S", "DB": "CB",
+    "HB": "RB", "OT": "T", "OG": "G", "DL": "DT", "OL": "G",
+}  # fmt: skip
+
+
+def group_of(pos: str | None) -> str | None:
+    return GROUP_OF.get(pos or "")
+
+
+def place(
+    spots: list[Spot], people: list[tuple[str, str | None]], wants: Mapping[str, Point]
+) -> dict[str, str]:
+    """Slot -> person. People named by a beat (`wants`) take the free slot of
+    their group nearest where the beat happens; the rest fill their groups
+    in order; anyone left takes any free slot."""
+    free = list(spots)
+    out: dict[str, str] = {}
+
+    def take(person: str, pos: str | None, near: Point | None) -> None:
+        group = group_of(pos)
+        # Out of his group's places he takes any other, but never the QB's;
+        # within it, a place for his own position first.
+        mine = [s for s in free if s.group == group] or [
+            s for s in free if s.group != "QB" or group == "QB"
+        ]
+        if not mine:
+            return
+        drawn = DRAWN.get(pos or "", pos)
+        best = min(
+            mine,
+            key=lambda s: (s.pos != drawn, dist(s.at, near) if near else mine.index(s)),
+        )
+        free.remove(best)
+        out[best.slot] = person
+
+    named = [(p, g) for p, g in people if p in wants]
+    rest = [(p, g) for p, g in people if p not in wants]
+    for person, pos in named:
+        take(person, pos, wants[person])
+    for person, pos in rest:
+        take(person, pos, None)
+    return out
+
+
+def pair_up(
+    blockers: list[str], defenders: list[str], at: Mapping[str, Point], reach: float = 6.0
+) -> dict[str, str]:
+    """Blocker -> defender, one each, without crossing: both lines sorted across
+    the field and aligned (a sequence alignment), each pair within `reach`
+    yards. A crossed pair would have two blockers run through each other."""
+    b = sorted(blockers, key=lambda s: at[s][1])
+    d = sorted(defenders, key=lambda s: at[s][1])
+    skip = reach / 2
+    cost = [[0.0] * (len(d) + 1) for _ in range(len(b) + 1)]
+    for i in range(len(b) + 1):
+        for j in range(len(d) + 1):
+            if i == 0 or j == 0:
+                cost[i][j] = (i + j) * skip
+                continue
+            gap = dist(at[b[i - 1]], at[d[j - 1]])
+            both = cost[i - 1][j - 1] + gap if gap <= reach else math.inf
+            cost[i][j] = min(both, cost[i - 1][j] + skip, cost[i][j - 1] + skip)
+    out: dict[str, str] = {}
+    i, j = len(b), len(d)
+    while i and j:
+        gap = dist(at[b[i - 1]], at[d[j - 1]])
+        if gap <= reach and math.isclose(cost[i][j], cost[i - 1][j - 1] + gap):
+            out[b[i - 1]] = d[j - 1]
+            i, j = i - 1, j - 1
+        elif math.isclose(cost[i][j], cost[i - 1][j] + skip):
+            i -= 1
+        else:
+            j -= 1
+    return out
+
+
+def build_of(weight: int | None, pos: str) -> BuildName:
+    if weight is None:
+        return (
+            "heavy"
+            if pos in ("T", "G", "C", "DE", "DT", "NT")
+            else ("light" if pos in ("WR", "CB", "S", "RB") else "normal")
+        )
+    return "heavy" if weight >= HEAVY else "light" if weight < LIGHT else "normal"
+
+
+def skin_of(key: str) -> int:
+    return hashlib.sha256(f"skin:{key}".encode()).digest()[0] % 4
+
+
+# ---- the call -------------------------------------------------------------------------
+
+
+def _beat(p: PartialCall, kind: str) -> PartialBeat | None:
+    return next((b for b in p.beats if b.kind == kind), None)
+
+
+def _who(p: PartialCall, kind: str) -> list[str]:
+    b = _beat(p, kind)
+    return b.who if b else []
+
+
+def timed(b: Beat) -> float | None:
+    """A beat's time, for those that have one (catches and incompletions don't)."""
+    return getattr(b, "t", None)
+
+
+def _counts(people: list[str | None]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for pos in people:
+        g = group_of(pos)
+        if g:
+            out[g] = out.get(g, 0) + 1
+    return out
+
+
+def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
+    """Every gap filled, in the order a snap is decided."""
+    rng = rng_for(seed)
+    facts: list[str] = []
+    notes: list[str] = []
+
+    def fact(path: str, known: object) -> None:
+        if known is not None and known != []:
+            facts.append(path)
+
+    # 1. The situation.
+    down, distance, yardline = p.down or 1, p.distance or 10, p.yardline or 25
+    hash_ = p.hash if p.hash is not None else rng.choice((-HASH, 0.0, HASH))
+    for path, v in (("down", p.down), ("distance", p.distance), ("yardline", p.yardline),
+                    ("hash", p.hash)):  # fmt: skip
+        fact(f"situation.{path}", v)
+    where = tendencies.situation(down, distance, 100 - yardline)
+
+    kneel, spike = _beat(p, "kneel"), _beat(p, "spike")
+    foul = _beat(p, "foul")
+    presnap = bool(foul and foul.dead)
+    invented = p.wiped or presnap
+    if p.dropback is not None and not invented:
+        kind = "pass" if p.dropback else "run"
+    else:
+        kind = "pass" if rng.random() < pass_rate(styles, where) else "run"
+
+    o_team, d_team, league = styles.offense, styles.defense, styles.league
+
+    def o_pick(feature: str, default: str) -> str:
+        return pick(rng, o_team, league, f"off.{feature}|{where}|{kind}", default)
+
+    def d_pick(feature: str, default: str) -> str:
+        return pick(rng, d_team, league, f"def.{feature}|{where}|{kind}", default)
+
+    # A second QB the play goes to (a receiver or a runner) lines up as one.
+    as_receiver = set(_who(p, "throw"))
+    as_back = set(_who(p, "handoff"))
+    off_people = [
+        x.model_copy(update={"pos": "WR" if x.person in as_receiver else "RB"})
+        if x.unit == "offense" and x.pos == "QB" and x.person in as_receiver | as_back
+        else x
+        for x in p.players
+        if x.unit == "offense"
+    ]
+    def_people = [x for x in p.players if x.unit == "defense"]
+    known_off = len(off_people) == 11 and all(group_of(x.pos) for x in off_people)
+    known_def = len(def_people) == 11 and all(group_of(x.pos) for x in def_people)
+
+    # Where the record's people did things, to place them nearest it.
+    end = next((b for b in p.beats if b.kind in ("tackle", "outOfBounds", "touchdown")), None)
+    throw, sack = _beat(p, "throw"), _beat(p, "sack")
+    pick_off, defended = _beat(p, "interception"), _beat(p, "incomplete")
+    lane = (end.at.lane if end and end.at else None) or (
+        throw.at.lane if throw and throw.at else None
+    )
+    side = lane_side(lane, rng)
+    wants_o: dict[str, Point] = {}
+    wants_d: dict[str, Point] = {}
+    handoff = _beat(p, "handoff")
+    if handoff:
+        wants_o |= dict.fromkeys(handoff.who, (-6.0, 0.0))
+    if throw:
+        wants_o |= dict.fromkeys(throw.who, (0.0, side * 10.0 if lane != "middle" else 4.0))
+    end_x = end.at.x if end and end.at and end.at.x is not None else 3.0
+    for b in (end, pick_off, defended, sack):
+        if b is None:
+            continue
+        near: Point = (-6.0, side * 2.0) if b.kind == "sack" else (max(end_x, 1.0), side * 6.0)
+        target = wants_o if pick_off and b is end else wants_d
+        target |= dict.fromkeys(b.who, near)
+    # 2. Offensive personnel and formation (the kneel has its own).
+    if kneel:
+        spots_o = victory()
+        personnel, strong = "victory", 1
+        alignment: QbLocation = "under center"
+        fact("concept", "kneel")
+    else:
+        if known_off:
+            g = _counts([x.pos for x in off_people])
+            backs, ends, linemen = g.get("RB", 0), g.get("TE", 0), g.get("OL", 5)
+            facts.append("offense.personnel")
+        else:
+            code = p.look.offense_personnel or o_pick("personnel", "11")
+            fact("offense.personnel", p.look.offense_personnel)
+            backs, ends = int(code[0]), int(code[1])
+            linemen = p.look.linemen or int(o_pick("linemen", "5"))
+        linemen = max(5, linemen)  # the formation always has five
+        receivers = 10 - linemen - backs - ends
+        while receivers < 0:
+            if ends:
+                ends -= 1
+            elif backs:
+                backs -= 1
+            else:
+                linemen -= 1
+            receivers += 1
+        personnel = f"{backs}{ends}"
+        default_alignment = "shotgun" if kind == "pass" else "under center"
+        alignment = ALIGNMENTS.get(
+            p.look.formation or o_pick("formation", default_alignment), "shotgun"
+        )
+        fact("offense.formation", p.look.formation)
+        offense_set = p.look.set or (
+            o_pick("set", "singleback") if alignment == "under center" else None
+        )
+        strong = -1 if hash_ > 0.1 else 1 if hash_ < -0.1 else rng.choice((1, -1))
+        spots_o = offense(backs, ends, receivers, linemen, alignment, offense_set, strong, hash_)
+        # A target on the wrong side of his throw's lane: the formation was mirrored.
+        if throw and throw.who and lane in ("left", "right"):
+            offered = [(x.person, x.pos) for x in off_people]
+            target_person = throw.who[0]
+
+            def lined_up(spots: list[Spot]) -> float:
+                placed = place(spots, offered, wants_o)
+                slot = next((k for k, v in placed.items() if v == target_person), None)
+                return next((sp.at[1] * side for sp in spots if sp.slot == slot), 0.0)
+
+            mirrored = offense(
+                backs, ends, receivers, linemen, alignment, offense_set, -strong, hash_
+            )
+            if lined_up(spots_o) < -1 and lined_up(mirrored) > lined_up(spots_o):
+                spots_o, strong = mirrored, -strong
+    formation = alignment if kneel is None else "victory"
+
+    # 3. Defensive personnel, to match.
+    if kneel:
+        dl, lb, db, deep = 4, 3, 4, True
+    else:
+        if known_def:
+            g = _counts([x.pos for x in def_people])
+            dl, lb, db = g.get("DL", 0), g.get("LB", 0), g.get("DB", 0)
+            # Edge rushers are often listed OLB (3-4 ends, 2023+): put them on the line.
+            edge = min(sum(x.pos == "OLB" for x in def_people), max(0, 3 - dl))
+            dl, lb = dl + edge, lb - edge
+            facts.append("defense.personnel")
+        else:
+            code = p.look.defense_personnel or d_pick("personnel", "4-2-5")
+            fact("defense.personnel", p.look.defense_personnel)
+            dl, lb, db = (int(n) for n in code.split("-"))
+        if dl + lb + db != 11:
+            dl, lb, db = 4, 2, 5
+        box = p.look.box if p.look.box is not None else int(d_pick("box", "7"))
+        deep = box <= dl + lb
+    spots_d = defense(dl, lb, db, spots_o, strong, deep)
+    people_o = place(spots_o, [(x.person, x.pos) for x in off_people], wants_o)
+
+    people_d = place(spots_d, [(x.person, x.pos) for x in def_people], wants_d)
+    people = people_o | people_d
+    slot_of = {person: slot for slot, person in people.items()}
+    weight = {x.person: x.weight for x in p.players}
+
+    def align(spot: Spot) -> Alignment:
+        person = people.get(spot.slot)
+        return Alignment(
+            slot=spot.slot,
+            pos=spot.pos,
+            build=build_of(weight.get(person) if person else None, spot.pos),
+            skin=skin_of(person or f"{seed}:{spot.slot}"),
+            at=r2(spot.at),
+            stance=spot.stance,
+        )
+
+    o_align = [align(s) for s in spots_o]
+    d_align = [align(s) for s in spots_d]
+    at_of = {a.slot: a.at for a in [*o_align, *d_align]}
+    pos_of = {a.slot: a.pos for a in [*o_align, *d_align]}
+    qb_slot = "QB"
+    qb_at = at_of[qb_slot]
+
+    def slots_named(b: PartialBeat | None) -> list[str]:
+        """The slots of the people a beat names, on the unit that beat belongs to."""
+        if b is None:
+            return []
+        ours = b.kind in ("handoff", "throw", "catch") or (b.kind in ENDS and pick_off is not None)
+        unit = set(people_o) if ours else set(people_d)
+        return [slot_of[w] for w in b.who if w in slot_of and slot_of[w] in unit]
+
+    def nearest(candidates: list[str], to: Point, n: int = 1) -> list[str]:
+        return sorted(candidates, key=lambda s: dist(at_of[s], to))[:n]
+
+    def reach(slot: str, to: Point, pace: float = PACE) -> float:
+        """The earliest a run from the slot's spot gets `to`, at `pace` of top speed."""
+        return dist(at_of[slot], to) / (SPEED.get(pos_of[slot], 7.0) * pace)
+
+    o_slots = [a.slot for a in o_align]
+    d_slots = [a.slot for a in d_align]
+    receivers_o = [s for s in o_slots if pos_of[s] in ("WR", "TE")]
+    backs_o = [s for s in o_slots if pos_of[s] in ("RB", "FB")]
+    front = [s for s in d_slots if pos_of[s] in ("DE", "DT", "NT")]
+    linebackers = [s for s in d_slots if pos_of[s] == "LB"]
+    dbs = [s for s in d_slots if pos_of[s] in ("CB", "S")]
+
+    # 5. Both calls, and what happens.
+    jobs: dict[str, Assignment] = {}
+    beats: list[Beat] = []
+    drop: Drop | None = None
+    concept = "kneel" if kneel else "spike" if spike else (p.concept or "")
+    fact("concept", p.concept)
+
+    def end_beat(kind_: str, t: float, at: Point, by: list[str], via: list[Point]) -> Beat:
+        via_ = [r2(v) for v in via] or None
+        if kind_ == "touchdown":
+            return Touchdown(t=round(t, 2), at=r2(at), via=via_)
+        if kind_ == "outOfBounds":
+            return OutOfBounds(t=round(t, 2), at=r2(at), via=via_)
+        return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_)
+
+    def finish(
+        carrier: str, start: Point, start_t: float, x: float, y: float, kind_: str,
+        known: list[str], via: list[Point], defenders: list[str],
+    ) -> Beat:  # fmt: skip
+        """The carrier's run from `start` to the end spot, timed for whoever must get there."""
+        at: Point = (x, y)
+        run = path_length([start, *via, at])
+        t = start_t + run / (SPEED.get(pos_of[carrier], 7.0) * CARRY)
+
+        def ready(s: str) -> float:
+            """When this pursuer can be at the spot. The choreographer's pursuers
+            keep to their jobs until the ball changes hands, then chase."""
+            from_job = start_t + dist(posted(s), at) / (SPEED.get(pos_of[s], 7.0) * CLOSE)
+            shed = 0.9 if any(getattr(j, "on", None) == s for j in jobs.values()) else 0.0
+            return max(reach(s, at, CLOSE), from_job) + shed + 0.25
+
+        by = known or (
+            sorted(defenders, key=ready)[: 1 if x < 8 else 2] if kind_ == "tackle" else []
+        )
+        for s in by:
+            t = max(t, ready(s))
+        if p.length is not None and not invented:
+            want = p.length - WHISTLE
+            if want >= t:
+                t = want
+                facts.append(f"beats.{kind_}.t")
+            else:
+                notes.append(
+                    f"the play runs {t:.1f}s to the {kind_}; the record has it over in {want:.1f}s"
+                )
+        else:
+            t *= rng.uniform(1.0, 1.12)
+        return end_beat(kind_, t, at, by, via)
+
+    def posted(s: str) -> Point:
+        """Where a player's job has taken him by the time the ball changes hands."""
+        job, here = jobs.get(s), at_of[s]
+        if isinstance(job, Zone):
+            return job.at
+        if isinstance(job, Man):
+            mark = jobs.get(job.on)
+            end_ = mark.path[-1] if isinstance(mark, Route) and mark.path else (5.0, 0.0)
+            return (at_of[job.on][0] + end_[0], at_of[job.on][1] + end_[1])
+        if isinstance(job, Route) and job.path:
+            return (here[0] + job.path[-1][0], here[1] + job.path[-1][1])
+        if isinstance(job, Rush):
+            return (-3.0, here[1] * 0.5)
+        return here
+
+    def end_kind() -> str:
+        return end.kind if end else "tackle"
+
+    def end_y(base: float, x: float, kind_: str) -> float:
+        if kind_ == "outOfBounds":
+            return sideline(side, hash_)
+        drift = rng.gauss(0, 0.2 * max(x, 0.0)) + (
+            0.15 * max(x, 0.0) * side if lane != "middle" else 0
+        )
+        return clamp(base + drift, -(room(-1, hash_) - 1.5), room(1, hash_) - 1.5)
+
+    def mark_end(x_known: bool) -> None:
+        k = end_kind()
+        if x_known:
+            facts.append(f"beats.{k}.at.0")
+        if end and end.who and k == "tackle":
+            facts.append("beats.tackle.by")
+
+    def run_blocking(hole_y: float) -> None:
+        lean = round(0.3 * math.copysign(1, hole_y or 1), 2)
+        blockers = [
+            x
+            for x in o_slots
+            if x not in jobs and (pos_of[x] in ("T", "G", "C", "TE") or x in backs_o)
+        ]
+        for s, on in pair_up(blockers, front + linebackers, at_of).items():
+            jobs[s] = Block(on=on, drive=(1.0, lean))
+        for s in receivers_o:
+            jobs.setdefault(s, Route(path=[(5.0, 0.0)]))
+
+    def coverage(passing: bool) -> str:
+        label = p.look.coverage or (d_pick("coverage", "cover 3") if passing else "cover 3")
+        fact("defense.coverage", p.look.coverage)
+        man = (
+            p.look.man
+            if p.look.man is not None
+            else ("man" in label or label in ("cover 0", "cover 1"))
+        )
+        rushers = p.look.rushers if p.look.rushers is not None else int(d_pick("rushers", "4"))
+        rush = list(front)
+        if passing:
+            rush += nearest(linebackers, (0.0, 0.0), max(0, rushers - len(front)))
+            rush = rush[: max(3, rushers)]
+        sackers = slots_named(sack)
+        rush += [s for s in sackers if s not in rush]
+        for s in rush:
+            jobs[s] = Rush()
+        cover = [s for s in d_slots if s not in rush]
+        targets = sorted(receivers_o + backs_o, key=lambda r: -abs(at_of[r][1]))
+        for s in cover:
+            if pos_of[s] == "S":
+                deep_y = at_of[s][1]
+                jobs[s] = Zone(at=r2((16.0 if passing else 9.0, clamp(deep_y * 1.3, -14, 14))))
+            elif man and targets:
+                mark = min(targets, key=lambda r: dist(at_of[r], at_of[s]))
+                targets.remove(mark)
+                jobs[s] = Man(on=mark)
+            elif not passing and pos_of[s] == "LB":
+                jobs[s] = Read()
+            else:
+                y = at_of[s][1]
+                depth = 6.0 if pos_of[s] == "LB" else 9.0 if label == "cover 2" else 13.0
+                jobs[s] = Zone(at=r2((depth, clamp(y, -18, 18))))
+        if not passing:
+            for s in linebackers:
+                jobs[s] = Read()
+        return label
+
+    def protection(sackers: list[str], free: bool = False) -> None:
+        """Blockers on rushers; a `free` sacker is left unblocked (he came clean)."""
+        rushers = [
+            d for d, j in jobs.items() if isinstance(j, Rush) and not (free and d in sackers)
+        ]
+        line = [x for x in o_slots if x not in jobs and pos_of[x] in ("T", "G", "C")]
+        backs = [x for x in backs_o if x not in jobs]
+        pairs = pair_up(line + backs, rushers, at_of)
+        for s in line + backs:
+            jobs[s] = Protect(on=pairs.get(s))
+
+    def routes(skip: set[str]) -> None:
+        for s in receivers_o + backs_o:
+            if s in skip or s in jobs:
+                continue
+            depth = rng.choice((3.0, 6.0, 10.0, 14.0, 18.0))
+            turn = rng.choice((0.0, -2.5, 2.5))
+            path = [(depth, 0.0)] + ([(depth - 1.0, turn)] if turn else [])
+            jobs[s] = Route(path=path)
+
+    def qb_drop(throw_t: float | None) -> Drop:
+        quick = throw_t is not None and throw_t < 1.6
+        if alignment == "under center":
+            set_, t = ((-4.5, 0.0), 0.8) if quick else ((-7.0, 0.0), 1.25)
+        elif alignment == "pistol":
+            set_, t = (-5.5, 0.0), 0.6
+        else:
+            set_, t = ((-5.5, 0.0), 0.45) if quick else ((-6.0, 0.0), 0.7)
+        if throw_t is not None:
+            t = min(t, max(0.3, throw_t - 0.3))
+        return Drop(set=set_, t=t)
+
+    def foul_slot(name: str, by: list[str]) -> str:
+        if by:
+            return by[0]
+        if name in (
+            "false start",
+            "illegal formation",
+            "illegal motion",
+            "illegal shift",
+        ) or name.startswith("offensive"):
+            return rng.choice([s for s in o_slots if pos_of[s] in ("T", "G")])
+        if name in ("delay of game", "illegal substitution"):
+            return "C"
+        if name.startswith("defensive pass") or "holding" in name:
+            return rng.choice(dbs or d_slots)
+        return rng.choice(front or d_slots)
+
+    if kneel:
+        for s in o_slots + d_slots:
+            jobs[s] = Stay()
+        jobs[qb_slot] = Qb()
+        beats.append(Kneel(t=0.25))
+        coverage_label = "none"
+    elif spike:
+        for s in o_slots + d_slots:
+            jobs[s] = Stay()
+        jobs[qb_slot] = Qb()
+        beats.append(Spike(t=0.2))
+        coverage_label = "none"
+        facts.append("beats.spike")
+    elif presnap:
+        coverage_label = coverage(kind == "pass")
+        jobs[qb_slot] = Qb()
+        protection([])
+        routes(set())
+        assert foul is not None
+        by = foul_slot(foul.foul or "foul", slots_named(foul))
+        beats.append(Foul(t=-0.3, by=by, foul=foul.foul or "foul", dead=True))
+        facts.append("beats.foul.foul")
+        if foul.who:
+            facts.append("beats.foul.by")
+        concept = concept or "dropback"
+    elif kind == "run":
+        coverage_label = coverage(False)
+        jobs[qb_slot] = Qb()
+        gap = p.gap or ("end" if lane in ("left", "right") and rng.random() < 0.35 else "guard")
+        if lane == "middle":
+            hole_y = rng.uniform(-0.6, 0.6)
+        else:
+            hole_y = side * {"end": 7.5, "tackle": 3.4, "guard": 1.8}[gap]
+        concept = concept or ("outside zone" if gap == "end" else "inside zone")
+        x_known = end is not None and end.at is not None and end.at.x is not None
+        x = end_x if x_known else float(rng.choice((1, 2, 3, 4, 5, 6)))
+        k = end_kind() if not invented else "tackle"
+        if k == "touchdown":
+            x = max(x, float(100 - yardline)) + 1.0
+        qb_run = handoff is None and not invented
+        tacklers = slots_named(end) if end and not invented else []
+        if qb_run:
+            drop = Drop(set=r2((qb_at[0] - 0.4, 0.0)), t=0.3)
+            beats.append(Scramble(t=0.4))
+            start, start_t, carrier = drop.set, 0.4, qb_slot
+        else:
+            carrier = (slots_named(handoff) or backs_o or receivers_o)[0]
+            if alignment == "under center":
+                mesh: Point = (-3.6, side * 0.7)
+                t_h = 0.85
+            elif alignment == "pistol":
+                mesh, t_h = (-5.0, side * 0.6), 0.8
+            else:
+                mesh, t_h = (-4.6, math.copysign(0.8, at_of[carrier][1] or 1)), 0.75
+            t_h = max(t_h, reach(carrier, mesh))
+            beats.append(Handoff(t=round(t_h, 2), to=carrier, at=r2(mesh)))
+            if handoff and handoff.who:
+                facts.append("beats.handoff.to")
+            jobs[carrier] = Mesh()
+            start, start_t = mesh, t_h
+        run_blocking(hole_y)
+        y = end_y(hole_y, x, k)
+        if x > 1:
+            via: list[Point] = [(-1.0, hole_y * 0.8), (1.0, hole_y)]
+            if x > 10:
+                via.append((x * 0.5, (hole_y + y) / 2))
+        else:
+            via = [((start[0] + x) / 2, (start[1] + y) / 2)]
+        beats.append(finish(carrier, start, start_t, x, y, k, tacklers, via, d_slots))
+        mark_end(x_known)
+    else:
+        coverage_label = coverage(True)
+        jobs[qb_slot] = Qb()
+        concept = concept or "dropback"
+        throw_t_known = throw is not None and throw.t is not None and not invented
+        if sack and not invented:
+            drop = qb_drop(None)
+            sack_x = sack.at.x if sack.at and sack.at.x is not None else drop.set[0] - 1.0
+            if sack_x > drop.set[0] + 1:  # he stepped up into it
+                drop = Drop(set=r2((min(sack_x - 0.5, -1.5), 0.0)), t=drop.t)
+            at: Point = (sack_x, rng.uniform(-0.8, 0.8))
+            by = slots_named(sack) or nearest(front, (0.0, side * 4.0))
+            t = max(drop.t + 0.8, rng.uniform(2.6, 3.6))
+            for s in by:
+                t = max(t, reach(s, at, CLOSE) + 0.6)
+            if p.length is not None:
+                want = p.length - WHISTLE
+                if want >= t:
+                    t = want
+                    facts.append("beats.sack.t")
+                else:
+                    notes.append(
+                        f"the sack needs {t:.1f}s; the record has the play over in {want:.1f}s"
+                    )
+            for s in by:
+                jobs[s] = Rush()
+            beats.append(Sack(t=round(t, 2), by=by[0], at=r2(at)))
+            fact("beats.sack.by", sack.who or None)
+            fact("beats.sack.at.0", sack.at.x if sack.at else None)
+            # The choreographer frees a blocked sacker 0.75 s before the sack, from
+            # about two yards deep: further than he can run in that, he came clean.
+            protection(by, free=dist((-2.0, at_of[by[0]][1]), at) > 5.5)
+            routes(set())
+        elif _beat(p, "scramble") and not invented:
+            drop = qb_drop(None)
+            t_s = max(drop.t + 0.6, rng.uniform(2.2, 3.0))
+            beats.append(Scramble(t=round(t_s, 2)))
+            x = end_x
+            k = end_kind()
+            if k == "touchdown":
+                x = max(x, float(100 - yardline)) + 1.0
+            y = end_y(side * 4.0, x, k)
+            via = [(drop.set[0] + 1.0, side * 3.5)]
+            beats.append(finish(qb_slot, drop.set, t_s, x, y, k, slots_named(end), via, d_slots))
+            mark_end(end is not None and end.at is not None and end.at.x is not None)
+            protection([])
+            routes(set())
+        else:
+            # A throw: to whom, how deep, where, and when.
+            air_known = (
+                throw is not None
+                and throw.at is not None
+                and throw.at.x is not None
+                and not invented
+            )
+            if air_known:
+                assert throw is not None and throw.at is not None and throw.at.x is not None
+                air = throw.at.x
+            else:
+                depth_side = o_pick("pass", "short middle").split(" ")
+                air = rng.uniform(2, 12) if depth_side[0] == "short" else rng.uniform(16, 32)
+                lane = lane or (depth_side[1] if len(depth_side) > 1 else None)
+                side = lane_side(lane, rng)
+            fact("beats.throw.at.0", air if air_known else None)
+            targets = [s for s in slots_named(throw) if not invented] or nearest(
+                receivers_o or backs_o, (0.0, sum(lane_band(lane, hash_)) / 2)
+            )
+            target = targets[0]
+            fact("beats.throw.to", throw.who if throw and not invented else None)
+            lo, hi = lane_band(lane, hash_)
+            y = clamp(at_of[target][1] + rng.uniform(-3, 3), lo, hi)
+            if end_kind() == "outOfBounds":  # caught near the sideline he goes out at
+                y = clamp(sideline(side, hash_) - side * rng.uniform(2, 6), lo, hi)
+            throw_t = throw.t if throw_t_known and throw is not None else None
+            if throw_t is not None and throw_t < 0.5:  # quicker than a snap: bad data
+                notes.append(f"time to throw {throw_t}s is impossible: filled")
+                throw_t, throw_t_known = None, False
+            drop = qb_drop(throw_t)
+            flight: FlightKind = "bullet" if air <= 8 else "touch" if air <= 22 else "lob"
+            if throw_t is None:
+                window = (
+                    (0.9, 1.3) if air < 0 else (1.5, 2.2) if air < 8
+                    else (2.2, 2.9) if air < 20 else (2.6, 3.3)
+                )  # fmt: skip
+                throw_t = max(drop.t + 0.35, rng.uniform(*window))
+            else:
+                facts.append("beats.throw.t")
+            pass_from: Point = (drop.set[0] + 0.5, drop.set[1])
+
+            def arrival(c: Point, t: float) -> float:
+                return t + dist(pass_from, c) / FLIGHT_SPEED[flight]
+
+            a = at_of[target]
+
+            def route_for(c: Point) -> tuple[list[Point], float]:
+                stem = max(0.0, (c[0] - a[0]) * 0.6)
+                path = [(stem, 0.0)] if stem > 0.5 else []
+                points = [a, *[(a[0] + q[0], a[1] + q[1]) for q in path], c]
+                return path, path_length(points)
+
+            catch: Point = (air, y)
+            path, run_len = route_for(catch)
+            speed = SPEED.get(pos_of[target], 8.0) * 0.9
+            for _ in range(20):  # bring the catch toward him, then wait for him
+                if run_len <= speed * (arrival(catch, throw_t) - 0.1):
+                    break
+                ny = catch[1] + (a[1] - catch[1]) * 0.25
+                if lo <= ny <= hi and abs(ny - catch[1]) > 0.05:
+                    catch = (air, ny)
+                elif not throw_t_known:
+                    throw_t += 0.1
+                else:
+                    notes.append(f"{target} can't reach the catch by the throw at {throw_t:.1f}s")
+                    break
+                path, run_len = route_for(catch)
+            jobs[target] = Route(path=[r2(q) for q in path])
+            beats.append(Throw(t=round(throw_t, 2), to=target, flight=flight, at=r2(catch)))
+            t_arrive = arrival(catch, throw_t)
+            protection([])
+            routes({target})
+            picked = pick_off is not None and not invented
+            caught = _beat(p, "catch") is not None and not invented
+            if picked:
+                assert pick_off is not None
+                by = slots_named(pick_off) or nearest(dbs or d_slots, catch)
+                beats.append(Interception(by=by[0]))
+                fact("beats.interception.by", pick_off.who or None)
+                jobs[by[0]] = Zone(at=r2(catch))
+                x_known = end is not None and end.at is not None and end.at.x is not None
+                x = end_x if x_known else air - rng.uniform(0, 10)
+                k = end_kind()
+                if k == "touchdown":
+                    x = -float(yardline) - 1.0
+                y_end = end_y(catch[1], abs(air - x), k)
+                beats.append(
+                    finish(by[0], catch, t_arrive, x, y_end, k, slots_named(end), [], o_slots)
+                )
+                mark_end(x_known)
+            elif caught:
+                beats.append(Catch(by=target))
+                x_known = end is not None and end.at is not None and end.at.x is not None
+                x = end_x if x_known else air + rng.uniform(0, 5)
+                k = end_kind()
+                if k == "touchdown":
+                    x = max(x, float(100 - yardline)) + 1.0
+                y_end = end_y(catch[1], max(0.0, x - air), k)
+                beats.append(
+                    finish(target, catch, t_arrive, x, y_end, k, slots_named(end), [], d_slots)
+                )
+                mark_end(x_known)
+            else:
+                lands = (catch[0] + 1.5, catch[1] + side * 1.0)
+                by_d = slots_named(defended) if defended and not invented else []
+                beats.append(Incomplete(defended=by_d[0] if by_d else None, lands=r2(lands)))
+                fact("beats.incomplete.defended", by_d or None)
+    if foul and not presnap:
+        by = foul_slot(foul.foul or "foul", slots_named(foul))
+        if p.wiped:
+            # The foul happened during a play we can't see: flag it before the end.
+            lo = max((t for b in beats[:-1] if (t := timed(b)) is not None), default=0.3) + 0.1
+            hi = max(lo, (timed(beats[-1]) or lo + 0.6) - 0.1)
+            t_f = round(rng.uniform(lo, hi), 2)
+            beats.insert(len(beats) - 1, Foul(t=t_f, by=by, foul=foul.foul or "foul", dead=False))
+        else:
+            last = max((t for b in beats if (t := timed(b)) is not None), default=1.0)
+            beats.append(Foul(t=round(last + 0.4, 2), by=by, foul=foul.foul or "foul", dead=False))
+        facts.append("beats.foul.foul")
+        if foul.who:
+            facts.append("beats.foul.by")
+    for s in o_slots + d_slots:
+        jobs.setdefault(s, Stay())
+
+    if known_off and known_def:
+        facts += ["offense.players", "defense.players"]
+    call = PlayCall(
+        id=p.id,
+        title=title(p, concept),
+        situation=Situation(down=down, distance=distance, yardline=yardline, hash=hash_),
+        offense=Offense(personnel=personnel, formation=formation, players=o_align),
+        defense=Defense(
+            personnel={4: "base", 5: "nickel", 6: "dime"}.get(db, f"{db} DB"),
+            front=f"{dl}-{lb}",
+            coverage=coverage_label,
+            players=d_align,
+        ),
+        concept=concept,
+        qb=drop,
+        assignments=jobs,
+        beats=beats,
+        facts=sorted(set(facts)),
+    )
+    return Completed(call=call, people=people, notes=notes)
+
+
+def title(p: PartialCall, concept: str) -> str:
+    """A short line for the lab: what happened, in plain words."""
+    end = next(
+        (
+            b
+            for b in p.beats
+            if b.kind
+            in ("tackle", "outOfBounds", "touchdown", "sack", "incomplete", "kneel", "spike")
+        ),
+        None,
+    )
+    foul = _beat(p, "foul")
+    if foul and foul.dead:
+        return f"{foul.foul}, before the snap"
+    if p.wiped and foul:
+        return f"{foul.foul}: the play doesn't count"
+    if end is None:
+        return concept or "a down"
+    x = end.at.x if end.at and end.at.x is not None else None
+    gained = f", {x:+.0f}" if x is not None else ""
+    words = {
+        "tackle": "tackled", "outOfBounds": "out of bounds", "touchdown": "touchdown",
+        "sack": "sacked", "incomplete": "incomplete", "kneel": "kneel", "spike": "spike",
+    }  # fmt: skip
+    return f"{concept or ('pass' if p.dropback else 'run')}: {words[end.kind]}{gained}"

@@ -1,4 +1,5 @@
-"""The play call: one down, decided before it is drawn (plans/current.md). Data only.
+"""The play call: one down, decided before it is drawn (plans/current.md). Data,
+and `problems`, as call.ts has it.
 
 `PlayCall` mirrors `web/src/plays/call.ts` field for field: it is what the
 server sends and the client's choreographer draws. Read that file for what
@@ -19,6 +20,7 @@ traced to the other, and none takes the name of a TypeScript built-in
 here (hence `Unit` for offense or defense: `wire.Side` is home or away).
 """
 
+import itertools
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -292,6 +294,7 @@ class PartialCall(BaseModel):
     players: list[PartialPlayer] = []  # all 22 when participation has them, else those named
     concept: str | None = None  # kneel, spike, play action, rpo, screen, sneak, trick
     dropback: bool | None = None  # the QB drops to pass (a pass, sack or scramble)
+    gap: Literal["end", "tackle", "guard"] | None = None  # a run's hole, beside the lane
     route: str | None = None  # the target's route, as charted
     pressure: bool | None = None
     qb_hit: list[str] = []  # who hit the passer
@@ -302,3 +305,45 @@ class PartialCall(BaseModel):
     beats: list[PartialBeat] = []
     length: float | None = None  # seconds the ball was live, when timed
     wiped: bool = False  # an accepted live-ball foul: what happened is unknown and invented
+
+
+# ---- checks (call.ts `problems`) -----------------------------------------------------
+
+ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
+
+
+def problems(call: PlayCall) -> list[str]:
+    """Every reason a call can't be drawn; empty when it can. The same rules,
+    in the same words, as call.ts `problems`."""
+    out: list[str] = []
+    players = [*call.offense.players, *call.defense.players]
+    slots = [a.slot for a in players]
+    known = set(slots)
+    if len(known) != len(slots):
+        out.append("a slot is used twice")
+    if len(call.offense.players) != 11:
+        out.append("the offense is not 11")
+    if len(call.defense.players) != 11:
+        out.append("the defense is not 11")
+    out += [f"{a.slot} lines up offside" for a in call.offense.players if a.at[0] >= 0]
+    out += [f"{a.slot} lines up offside" for a in call.defense.players if a.at[0] <= 0]
+    for slot, job in call.assignments.items():
+        if slot not in known:
+            out.append(f"assignment for unknown {slot}")
+        on = getattr(job, "on", None)
+        if on and on not in known:
+            out.append(f"{slot} is assigned unknown {on}")
+    out += [f"{s} has no assignment" for s in slots if s not in call.assignments]
+    for b in call.beats:
+        who = getattr(b, "to", None) or getattr(b, "by", None)
+        for w in who if isinstance(who, list) else [who] if who else []:
+            if w not in known:
+                out.append(f"{b.kind} names unknown {w}")
+    ends = [b for b in call.beats if b.kind in ENDS]
+    dead = any(isinstance(b, Foul) and b.dead for b in call.beats)
+    if len(ends) != 1 and not dead:
+        out.append("a play needs exactly one way to end")
+    times = [t for b in call.beats if (t := getattr(b, "t", None)) is not None]
+    if any(b < a for a, b in itertools.pairwise(times)):
+        out.append("beats are out of order")
+    return out

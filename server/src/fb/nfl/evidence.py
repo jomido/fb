@@ -51,6 +51,10 @@ TACKLERS = (
     "assist_tackle_1", "assist_tackle_2", "assist_tackle_3", "assist_tackle_4",
 )  # fmt: skip
 OFFENSE_ROLES = ("passer", "rusher", "receiver")
+DEFENSE_ROLES = (
+    "sack", "half_sack_1", "half_sack_2", "interception", "pass_defense_1", "pass_defense_2",
+    "qb_hit_1", "qb_hit_2",
+)  # fmt: skip
 KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
 SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
 
@@ -207,10 +211,17 @@ def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[Partia
     named = dict.fromkeys(
         pid for k, pid in row.items() if k.endswith("_player_id") and pid and "fantasy" not in k
     )
+    # The role decides the side; the roster (which a trade can make wrong) breaks ties.
     attackers = set(_ids(row, *OFFENSE_ROLES))
+    tacklers = set(_ids(row, *TACKLERS))
+    defenders = set(_ids(row, *DEFENSE_ROLES)) | (set() if p.interception else tacklers)
+    attackers |= tacklers if p.interception else set()
     for pid in map(str, named):
         r = roster.get(pid)
-        mine = r.franchise == p.posteam if r else pid in attackers
+        if pid in attackers or pid in defenders:
+            mine = pid in attackers
+        else:
+            mine = r is not None and r.franchise == p.posteam
         out.append(one(pid, "offense" if mine else "defense", None))
     return out
 
@@ -334,6 +345,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         players=team,
         concept=_concept(row, p),
         dropback=dropback,
+        gap=p.run_gap if p.run_gap in ("end", "tackle", "guard") and not dropback else None,
         route=(row.get("part_route") or None) if dropback else None,
         pressure=bool(row["part_was_pressure"])
         if dropback and "part_was_pressure" in row

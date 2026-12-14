@@ -17,8 +17,9 @@ milestone 2, the server side. Suggested order:
 3. ~~Roster height and weight~~ done: `RosterEntry.height` (in) and
    `weight` (lb); a re-select fills them on old entries.
 4. ~~Evidence~~ done (`server/src/fb/nfl/evidence.py`, shapes in `call.py`).
-   ~~Team tendencies~~ done (`tendencies.py`). Next: completion, which picks
-   with `tendencies.shares(team, league, key)`. The completion must produce what `web/src/plays/call.ts`
+   ~~Team tendencies~~ done (`tendencies.py`). ~~Completion~~ done
+   (`complete.py`). Next: hash chaining and duration, then the PlayCall in
+   the timeline (and `Alignment` needs a player ref, below). The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
 
 Code map for the client side:
@@ -30,6 +31,14 @@ Code map for the client side:
   in `docs/art/pixel-art.md` section 12).
 
 Polish noted, not done:
+- A designed QB run (sneak, keeper) has no carrier in the choreographer;
+  completion draws it as a quick scramble. Add a `keep` beat on the client.
+- The choreographer's defenders keep to their jobs until the ball changes
+  hands; real ones break on the throw. Breaking at the throw would let
+  completion meet the record's play lengths (20% of 2023 plays end later
+  than recorded, most by under a second).
+- 6 in 3,000 real plays have a nickel or corner in man coverage reach the
+  tackle at 10.8-11.6 yd/s (the test limit is 10.5).
 - After a sack or tackle, the tackler stays on his feet; the QB is down
   only briefly before getting up.
 - Defense in the incompletion: the pass defender runs straight to the ball.
@@ -198,8 +207,8 @@ for a deep bomb).
 - [x] Team tendencies per team and season (personnel, formation, shotgun,
       run gaps, pass depth and side, coverage mix, blitz rate); era defaults
       for pre-2016 (`tendencies.py`, `teamstyle`, `era.json`; 2026-12-13)
-- [ ] Completion: seeded, in the real decision order, constrained by the
-      outcome
+- [x] Completion: seeded, in the real decision order, constrained by the
+      outcome (`complete.py`, `formations.py`; 2026-12-13, Jon to look)
 - [ ] Hash chaining pre-2022; duration rules; rebuild the timeline when the
       plan sets a play's length
 - [ ] PlayCall in the timeline (`wire.py`; `vp run gen:api`)
@@ -316,3 +325,32 @@ for a deep bomb).
   - **League 2018 looks like football:** 11 personnel on 88% of long
     passes, cover 3 the most common coverage (37%), 7 in the box on early
     runs (42%), 4 rushers on long passes (58%).
+- 2026-12-13: completion. `complete.complete(partial, styles, seed)` gives
+  a PlayCall, the slot of each person the record names, and notes where a
+  fact couldn't be met exactly. Order: situation; offensive personnel (all
+  22's positions when charted, else the look, else the team's season);
+  formation and set, mirrored when the target would line up on the wrong
+  side; defensive personnel (OLBs counted as linemen up to three: 2023+
+  lists 3-4 ends as OLB); people into places by group and position, nearest
+  their beats, the QB slot only for a QB; then blocks (a non-crossing
+  matching: crossed pairs made the choreographer teleport people),
+  coverage, routes and the beats, timed so everyone can get there.
+  `formations.py` builds any personnel and alignment; `call.problems`
+  mirrors call.ts.
+  - **Checked against the real choreographer:** 3,000 completed real plays
+    (1,000 each from 2012, 2019, 2023) run through `problems`,
+    `choreograph`, the speed limit and the tackle spot in a scratch vitest:
+    2,994 pass. No season crashes (all 109,615 plays of the three).
+  - **The data had surprises:** a second QB as the target (placed as a
+    receiver now); 4 linemen listed (the formation always has 5); a 0.1 s
+    time to throw (quicker than a snap: treated as bad data, filled, noted);
+    traded players sided by the wrong roster before 2016 (the role decides
+    the side now, in `evidence.players`).
+  - **Timing is tied to the choreographer:** a blocked sacker is freed 45
+    ticks before the sack, so a sack further than 5.5 yd from the
+    engagement leaves him unblocked; pursuers chase from their job's spot
+    once the ball changes hands; a blocked tackler needs 0.9 s to shed.
+    Times use 80% of top speed planned, 90% carrying, 100% chasing.
+  - **Facts paths** are finer than the lab reads (`situation.down`,
+    `beats.tackle.at.0` for a spot known only downfield): the lab's marks
+    need updating when it shows real plays (dev endpoint item).

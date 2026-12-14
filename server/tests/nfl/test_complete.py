@@ -1,0 +1,209 @@
+"""Completion: every gap filled, every fact kept, and a call the client can draw."""
+
+from typing import Any
+
+import pytest
+
+from fb.nfl.call import (
+    BeatKind,
+    Foul,
+    Handoff,
+    Interception,
+    Look,
+    OutOfBounds,
+    PartialBeat,
+    PartialCall,
+    PartialPlayer,
+    PlayCall,
+    QbLocation,
+    Sack,
+    Spot,
+    Tackle,
+    Throw,
+    Touchdown,
+    problems,
+)
+from fb.nfl.complete import Styles, complete, pair_up
+from fb.nfl.formations import defense, offense, room
+
+OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
+           ("lt", "T"), ("lg", "G"), ("c", "C"), ("rg", "G"), ("rt", "T")]  # fmt: skip
+DEFENSE = [("de1", "DE"), ("dt1", "DT"), ("dt2", "DT"), ("de2", "DE"), ("wlb", "ILB"),
+           ("mlb", "ILB"), ("cb1", "CB"), ("cb2", "CB"), ("nb", "CB"), ("fs", "FS"),
+           ("ss", "SS")]  # fmt: skip
+ALL_22 = [PartialPlayer(person=p, unit="offense", pos=pos) for p, pos in OFFENSE] + [
+    PartialPlayer(person=p, unit="defense", pos=pos) for p, pos in DEFENSE
+]
+
+
+def partial(*beats: PartialBeat, **over: Any) -> PartialCall:
+    base: dict[str, Any] = {"id": "101", "down": 2, "distance": 7, "yardline": 35, "hash": 0.0}
+    return PartialCall(beats=list(beats), **(base | over))
+
+
+def beat(kind: BeatKind, **over: Any) -> PartialBeat:
+    return PartialBeat(kind=kind, **over)
+
+
+def done(p: PartialCall, seed: str = "game:101", styles: Styles | None = None) -> PlayCall:
+    out = complete(p, styles or Styles(), seed)
+    assert problems(out.call) == [], problems(out.call)
+    return out.call
+
+
+def slot_of(p: PartialCall, person: str, seed: str = "game:101") -> str:
+    people = complete(p, Styles(), seed).people
+    return next(slot for slot, who in people.items() if who == person)
+
+
+# A play of each kind ------------------------------------------------------------------
+
+RUN = partial(
+    beat("handoff", who=["rb"]),
+    beat("tackle", who=["mlb"], at=Spot(x=6, lane="right")),
+    players=ALL_22, dropback=False, gap="tackle", length=5.5,
+)  # fmt: skip
+PASS = partial(
+    beat("throw", t=2.4, who=["z"], at=Spot(x=8, lane="left")),
+    beat("catch", who=["z"]),
+    beat("tackle", who=["cb1"], at=Spot(x=13, lane="left")),
+    players=ALL_22, dropback=True,
+)  # fmt: skip
+
+
+def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
+    call = done(RUN)
+    handoff = next(b for b in call.beats if isinstance(b, Handoff))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert handoff.to == slot_of(RUN, "rb")
+    assert tackle.at[0] == 6 and tackle.at[1] > 0  # right, as the record says
+    assert tackle.by == [slot_of(RUN, "mlb")]
+    assert tackle.t == pytest.approx(5.0)  # the whistle half a second later
+    assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.t",
+            "offense.players", "situation.down"} <= set(call.facts)  # fmt: skip
+    assert call.assignments[handoff.to].kind == "mesh"
+
+
+def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
+    call = done(PASS)
+    throw = next(b for b in call.beats if isinstance(b, Throw))
+    assert throw.to == slot_of(PASS, "z") and throw.t == 2.4 and throw.at[0] == 8
+    assert throw.at[1] < 0  # left
+    target = next(a for a in call.offense.players if a.slot == throw.to)
+    assert target.at[1] < 0, "the target lines up on the side the ball goes"
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert tackle.at[0] == 13 and tackle.t > throw.t
+    assert call.qb is not None and call.qb.t < throw.t
+
+
+def test_a_sack_an_interception_and_a_scramble() -> None:
+    sack = done(partial(beat("sack", who=["de2"], at=Spot(x=-8)), players=ALL_22, dropback=True))
+    s = next(b for b in sack.beats if isinstance(b, Sack))
+    assert s.at[0] == -8 and s.by.startswith("DE")
+    picked = partial(
+        beat("throw", who=["x"], at=Spot(x=20, lane="right")),
+        beat("interception", who=["fs"]),
+        beat("tackle", who=["lt"], at=Spot(x=10)),
+        players=ALL_22, dropback=True,
+    )  # fmt: skip
+    call = done(picked)
+    by = next(b for b in call.beats if isinstance(b, Interception)).by
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert by == slot_of(picked, "fs") and tackle.by == [slot_of(picked, "lt")]
+    assert tackle.at[0] == 10
+    six = done(partial(
+        beat("throw", who=["x"], at=Spot(x=20)), beat("interception", who=["fs"]),
+        beat("touchdown", at=Spot(x=-35)), dropback=True,
+    ))  # fmt: skip
+    last = six.beats[-1]
+    assert isinstance(last, Touchdown) and last.at[0] == -36
+    run = done(partial(beat("scramble"), beat("outOfBounds", at=Spot(x=9, lane="left")),
+                       dropback=True))  # fmt: skip
+    assert [b.kind for b in run.beats] == ["scramble", "outOfBounds"]
+    out = run.beats[-1]
+    assert isinstance(out, OutOfBounds) and out.at[1] < -26
+
+
+def test_kneel_spike_and_fouls() -> None:
+    kneel = done(partial(beat("kneel", at=Spot(x=-1)), concept="kneel"))
+    assert kneel.offense.formation == "victory" and kneel.beats[0].kind == "kneel"
+    assert {a.kind for a in kneel.assignments.values()} == {"stay", "qb"}
+    spike = done(partial(beat("spike"), concept="spike"))
+    assert spike.beats[0].kind == "spike"
+    early = partial(beat("foul", who=["lt"], foul="false start", dead=True), players=ALL_22)
+    call = done(early)
+    flag = call.beats[0]
+    assert len(call.beats) == 1 and isinstance(flag, Foul)
+    assert flag.by == slot_of(early, "lt") and flag.t < 0
+    wiped = done(partial(beat("foul", foul="offensive holding", dead=False), wiped=True))
+    kinds = [b.kind for b in wiped.beats]
+    assert "foul" in kinds and kinds[-1] != "foul", "the flag flies during the play"
+    late = done(partial(*RUN.beats, beat("foul", foul="unnecessary roughness", dead=False),
+                        players=ALL_22, dropback=False))  # fmt: skip
+    flag, before = late.beats[-1], late.beats[-2]
+    assert isinstance(flag, Foul) and isinstance(before, Tackle) and flag.t > before.t
+
+
+def test_the_same_seed_gives_the_same_call_and_another_seed_another() -> None:
+    bare = partial(beat("tackle", at=Spot(x=4)), dropback=False)
+    assert done(bare, "a") == done(bare, "a")
+    assert len({done(bare, str(i)).model_dump_json() for i in range(6)}) > 1
+
+
+def test_the_teams_season_decides_what_the_record_leaves_open() -> None:
+    heavy = Styles(offense={"off.personnel|early|run": {"12": 500}})
+    calls = [done(partial(beat("tackle", at=Spot(x=3)), dropback=False), str(i), heavy)
+             for i in range(10)]  # fmt: skip
+    assert sum(c.offense.personnel == "12" for c in calls) >= 8  # the league pulls a little
+    look = partial(beat("tackle", at=Spot(x=3)), dropback=False,
+                   look=Look(offense_personnel="21", defense_personnel="3-4-4",
+                             formation="under center"))  # fmt: skip
+    call = done(look, styles=heavy)
+    assert (call.offense.personnel, call.defense.front, call.offense.formation) == (
+        "21",
+        "3-4",
+        "under center",
+    )
+    assert {"offense.personnel", "defense.personnel", "offense.formation"} <= set(call.facts)
+
+
+def test_a_second_quarterback_the_ball_goes_to_is_not_the_passer() -> None:
+    two = [x if x.person != "x" else x.model_copy(update={"pos": "QB"}) for x in ALL_22]
+    p = partial(beat("throw", t=2.0, who=["x"], at=Spot(x=5, lane="right")),
+                beat("catch", who=["x"]), beat("tackle", at=Spot(x=7)),
+                players=two, dropback=True)  # fmt: skip
+    call = done(p)
+    assert next(b for b in call.beats if isinstance(b, Throw)).to != "QB"
+    assert slot_of(p, "qb") == "QB"
+
+
+# Formations and blocking ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("hash_", [-3.1, 0.0, 3.1])
+@pytest.mark.parametrize("personnel", ["00", "01", "10", "11", "12", "13", "14", "21", "22", "31"])
+@pytest.mark.parametrize("alignment", ["shotgun", "under center", "pistol"])
+def test_every_formation_has_eleven_onside_and_in_bounds(
+    personnel: str, alignment: QbLocation, hash_: float
+) -> None:
+    backs, ends = int(personnel[0]), int(personnel[1])
+    spots = offense(backs, ends, 10 - 5 - backs - ends, 5, alignment, None, 1, hash_)
+    assert len(spots) == 11 and len({s.slot for s in spots}) == 11
+    assert all(s.at[0] < 0 for s in spots)
+    assert all(-room(-1, hash_) < s.at[1] < room(1, hash_) for s in spots)
+    for front in ("4-2-5", "3-4-4", "4-3-4", "2-4-5", "3-2-6", "4-1-6", "5-2-4"):
+        dl, lb, db = (int(n) for n in front.split("-"))
+        d = defense(dl, lb, db, spots, 1, deep=True)
+        assert len(d) == 11 and len({s.slot for s in d}) == 11 and all(s.at[0] > 0 for s in d)
+
+
+def test_blocks_pair_one_to_one_and_never_cross() -> None:
+    at = {"LT": (-0.8, -3.1), "LG": (-0.8, -1.55), "C": (-0.6, 0.0), "RG": (-0.8, 1.55),
+          "RT": (-0.8, 3.1), "DE1": (0.9, -4.6), "NT": (0.9, 0.0), "DE2": (0.9, 4.6),
+          "MLB": (4.5, 0.0)}  # fmt: skip
+    pairs = pair_up(["LT", "LG", "C", "RG", "RT"], ["DE1", "NT", "DE2", "MLB"], at)
+    assert len(set(pairs.values())) == len(pairs)
+    ordered = sorted(pairs.items(), key=lambda kv: at[kv[0]][1])
+    ys = [at[d][1] for _, d in ordered]
+    assert ys == sorted(ys), "a crossed pair"
+    assert pairs["LT"] == "DE1" and pairs["RT"] == "DE2"
