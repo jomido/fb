@@ -416,6 +416,33 @@ export const EXAMPLES: readonly PlayCall[] = [
     facts: ['beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
   }),
   ...(['breakup', 'divingBreakup'] as const).map((kind) => brokenUp(kind)),
+  call('pass-toe-tap', 'Out route, toes in at the sideline: 12 yards', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      Z: {
+        kind: 'route',
+        path: [
+          [9, 0],
+          [12.6, 8],
+        ],
+      },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 2.3, to: 'Z', flight: 'touch', at: [12, 25.4] },
+      { kind: 'catch', by: 'Z' },
+      { kind: 'outOfBounds', t: 4.3, at: [12.6, 26.4] },
+    ],
+    feats: [{ kind: 'toeTap', by: 'Z' }],
+    facts: ['beats.throw.to', 'beats.outOfBounds.at'],
+  }),
   ...(['pick', 'leapingPick'] as const).map((kind) => pickedOff(kind)),
   call('pass-hit', 'Hit as he throws: post down the middle, 21 yards', {
     formation: 'singleback',

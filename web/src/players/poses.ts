@@ -1240,6 +1240,52 @@ const SECOND = {
       { figure: crouch(b), ticks: 10 },
     ],
   },
+  toeTap: {
+    title: 'toe-tap catch at the sideline (feet together, dragged in)',
+    loop: false,
+    frames: (b) => {
+      // Up on his toes, feet drawn together under him, leaning back to keep them in.
+      const tap = (
+        hands: Pick<Figure, 'right' | 'left' | 'ball' | 'ballHigh'>,
+        air: number,
+      ): Figure => ({
+        ...hands,
+        lean: -1,
+        head: [-0.5, 0],
+        feet: [
+          [-1.5, 1.2],
+          [-0.5, -1.2],
+        ],
+        air,
+      });
+      return [
+        {
+          figure: tap(
+            {
+              right: { elbow: [5, 3.5], hand: [10, 1.6], high: true },
+              left: { elbow: [5, -3.5], hand: [10, -1.6], high: true },
+            },
+            4,
+          ),
+          ticks: 6,
+        },
+        {
+          figure: tap(
+            {
+              right: { elbow: [4, 3.5], hand: [8, 1.6], high: true },
+              left: { elbow: [4, -3.5], hand: [8, -1.6], high: true },
+              ball: [9.5, 0],
+              ballHigh: true,
+            },
+            0,
+          ),
+          ticks: 10,
+        },
+        { figure: tap(holdingBall(b), 0), ticks: 10 },
+        { figure: carryFigure(b, 0), ticks: 8 },
+      ];
+    },
+  },
   diveBat: {
     title: 'diving to break up a pass',
     loop: false,

@@ -339,7 +339,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       the ball downfield, so it is off screen (show it at the frame's
       edge, or hold the camera a beat?)
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
-      and one-handed and toe-tap catches, a leap over a defender, a
+      and one-handed and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
       over the goal line, a lead block in space
@@ -966,3 +966,18 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   at it), down beyond the spot till the whistle, then up; star DIVING
   BREAKUP. 2023: 65 leaping picks (of 435), 408 diving breakups (of 995);
   clean 94.8% unchanged. Lab: pass-dive-breakup, pass-leaping-pick. v24.
+- 2026-12-14: the toe tap. A catch whose play ends out of bounds within a
+  yard of it was made at the sideline (complete.py TOE_TAP): the catch is
+  put 1 yd inside the line (TOE_IN), so the out-of-bounds spot is where he
+  caught it, and `Moment` toeTap; new pose toeTap (up on his toes, feet
+  drawn in, leaning back), star TOE TAP. 2023: 788 toe taps; clean 94.8 to
+  95.0% (those catches were 2 to 6 yd in, and ran out). Lab: pass-toe-tap.
+  Build v25.
+- 2026-12-14: fix (Jon: in pass-leaping-pick the line blows past the
+  rushers, who stand there). After a pick the offense chases from the
+  pick, but the leg each man was on at that moment was dropped whole, so a
+  pass blocker's chase began at his set (about tick 70) and he ran
+  downfield past his man. Now the leg he is on stops where he is: part way
+  along a leg to a spot (from the last spot before it, past any wait), a
+  following leg just ends. Test: every protector stays on his man until
+  the pick. No server change.

@@ -1133,7 +1133,7 @@
         "type": "object"
       },
       "Moment": {
-        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\nbreakup (a contested ball he broke up; laid out for it, a divingBreakup, is a fill), a\npick (a leapingPick on a contested ball), an escape (a throw out of the pocket under\npressure), or a dive (a touchdown run punched in from the goal line).",
+        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a toe\ntap (caught at the sideline, out of bounds within a yard after), a breakup (a contested\nball he broke up; laid out for it, a divingBreakup, is a fill), a pick (a leapingPick on\na contested ball), an escape (a throw out of the pocket under pressure), or a dive (a\ntouchdown run punched in from the goal line).",
         "properties": {
           "by": {
             "title": "By",
@@ -1143,6 +1143,7 @@
             "enum": [
               "leapingCatch",
               "divingCatch",
+              "toeTap",
               "breakup",
               "divingBreakup",
               "pick",
@@ -1774,7 +1775,8 @@
                   "pick": "#/components/schemas/Moment",
                   "sack": "#/components/schemas/Knockdown",
                   "spin": "#/components/schemas/Evasion",
-                  "stiffArm": "#/components/schemas/Evasion"
+                  "stiffArm": "#/components/schemas/Evasion",
+                  "toeTap": "#/components/schemas/Moment"
                 },
                 "propertyName": "kind"
               },

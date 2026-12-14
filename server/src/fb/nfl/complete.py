@@ -96,6 +96,8 @@ ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
 ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
 ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
 DIVE_BREAKUP = 0.4  # the share of starred breakups made laid out (a fill)
+TOE_TAP = 1.0  # yards after a catch that ends out of bounds: caught at the line
+TOE_IN = 1.0  # yards inside the sideline a toe tap is caught
 DIVE_IN = 2  # yards: a touchdown run from this close is punched in with a dive
 DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
@@ -1166,7 +1168,16 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             fact("beats.throw.to", throw.who if throw and not invented else None)
             lo, hi = lane_band(lane, hash_)
             y = clamp(at_of[target][1] + rng.uniform(-3, 3), lo, hi)
-            if end_kind() == "outOfBounds":  # caught near the sideline he goes out at
+            # Caught and out of bounds with no more than a yard after: he caught it at the
+            # sideline, his feet down inside it (a toe tap).
+            x_end_known = end is not None and end.at is not None and end.at.x is not None
+            toe_tap = (
+                end_kind() == "outOfBounds" and _beat(p, "catch") is not None and not invented
+                and air_known and x_end_known and end_x - air <= TOE_TAP
+            )  # fmt: skip
+            if toe_tap:
+                y = side * (room(side, hash_) - TOE_IN)
+            elif end_kind() == "outOfBounds":  # caught near the sideline he goes out at
                 y = clamp(sideline(side, hash_) - side * rng.uniform(2, 6), lo, hi)
             throw_t = throw.t if throw_t_known and throw is not None else None
             if throw_t is not None and throw_t < 0.5:  # quicker than a snap: bad data
@@ -1262,7 +1273,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 beats.append(Catch(by=target))
                 x_known = end is not None and end.at is not None and end.at.x is not None
                 x = end_x if x_known else air + rng.uniform(0, 5)
-                if p.created and x_known and x - air <= DIVE_REACH:
+                if toe_tap:
+                    feats.append(Moment(kind="toeTap", by=target))
+                elif p.created and x_known and x - air <= DIVE_REACH:
                     feats.append(Moment(kind="divingCatch", by=target))
                 elif p.contested:
                     feats.append(Moment(kind="leapingCatch", by=target))

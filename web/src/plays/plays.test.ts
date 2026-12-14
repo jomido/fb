@@ -249,3 +249,23 @@ describe('provenance', () => {
     expect(provenance(facts, 'situation.down2')).toBe('fill');
   });
 });
+
+describe('an interception', () => {
+  it('leaves every blocker on his man until the ball is picked', () => {
+    for (const id of ['pass-interception', 'pass-leaping-pick']) {
+      const call = EXAMPLES.find((e) => e.id === id)!;
+      const s = choreograph(call);
+      const picked = s.feats.find((f) => f.kind === 'pick' || f.kind === 'leapingPick')!.from;
+      for (const [slot, job] of Object.entries(call.assignments)) {
+        if (job.kind !== 'protect' || !job.on) continue;
+        const o = s.tracks.find((t) => t.actor.id === slot)!.poses;
+        const d = s.tracks.find((t) => t.actor.id === job.on)!.poses;
+        for (let t = SET + 40; t < picked; t += 10)
+          expect(
+            Math.hypot(o[t]!.x - d[t]!.x, o[t]!.y - d[t]!.y),
+            `${id} ${slot} at ${t}`,
+          ).toBeLessThan(2.5);
+      }
+    }
+  });
+});

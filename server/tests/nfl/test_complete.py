@@ -250,6 +250,20 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     assert moments(done(up)) == [("leapingPick", slot_of(picked, "fs"))]
 
 
+def test_a_catch_out_of_bounds_where_he_caught_it_is_a_toe_tap_at_the_sideline() -> None:
+    def tapped(x: float) -> tuple[list[str], PlayCall]:
+        out = beat("outOfBounds", at=Spot(x=x, lane="left"))
+        call = done(PASS.model_copy(update={"beats": [PASS.beats[0], PASS.beats[1], out]}))
+        return [f.by for f in call.feats if isinstance(f, Moment) and f.kind == "toeTap"], call
+
+    by, call = tapped(8.5)
+    assert by == [slot_of(PASS, "z")]
+    throw = next(b for b in call.beats if isinstance(b, Throw))
+    gone = next(b for b in call.beats if isinstance(b, OutOfBounds))
+    assert abs(gone.at[1] - throw.at[1]) < 1.2  # caught at the line he goes out at
+    assert tapped(13)[0] == []  # he ran on 5 yd first
+
+
 def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:
     def dives(call: PlayCall) -> list[str]:
         return [f.by for f in call.feats if isinstance(f, Moment) and f.kind == "dive"]

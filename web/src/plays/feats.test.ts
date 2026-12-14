@@ -291,3 +291,16 @@ describe('the defender on the ball', () => {
     expect(run('pass-interception', 'pick').poses[f.from]!.state).not.toBe('jumpCatch');
   });
 });
+
+describe('a toe tap', () => {
+  it('catches it at the sideline, feet drawn in, then goes out', () => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === 'pass-toe-tap')!);
+    const f = s.feats.find((x) => x.kind === 'toeTap')!;
+    expect(f.label).toBe('TOE TAP');
+    const z = s.tracks.find((x) => x.actor.id === 'Z')!.poses;
+    expect(z[f.from]!.state).toBe('toeTap'); // f.from is the ball's arrival
+    expect(s.ball[f.from]!.holder).toBe('Z');
+    expect(26.7 - z[f.from]!.y).toBeLessThan(1.5);
+    expect(z.at(-1)!.y).toBeGreaterThan(26.7); // over the line
+  });
+});

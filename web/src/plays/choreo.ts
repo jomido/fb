@@ -1274,10 +1274,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           plan.legs.push(...open);
           plan.legs.push(...along(open.at(-1)?.to ?? routeEnd, [at], breakAt, arrive!));
         } else plan.legs.push(...along(a.at, [...route, at], s + 4, arrive!));
-        // The record's feat picks the catch: up over a man for it, or laid out for it.
+        // The record's feat picks the catch: up over a man, laid out, or toes in at the line.
         const how = (call.feats ?? []).find((f) => f.by === a.slot)?.kind;
         const pose =
-          how === 'leapingCatch' ? 'jumpCatch' : how === 'divingCatch' ? 'diveCatch' : 'catch';
+          how === 'leapingCatch'
+            ? 'jumpCatch'
+            : how === 'divingCatch'
+              ? 'diveCatch'
+              : how === 'toeTap'
+                ? 'toeTap'
+                : 'catch';
         const reach = arrive! - ballMoment(caught ? pose : 'catch', a.build, true);
         if (caught) {
           plan.acts.push({
@@ -1727,7 +1733,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         // The target first finishes reaching for the ball; a passer who was hit, getting up.
         const up = plan.acts.find((x) => x.state === 'getUp')?.to ?? 0;
         const from = Math.max(a.slot === pass?.to ? carrier.from + 30 : carrier.from, up);
+        // His job up to then: the leg he is on ends where he is (a blocker is still on his man).
         const keep = plan.legs.filter((l) => l.end <= from);
+        const on = plan.legs.find((l) => l.end > from);
+        if (on) {
+          // A leg to a spot stops part way along it; a leg that follows someone just stops.
+          // Where it starts: the last spot before it, past any wait (a follower's is unknown).
+          const t0 = keep.at(-1)?.end ?? 0;
+          const anchor = keep.findLast((l) => l.to || l.follow);
+          const at0 = anchor ? anchor.to : plan.start;
+          const to = on.to && at0 ? lerp(at0, on.to, (from - t0) / Math.max(1, on.end - t0)) : null;
+          keep.push(
+            to
+              ? { ...on, end: from, to }
+              : on.to
+                ? { end: from, face: on.face }
+                : { ...on, end: from },
+          );
+        }
         plan.legs.splice(0, plan.legs.length, ...keep);
         const acts = plan.acts
           .filter((x) => x.from < from)
@@ -2131,6 +2154,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (
         f.kind === 'leapingCatch' ||
         f.kind === 'divingCatch' ||
+        f.kind === 'toeTap' ||
         f.kind === 'breakup' ||
         f.kind === 'divingBreakup' ||
         f.kind === 'pick' ||
