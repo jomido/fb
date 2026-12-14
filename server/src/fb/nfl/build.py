@@ -65,14 +65,18 @@ from fb.nfl.timeline import (
     ClockSpan,
     Moment,
     PlayMoment,
+    SnapMoment,
     Stop,
     StopReason,
     Timeline,
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 8
+VERSION = 10
 
+# A down is sent this long before its snap: choreo.ts SET, the 45 ticks a strip
+# shows its players set before the ball moves.
+SNAP_LEAD = 0.75
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
 TOLERANCE = (
     2.5  # the clock may beat real time by this much (p99.5 of 2025 is 1.9s); +1s for coarse times
@@ -616,11 +620,15 @@ def build(
                 home_timeouts=t[0] if t else None,
                 away_timeouts=t[1] if t else None,
                 players=[PlayerRole(ref=refs[x.person_id], role=x.role) for x in mine],
-                call=on_the_wire(plans[p.play_id], refs, p.seq) if p.play_id in plans else None,
             )
         )
 
-    moments = moments_of(rows, spans, breaks, resets)
+    calls = {
+        i: on_the_wire(plans[r.play.play_id], refs, r.play.seq) if r.play.play_id in plans else None
+        for i, r in enumerate(rows)
+        if r.play.play_id in plans or (r.kind == "snap" and r.dur > 0)
+    }
+    moments = moments_of(rows, spans, breaks, resets, calls)
     return Built(
         Timeline(
             version=VERSION,
@@ -811,13 +819,22 @@ def moments_of(
     spans: Sequence[ClockSpan],
     breaks: Sequence[Break],
     resets: Sequence[ClockReset] = (),
+    calls: Mapping[int, PlayCall | None] | None = None,
 ) -> list[Moment]:
     """What a session sends, in order. At one instant: breaks end, the clock
-    changes, plays land, then breaks start."""
-    ranked: list[tuple[float, int, Moment]] = []
+    changes, plays land, downs are about to be snapped, then breaks start.
+    A down in `calls` (by row) is sent SNAP_LEAD before its snap, never before
+    the play ahead of it lands; its call is None when it is not drawn."""
+    ranked: list[tuple[float, float, Moment]] = []
+    landed = 0.0
     for i, r in enumerate(rows):
         nxt = rows[i + 1].at if i + 1 < len(rows) else r.at + r.dur
-        ranked.append((min(r.at + r.dur, max(nxt, r.at)), 2, PlayMoment(at=0, play=i)))
+        if i in (calls or {}):
+            at = min(r.at, max(r.at - SNAP_LEAD, landed))
+            snap = SnapMoment(at=0, snap=r.at, play=i, call=(calls or {})[i], live=r.dur)
+            ranked.append((at, 2.5, snap))
+        landed = min(r.at + r.dur, max(nxt, r.at))
+        ranked.append((landed, 2, PlayMoment(at=0, play=i)))
     first_of_quarter: dict[int, Placed] = {}
     for r in rows:
         if r.kind not in ("start", "comment") and r.play.qtr:

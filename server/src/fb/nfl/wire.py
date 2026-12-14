@@ -65,7 +65,21 @@ class PlayOut(BaseModel):
     home_timeouts: int | None = None  # remaining, after this play
     away_timeouts: int | None = None
     players: list[PlayerRole]
-    call: PlayCall | None = None  # the down as drawn (plan.py); None for kicks and the rest
+
+
+class DownOut(BaseModel):
+    """A down as it is snapped, for the field to draw: sent `lead` session
+    seconds before the snap (or, on a join mid-down, negative: since it). Its
+    call holds the outcome, so it goes out only once the down is under way;
+    the play's text and result still land at the whistle. A down with no call
+    is one the field cannot draw yet: it marks the `live` seconds instead."""
+
+    seq: int  # the PlayOut this down becomes
+    qtr: int | None
+    offense: Side | None  # who has the ball
+    call: PlayCall | None
+    lead: float
+    live: float  # seconds the ball was live, by the record
 
 
 class SessionIn(BaseModel):

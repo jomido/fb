@@ -1,18 +1,31 @@
 /**
- * LIVE GAME STATE, pure. Server messages in, a scoreboard and a feed out.
- * The client only ever holds plays the server has already sent: there is
- * nothing here to peek ahead with.
+ * LIVE GAME STATE, pure. Server messages in, a scoreboard, a feed and the
+ * down on the field out. The client only ever holds what the server has
+ * sent: plays that have happened, and the one down being snapped (its call
+ * holds its outcome, for those few seconds; never a later play's).
  */
 
 import { type PixelFont, lineWidth, wrap } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
 import type { components } from '../net/schema';
+import { SET } from '../plays/choreo';
+import { HZ } from '../plays/strip';
 
 type Schemas = components['schemas'];
 export type Team = Schemas['TeamOut'];
 export type Play = Schemas['PlayOut'];
 export type GameClock = Schemas['ClockState'];
 export type BreakNow = Schemas['BreakState'];
+export type DownOut = Schemas['DownOut'];
+
+/** The down on the field: as the server sent it, and how long ago (session seconds). */
+export type Down = { readonly out: DownOut; readonly age: number };
+/** A down that has a call, so the field can draw it. */
+export type Drawn = DownOut & { readonly call: NonNullable<DownOut['call']> };
+
+/** The down, if it has a call. Pure. */
+export const drawnOf = (out: DownOut | null | undefined): Drawn | null =>
+  out?.call ? { ...out, call: out.call } : null;
 
 export type LiveState = {
   readonly session: string | null;
@@ -36,6 +49,10 @@ export type LiveState = {
   readonly lastSeq: number;
   /** A server error to show in place of the situation (e.g. no such session). */
   readonly notice: string | null;
+  /** The latest down snapped (or about to be): the field draws it, then holds its end. */
+  readonly down: Down | null;
+  /** The latest down with a call: one without (not drawn yet) is marked on its players. */
+  readonly drawn: Drawn | null;
 };
 
 export const FEED_KEEP = 64;
@@ -56,6 +73,8 @@ export const EMPTY: LiveState = {
   feed: [],
   lastSeq: -1,
   notice: null,
+  down: null,
+  drawn: null,
 };
 
 const addPlays = (state: LiveState, plays: readonly Play[]): LiveState => {
@@ -91,9 +110,19 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
         ended: session.ended,
         clock: message.clock ?? null,
         brk: message.brk ?? null,
+        down: message.down ? { out: message.down, age: 0 } : null,
+        drawn: drawnOf(message.down) ?? drawnOf(message.drawn),
       };
       return addPlays(base, plays);
     }
+    case 'snap':
+      return message.session === state.session
+        ? {
+            ...state,
+            down: { out: message.down, age: 0 },
+            drawn: drawnOf(message.down) ?? state.drawn,
+          }
+        : state;
     case 'play':
       return message.session === state.session ? addPlays(state, [message.play]) : state;
     case 'clock': {
@@ -124,12 +153,31 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
   }
 };
 
-/** The clock counted down by `dt` real seconds at the session's speed. Same
- * object back when it is not running. */
+/** `dt` real seconds on at the session's speed: the clock counts down (while
+ * it runs) and the down on the field ages. Same object back when neither moves. */
 export const tick = (state: LiveState, dt: number): LiveState => {
   const c = state.clock;
-  if (!c?.running || state.ended || c.clock <= 0) return state;
-  return { ...state, clock: { ...c, clock: Math.max(0, c.clock - dt * state.speed) } };
+  const runs = !!c?.running && !state.ended && c.clock > 0;
+  const down = state.down && !state.ended && dt > 0 ? state.down : null;
+  if (!runs && !down) return state;
+  const s = dt * state.speed;
+  return {
+    ...state,
+    ...(runs && c ? { clock: { ...c, clock: Math.max(0, c.clock - s) } } : {}),
+    ...(down ? { down: { ...down, age: down.age + s } } : {}),
+  };
+};
+
+/** The strip's tick for a down now: SET (its snap) `lead` seconds after it came. */
+export const downTick = (down: Down): number => SET + Math.floor((down.age - down.out.lead) * HZ);
+
+/**
+ * Whether a down goes right to left on the screen: home attacks right in the first and
+ * third quarters and in overtime, left in the second and fourth; the visitors the other way.
+ */
+export const goesLeft = (down: DownOut): boolean => {
+  const homeLeft = down.qtr === 2 || down.qtr === 4;
+  return down.offense === 'away' ? !homeLeft : homeLeft;
 };
 
 /** 754 -> '12:34'. */

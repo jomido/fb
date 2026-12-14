@@ -11,7 +11,7 @@ from fb.nfl.complete import Styles
 from fb.nfl.evidence import HASH
 from fb.nfl.models import Franchise
 from fb.nfl.plan import Planned, plan_game
-from fb.nfl.timeline import PlayMoment
+from fb.nfl.timeline import PlayMoment, SnapMoment
 from tests.nfl.fixtures import FRANCHISES, GAME, pbp_rows, schedule_row, timeline
 from tests.nfl.test_evidence import LB, QB, RB, ROSTER, WR, row
 
@@ -111,13 +111,20 @@ def test_the_clock_runs_for_as_long_as_an_untimed_down_is_drawn() -> None:
 def test_each_down_goes_out_with_its_call_and_its_players_by_ref() -> None:
     t = timeline()
     refs = {p.ref for p in t.roster}
-    downs = [p for p in t.plays if p.kind in ("rush", "pass", "sack") and p.call]
-    assert downs and all(p.call is None for p in t.plays if p.kind in ("kick_off", "xp_kick"))
-    for p in downs:
-        assert p.call is not None and p.call.id == str(p.seq)
-    run = next(p for p in t.plays if p.seq == 2)
-    assert run.call is not None
-    handoff = next(b for b in run.call.beats if isinstance(b, Handoff))
-    carrier = next(a for a in run.call.offense.players if a.slot == handoff.to)
+    snaps = {m.play: m for m in t.moments if isinstance(m, SnapMoment)}
+    calls = {i: m.call for i, m in snaps.items() if m.call is not None}
+    downs = [i for i, p in enumerate(t.plays) if p.kind in ("rush", "pass", "sack")]
+    assert downs and all(i in calls for i in downs)
+    for i in downs:
+        assert calls[i].id == str(t.plays[i].seq)
+    # A kick is snapped, but not drawn: the field marks how long the ball was live.
+    kicks = [i for i, p in enumerate(t.plays) if p.kind in ("kick_off", "xp_kick")]
+    assert kicks and all(i not in calls for i in kicks)
+    assert all(snaps[i].live > 0 for i in kicks if i in snaps)
+    assert any(i in snaps for i in kicks)
+    i, run = next((i, p) for i, p in enumerate(t.plays) if p.seq == 2)
+    call = calls[i]
+    handoff = next(b for b in call.beats if isinstance(b, Handoff))
+    carrier = next(a for a in call.offense.players if a.slot == handoff.to)
     runner = next(r.ref for r in run.players if r.role == "rusher")
     assert carrier.player == runner and carrier.player in refs

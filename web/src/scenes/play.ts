@@ -1,5 +1,6 @@
 /**
- * The play scene: a live game's scoreboard and feed, and the connection dot.
+ * The play scene: a live game's field, under its scoreboard and feed, and
+ * the connection dot.
  * Without a live game it shows the scaffold's demo (a player block on arrows
  * / WASD among bouncing pixels), which exists to show the shape: build a
  * world, spawn, compose systems in order, and run them per fixed step.
@@ -11,6 +12,7 @@ import { createRng } from '../core/rng';
 import type { GameWorld } from '../ecs/events';
 import { type System, runSystems } from '../ecs/system';
 import { bounceSystem, confineSystem } from '../ecs/systems/bounds';
+import { fieldSystem } from '../ecs/systems/field';
 import { hudSystem } from '../ecs/systems/hud';
 import { lifetimeSystem, motionSystem } from '../ecs/systems/motion';
 import { liveSystem } from '../ecs/systems/live';
@@ -44,9 +46,10 @@ export const createPlayScene = ({
   seed = 1,
 }: PlayDeps): Scene => {
   const container = new Container();
+  const field = new Container();
   const entities = new Container();
   const hud = new Container();
-  container.addChild(entities, hud);
+  container.addChild(field, entities, hud);
 
   const world: GameWorld = createWorld();
   const detachCleanup = attachViewCleanup(world);
@@ -58,6 +61,7 @@ export const createPlayScene = ({
   }
 
   const render = renderSystem(world, entities);
+  const liveNow = liveSystem(world, hud, width, height);
   // ORDER IS THE DESIGN: inputs in, intent, motion, constraints, outputs.
   const systems: readonly System[] = [
     netSystem(world, inbox),
@@ -67,7 +71,8 @@ export const createPlayScene = ({
     confineSystem(world, width, height),
     lifetimeSystem(world),
     hudSystem(world, hud, width),
-    liveSystem(world, hud, width, height),
+    liveNow,
+    fieldSystem(liveNow.state, field, keys, width, height),
     render,
   ];
 

@@ -66,17 +66,22 @@ def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: W
         assert len(joined["roster"]) >= 3
 
         wall.at = 50.0
-        kickoff, start, run = ws.receive_json(), ws.receive_json(), ws.receive_json()
+        kickoff, snap, start, run = (ws.receive_json() for _ in range(4))
         assert kickoff["type"] == "play" and kickoff["play"]["kind"] == "kick_off"
         assert start == {"type": "clock", "session": sid, "qtr": 1, "clock": 900.0, "running": True}
-        assert run["play"]["seq"] == 2 and run["play"]["kind"] == "rush"
+        # The run goes out as it is snapped, with its call; its play lands at the whistle.
+        assert snap["type"] == "snap" and snap["down"]["seq"] == 2
+        assert snap["down"]["call"]["offense"]["players"]
+        assert (
+            run["play"]["seq"] == 2 and run["play"]["kind"] == "rush" and "call" not in run["play"]
+        )
 
         wall.at = timeline().end + 1
         at_start = sum(1 for m in timeline().moments if m.at == 0)
-        rest = len(timeline().moments) - at_start - 3
+        rest = len(timeline().moments) - at_start - 4
         seen = [ws.receive_json() for _ in range(rest + 1)]
         assert seen[-1] == {"type": "session_ended", "session": sid}
-        assert {m["type"] for m in seen} == {"play", "clock", "break", "session_ended"}
+        assert {m["type"] for m in seen} == {"play", "snap", "clock", "break", "session_ended"}
 
     assert live_client.get(f"/api/sessions/{sid}").json()["ended"] is True
 

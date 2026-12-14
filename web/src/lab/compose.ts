@@ -1,43 +1,19 @@
 /**
- * Lab compositing: sprites over ground into 2D canvases, kept cheap enough to
- * animate hundreds of cells at 60 Hz.
+ * Lab compositing: frames (gfx/frame.ts) onto 2D canvases, kept cheap enough
+ * to animate hundreds of cells at 60 Hz.
  *
  * - Canvases hold art pixels at 1x; CSS scales them by whole device pixels
  *   with `image-rendering: pixelated`, so nothing is redrawn at scale.
- * - Each sprite's colours become RGBA once (cached per pixmap).
  * - A view redraws only when what it shows changed; a grid (a sheet of
  *   cells on one canvas) redraws only the cells that changed.
- * - Shadows step the ground under them one darker along its ramp
- *   (pixel-art.md 4), never alpha.
  */
 
-import { darker, ramp } from '../gfx/palette';
+import { type Placed, createFrame, groundOf, rgba, same, stamp } from '../gfx/frame';
+import { ramp } from '../gfx/palette';
 import type { Pixmap } from '../gfx/pixmap';
-import { ANCHOR } from '../players/body';
-import type { Lit } from '../players/light';
 import { el } from './dom';
 
-/** Something drawn at (x, y): a sprite (anchor ANCHOR) or a marker (its own anchor). */
-export type Placed = {
-  lit: Pick<Lit, 'pixmap' | 'shadow'>;
-  anchor?: number;
-  x: number;
-  y: number;
-};
-
-const rgba = (c: number): number =>
-  (0xff000000 | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)) >>> 0;
-
-const rgbaCache = new WeakMap<Pixmap, Uint32Array>();
-/** A pixmap's RGBA, 0 where clear. */
-const rgbaOf = (p: Pixmap): Uint32Array => {
-  let out = rgbaCache.get(p);
-  if (!out) {
-    out = Uint32Array.from(p.pixels, (c) => (c === null ? 0 : rgba(c)));
-    rgbaCache.set(p, out);
-  }
-  return out;
-};
+export type { Placed };
 
 /** A canvas of w x h art px, shown at `scale` device px each. */
 const pixelCanvas = (
@@ -61,62 +37,6 @@ const pixelCanvas = (
   const image = ctx.createImageData(w, h);
   return { canvas, ctx, image, out: new Uint32Array(image.data.buffer) };
 };
-
-/** Ground (and its shadowed twin) for a w x h window at (gx, gy) of a pixmap; outside is ink. */
-const groundOf = (
-  ground: Pixmap,
-  gx: number,
-  gy: number,
-  w: number,
-  h: number,
-): [Uint32Array, Uint32Array] => {
-  const base = new Uint32Array(w * h);
-  const shaded = new Uint32Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const [fx, fy] = [gx + x, gy + y];
-      const inside = fx >= 0 && fy >= 0 && fx < ground.width && fy < ground.height;
-      const c = (inside ? ground.pixels[fy * ground.width + fx] : null) ?? ramp('ink', 0);
-      base[y * w + x] = rgba(c);
-      shaded[y * w + x] = rgba(darker(c));
-    }
-  return [base, shaded];
-};
-
-type Clip = { x0: number; y0: number; x1: number; y1: number };
-
-/** Shadows then pixels of each sprite into `out` (width w), inside the clip. */
-const stamp = (
-  out: Uint32Array,
-  w: number,
-  shaded: Uint32Array,
-  sprites: readonly Placed[],
-  c: Clip,
-): void => {
-  for (const { lit, x, y, anchor = ANCHOR } of sprites)
-    for (const [sx, sy] of lit.shadow) {
-      const [px, py] = [x - anchor + sx, y - anchor + sy];
-      if (px >= c.x0 && py >= c.y0 && px < c.x1 && py < c.y1)
-        out[py * w + px] = shaded[py * w + px]!;
-    }
-  for (const { lit, x, y, anchor = ANCHOR } of sprites) {
-    const src = rgbaOf(lit.pixmap);
-    const pw = lit.pixmap.width;
-    for (let i = 0; i < src.length; i++) {
-      const v = src[i]!;
-      if (v === 0) continue;
-      const [px, py] = [x - anchor + (i % pw), y - anchor + Math.floor(i / pw)];
-      if (px >= c.x0 && py >= c.y0 && px < c.x1 && py < c.y1) out[py * w + px] = v;
-    }
-  }
-};
-
-const same = (a: readonly Placed[], b: readonly Placed[]): boolean =>
-  a.length === b.length &&
-  a.every((p, i) => {
-    const q = b[i]!;
-    return p.lit.pixmap === q.lit.pixmap && p.x === q.x && p.y === q.y && p.anchor === q.anchor;
-  });
 
 /**
  * A window of `w` x `h` art px onto a ground pixmap at (gx, gy). `draw`
@@ -228,31 +148,13 @@ export const createCamera = (
   /** What the canvas shows, as RGBA words: to mix two cameras on a screen. */
   pixels: Uint32Array;
 } => {
-  const [all, allShaded] = groundOf(ground, 0, 0, ground.width, ground.height);
-  const base = new Uint32Array(w * h);
-  const shaded = new Uint32Array(w * h);
-  const ink = rgba(ramp('ink', 0));
   const { canvas, ctx, image, out } = pixelCanvas(w, h, scale);
-  let last: { gx: number; gy: number; sprites: readonly Placed[] } | null = null;
+  const frame = createFrame(ground, w, h, out);
   return {
     canvas,
     pixels: out,
     draw: (gx, gy, sprites) => {
-      if (last && last.gx === gx && last.gy === gy && same(last.sprites, sprites)) return;
-      last = { gx, gy, sprites: [...sprites] };
-      for (let y = 0; y < h; y++) {
-        const fy = gy + y;
-        for (let x = 0; x < w; x++) {
-          const fx = gx + x;
-          const inside = fx >= 0 && fy >= 0 && fx < ground.width && fy < ground.height;
-          const i = fy * ground.width + fx;
-          base[y * w + x] = inside ? all[i]! : ink;
-          shaded[y * w + x] = inside ? allShaded[i]! : ink;
-        }
-      }
-      out.set(base);
-      stamp(out, w, shaded, sprites, { x0: 0, y0: 0, x1: w, y1: h });
-      ctx.putImageData(image, 0, 0);
+      if (frame.draw(gx, gy, sprites)) ctx.putImageData(image, 0, 0);
     },
   };
 };

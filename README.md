@@ -29,7 +29,7 @@ when server dependencies change). `fb --install-completion` adds tab completion.
 
 ```sh
 fb help
-fb catalog                          # every game since 1999 (~4 s, 2 MB)
+fb catalog                          # every game since 1999 (2 MB the first time)
 fb candidates --season 2025         # games worth replaying, ranked (-s 2025 -n 5)
 fb select 2025_16_LA_SEA            # approve: capture its data, build it, print its link
 fb selected                         # selected games, their builds and links
@@ -37,7 +37,12 @@ fb build --all                      # rebuild every captured game with the curre
 fb audit --season 2019              # how many of a season's games fit the method and its downs draw cleanly, and why not
 fb teams name                       # pick each team's city, nickname, abbreviation (saved as you go)
 fb teams apply                      # put them in the database and rebuild every game
+fb refresh 2019 2023                # download nflverse data again (default: every season held)
 ```
+
+nflverse downloads are cached until `fb refresh` (the user cache dir, ~30 MB a season): commands read
+what they have, and note any source more than 30 days old. A refresh changes no selected game until it is
+selected again.
 
 Selecting a game stores a name-free copy of its nflverse rows and builds it: the full game clock
 (interpolated between plays), timeouts, breaks (halftime, timeouts, the two-minute warning) and fouls, as

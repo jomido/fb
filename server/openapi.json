@@ -355,6 +355,69 @@
         "title": "Defense",
         "type": "object"
       },
+      "DownOut": {
+        "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\ncall holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. A down with no call\nis one the field cannot draw yet: it marks the `live` seconds instead.",
+        "properties": {
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlayCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lead": {
+            "title": "Lead",
+            "type": "number"
+          },
+          "live": {
+            "title": "Live",
+            "type": "number"
+          },
+          "offense": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offense"
+          },
+          "qtr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtr"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "qtr",
+          "offense",
+          "call",
+          "lead",
+          "live"
+        ],
+        "title": "DownOut",
+        "type": "object"
+      },
       "Drop": {
         "properties": {
           "set": {
@@ -1596,17 +1659,6 @@
             "default": null,
             "title": "Away Timeouts"
           },
-          "call": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlayCall"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
           "clock": {
             "anyOf": [
               {
@@ -2092,6 +2144,7 @@
             "save_written": "#/components/schemas/SaveWritten",
             "session": "#/components/schemas/SessionJoined",
             "session_ended": "#/components/schemas/SessionEnded",
+            "snap": "#/components/schemas/SnapEvent",
             "speed": "#/components/schemas/SpeedChanged"
           },
           "propertyName": "type"
@@ -2111,6 +2164,9 @@
           },
           {
             "$ref": "#/components/schemas/PlayEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SnapEvent"
           },
           {
             "$ref": "#/components/schemas/ClockEvent"
@@ -2189,6 +2245,28 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ClockState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "down": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "drawn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownOut"
               },
               {
                 "type": "null"
@@ -2309,6 +2387,30 @@
           "hash"
         ],
         "title": "Situation",
+        "type": "object"
+      },
+      "SnapEvent": {
+        "description": "A down about to be snapped: the field draws it (DownOut).",
+        "properties": {
+          "down": {
+            "$ref": "#/components/schemas/DownOut"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "type": {
+            "const": "snap",
+            "default": "snap",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "down"
+        ],
+        "title": "SnapEvent",
         "type": "object"
       },
       "SpeedChanged": {

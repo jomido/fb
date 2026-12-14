@@ -19,7 +19,16 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_help_lists_commands() -> None:
     out = runner.invoke(app, ["help"]).output
-    for name in ("catalog", "candidates", "select", "selected", "build", "audit", "migrate"):
+    for name in (
+        "catalog",
+        "candidates",
+        "select",
+        "selected",
+        "build",
+        "audit",
+        "migrate",
+        "refresh",
+    ):
         assert name in out
 
 

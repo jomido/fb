@@ -51,6 +51,7 @@ export const LIVE_HELP: readonly HelpSection[] = [
     lines: [
       { keys: "this page's link", does: 'anyone who opens it sees the same game' },
       { keys: 'pace', does: 'set when a game starts, on the picker (the bare URL)' },
+      { keys: 'minus / plus', does: 'zoom the field out and in' },
       TOGGLE,
     ],
   },

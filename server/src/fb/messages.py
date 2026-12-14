@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from fb.nfl.timeline import BreakKind
-from fb.nfl.wire import PlayerOut, PlayOut, SessionOut, Side
+from fb.nfl.wire import DownOut, PlayerOut, PlayOut, SessionOut, Side
 
 
 class Hello(BaseModel):
@@ -50,6 +50,8 @@ class SessionJoined(BaseModel):
     plays: list[PlayOut]
     clock: ClockState | None = None
     brk: BreakState | None = None  # a break under way
+    down: DownOut | None = None  # the latest down sent: under way, or its end held
+    drawn: DownOut | None = None  # when `down` has no call, the latest down that has
 
 
 class ClockEvent(BaseModel):
@@ -74,6 +76,14 @@ class PlayEvent(BaseModel):
     type: Literal["play"] = "play"
     session: str
     play: PlayOut
+
+
+class SnapEvent(BaseModel):
+    """A down about to be snapped: the field draws it (DownOut)."""
+
+    type: Literal["snap"] = "snap"
+    session: str
+    down: DownOut
 
 
 class SpeedChanged(BaseModel):
@@ -113,6 +123,7 @@ ServerMessage = Annotated[
     | Pong
     | SessionJoined
     | PlayEvent
+    | SnapEvent
     | ClockEvent
     | BreakEvent
     | SpeedChanged

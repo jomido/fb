@@ -2,8 +2,12 @@
 
 import asyncio
 
-from fb.messages import BreakEvent, ClockEvent, PlayEvent, ServerMessage, SessionEnded
+import pytest
+
+from fb.messages import BreakEvent, ClockEvent, PlayEvent, ServerMessage, SessionEnded, SnapEvent
 from fb.nfl import sessions
+from fb.nfl.build import SNAP_LEAD
+from fb.nfl.timeline import SnapMoment
 from tests.nfl.fixtures import timeline
 
 TIMELINE = timeline()
@@ -50,7 +54,39 @@ def test_moments_go_out_on_time_then_the_session_ends() -> None:
     assert sent[:2] == [(round(6 / 64, 3), 1), (round(45 / 64, 3), 2)]
     assert isinstance(t.log[-1][1], SessionEnded) and s.ended
     kinds = {type(m) for _, m in t.log}
-    assert {ClockEvent, BreakEvent, PlayEvent, SessionEnded} == kinds
+    assert {ClockEvent, BreakEvent, PlayEvent, SnapEvent, SessionEnded} == kinds
+
+
+def test_a_down_goes_out_before_its_snap_and_its_play_at_the_whistle() -> None:
+    t = FakeTime()
+    asyncio.run(sessions.run(new(), t.clock, t.sleep, t.send))
+    snap = next(m for _, m in t.log if isinstance(m, SnapEvent) and m.down.seq == 2)
+    order = [m for _, m in t.log if isinstance(m, (SnapEvent, PlayEvent))]
+    at = order.index(snap)
+    landed = order[at + 1]
+    assert isinstance(landed, PlayEvent) and landed.play.seq == 2
+    assert snap.down.lead == pytest.approx(SNAP_LEAD)  # the run is snapped at 40 s
+    assert snap.down.call is not None and snap.down.call.id == "2"
+    assert snap.down.offense == "away" and snap.down.qtr == 1
+
+
+def test_a_join_gets_the_latest_down_under_way_or_over() -> None:
+    before, during = sessions.joined(new(now=39.0), 39.0), sessions.joined(new(now=41.0), 41.0)
+    assert before.down is not None and before.down.seq == 1  # the kickoff, not drawn
+    assert before.down.call is None and before.down.live > 0
+    assert before.drawn is None  # no down drawn yet
+    assert during.drawn is None  # the latest is drawn itself
+    assert during.down is not None and during.down.seq == 2
+    assert during.down.lead == pytest.approx(-1.0)  # snapped a second ago
+    after = sessions.joined(new(now=50.0), 50.0).down  # the run has landed: its end held
+    assert after is not None and after.seq == 2 and after.lead == pytest.approx(-10.0)
+
+
+def test_under_trim_the_lead_is_to_the_snap_in_session_time() -> None:
+    s = new(trim=True)
+    for i, m in enumerate(TIMELINE.moments):
+        if isinstance(m, SnapMoment):
+            assert 0 <= s.snaps[i] - s.ats[i] <= SNAP_LEAD + 1e-9
 
 
 def test_joined_reads_the_clock_and_any_break_now() -> None:
@@ -114,3 +150,14 @@ def test_eviction_drops_oldest_ended() -> None:
     sessions.evict(live)
     assert len(live.by_id) == sessions.KEEP
     assert "s0" not in live.by_id and "s5" in live.by_id
+
+
+def test_a_join_during_a_down_not_drawn_gets_the_last_one_drawn_too() -> None:
+    snaps = [m for m in TIMELINE.moments if isinstance(m, SnapMoment)]
+    k = next(k for k, m in enumerate(snaps) if m.call is None and k > 0 and snaps[k - 1].call)
+    marked, last = snaps[k], snaps[k - 1]
+    joined = sessions.joined(new(now=marked.snap + 0.5), marked.snap + 0.5)
+    assert joined.down is not None and joined.down.call is None
+    assert joined.down.seq == TIMELINE.plays[marked.play].seq
+    assert joined.drawn is not None and joined.drawn.call is not None
+    assert joined.drawn.seq == TIMELINE.plays[last.play].seq

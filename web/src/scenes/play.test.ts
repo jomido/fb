@@ -8,7 +8,7 @@ import { createPlayScene } from './play';
 it('runs a second of sim and moves the player', () => {
   const keys = createKeys();
   const scene = createPlayScene({ width: 640, height: 360, keys, inbox: createInbox<NetEvent>() });
-  const player = () => scene.container.children[0]!.children[0]!;
+  const player = () => scene.container.children[1]!.children[0]!; // entities, over the field
   for (let i = 0; i < 2; i++) scene.step(STEP);
   scene.render(0);
   const startX = player().x;
@@ -25,7 +25,7 @@ it('runs a second of sim and moves the player', () => {
 it('holds the demo player while the help is open', () => {
   const keys = createKeys();
   const scene = createPlayScene({ width: 640, height: 360, keys, inbox: createInbox<NetEvent>() });
-  const player = () => scene.container.children[0]!.children[0]!;
+  const player = () => scene.container.children[1]!.children[0]!; // entities, over the field
   scene.step(STEP);
   scene.render(0);
   const startX = player().x;

@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import { m5x7, m6x11 } from '../gfx/fonts';
 import { lineWidth } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
+import { SET } from '../plays/choreo';
 import {
+  type DownOut,
   EMPTY,
   FEED_KEEP,
   type Play,
   applyMessage,
+  downTick,
+  goesLeft,
   breakLine,
   clockText,
   downText,
@@ -37,7 +42,6 @@ const play = (seq: number, over: Partial<Play> = {}): Play => ({
   home_timeouts: null,
   away_timeouts: null,
   players: [],
-  call: null,
   ...over,
 });
 
@@ -64,6 +68,8 @@ const joined = (plays: Play[], extra: Partial<ServerMessage> = {}): ServerMessag
   plays,
   clock: null,
   brk: null,
+  down: null,
+  drawn: null,
   ...(extra as object),
 });
 
@@ -253,5 +259,69 @@ describe('timeouts', () => {
     expect(dots.map((d) => d.used)).toEqual([false, false, false, false, false, true]);
     expect(dots[3]!.x).toBe(lineWidth(m6x11, 'DRV 0  '));
     expect(timeoutDots(m6x11, applyMessage(EMPTY, joined([])))).toEqual([]);
+  });
+});
+
+describe('the down on the field', () => {
+  // A call as the server sends it (server/src/fb/nfl/contract.py).
+  const [{ call }] = JSON.parse(
+    readFileSync(new URL('../plays/completed.json', import.meta.url), 'utf8'),
+  ) as [{ call: DownOut['call'] }];
+  const out = (over: Partial<DownOut> = {}): DownOut => ({
+    seq: 2,
+    qtr: 1,
+    offense: 'home',
+    call,
+    lead: 0.75,
+    live: 5,
+    ...over,
+  });
+  const snap = (down: DownOut): ServerMessage => ({ type: 'snap', session: 's1', down });
+
+  it('arrives with its snap message, and a join mid-down carries it', () => {
+    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
+    expect(s.down).toEqual({ out: out(), age: 0 });
+    const late = applyMessage(EMPTY, joined([play(0)], { down: out({ lead: -1 }) }));
+    expect(late.down?.out.lead).toBe(-1);
+    expect(applyMessage(s, { type: 'snap', session: 'other', down: out({ seq: 9 }) })).toBe(s);
+  });
+
+  it('keeps the latest down drawn, for one with no call to be marked on', () => {
+    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
+    expect(s.drawn?.seq).toBe(2);
+    const kick = applyMessage(s, snap(out({ seq: 3, call: null })));
+    expect(kick.down?.out.seq).toBe(3);
+    expect(kick.drawn?.seq).toBe(2);
+    const late = applyMessage(
+      EMPTY,
+      joined([play(0)], { down: out({ seq: 3, call: null }), drawn: out() }),
+    );
+    expect(late.drawn?.seq).toBe(2);
+    expect(applyMessage(EMPTY, joined([play(0)], { down: out() })).drawn?.seq).toBe(2);
+  });
+
+  it('ages at the session speed, the clock running or not', () => {
+    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
+    expect(s.clock).toBeNull();
+    const fast = tick({ ...s, speed: 2 }, 0.5);
+    expect(fast.down?.age).toBe(1);
+  });
+
+  it('is at its snap `lead` seconds after it came, on the strip`s ticks', () => {
+    const d = { out: out({ lead: 0.75 }), age: 0 };
+    expect(downTick(d)).toBe(SET - 45);
+    expect(downTick({ ...d, age: 0.75 })).toBe(SET);
+    expect(downTick({ out: out({ lead: -1 }), age: 0 })).toBe(SET + 60);
+  });
+
+  it('goes left for home in the second and fourth quarters, the visitors the others', () => {
+    expect([1, 2, 3, 4, 5].map((qtr) => goesLeft(out({ qtr })))).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect([1, 2].map((qtr) => goesLeft(out({ qtr, offense: 'away' })))).toEqual([true, false]);
   });
 });

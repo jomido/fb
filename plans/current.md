@@ -26,8 +26,9 @@ milestone 2, the server side. Suggested order:
    ~~FTN credit~~ done (help's Data section, README). ~~The audit
    measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
    Milestone 2 is done but for the fill item under milestone 1. The 2023
-   timing gap is mostly closed (94.6% clean; see the log). Next:
-   milestone 3.
+   timing gap is mostly closed (94.6% clean; see the log). Now:
+   milestone 3: S1 to S3 built (see its section); next is Jon's look
+   at the live game (`fb build --all` first: build v9).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -240,11 +241,43 @@ for a deep bomb).
 
 ### 3. Live games
 
+Decided with Jon (2026-12-14): **the call goes out at the snap** (a
+`snap` message; the client holds one down's outcome for its few seconds,
+never a later play; the text still lands at the whistle). **The field
+fills the 640x360 screen, the HUD over it** (score and situation top left
+on an ink backing; the feed cut to its last few lines, bottom left).
+
+Defaults chosen (change with Jon): the snap message leads the snap by the
+strip's 45 pre-snap ticks, so players are seen set; after the whistle the
+strip plays out its 150 ticks, then holds; the next down cuts in with the
+zoom dither. Home attacks right in Q1 and Q3, left in Q2 and Q4 (OT
+right): a down going left is turned half round (positions and facings,
+never the art). Zoom opens at 16, minus and plus as in the lab. The glow
+waits for a Pixi filter (its own slice).
+
+- [x] S1 server: a `snap` moment and message (the call, its seq, the
+      lead to the snap); a join carries the latest down (under way, or
+      its end held);
+      the call leaves `PlayOut` (smaller joins); leak test covers it
+      (2026-12-14)
+- [x] S2 web: the down drawing moves out of `lab/downs.ts` into shared
+      pure code (frame compositing without DOM; camera path; sprites,
+      markers, ring, halo and pointers for a tick at a zoom); the lab
+      draws through it, unchanged (2026-12-14)
+- [x] S3 web: live state keeps the down in progress; a field system
+      draws it into a Pixi texture behind the HUD, on the session's
+      speed; keys minus and plus zoom (help lists them); HUD reflowed
+      (2026-12-14)
+- [ ] Jon's look at the live game: S3 covers the three items below,
+      seen in still frames only so far
 - [ ] Draw each play from its strip at 16 px per yard, with the camera
       on the ball (fitting every player when it can) and pointers for
       players out of sight (the Downs page does both)
 - [ ] Markers at 5 and 8 px per yard follow the same strip
 - [ ] The strip runs on the timeline's live span, then the whistle
+- [ ] Between downs and in breaks: what the field shows (to judge with
+      Jon once S3 runs)
+- [ ] The carrier's glow as a Pixi filter
 
 ### Later
 
@@ -587,3 +620,51 @@ for a deep bomb).
     `contract.test.ts`): 2023 13 failures before, 5 after, none new;
     2019 8 and 8. Audit (build v8): 2023 94.6% clean (was 86.6%), 2019
     99.6%, 2012 100%.
+- 2026-12-14: **Milestone 3, S1: the snap message.** `SnapMoment` (in the
+  timeline: the call as sent, the play, the snap's time) goes out
+  `SNAP_LEAD` (0.75 s, choreo.ts SET) before the snap, never before the
+  play ahead of it lands; at one instant after plays land, before breaks
+  start. `SnapEvent` carries a `DownOut`: seq, quarter, offense side, the
+  call, and `lead`, the session seconds to the snap, worked out with the
+  session's own trim (`sessions.snap_times`), since a trimmed stop can end
+  right at the snap. A join mid-down gets the down in progress
+  (`SessionJoined.down`, lead negative: since the snap). `PlayOut.call` is
+  gone: joins carry no calls now, just the one down under way. build v9.
+- 2026-12-14: **S1 amended:** a join carries the latest down sent, landed
+  or not (a joiner between downs saw an empty field; the field holds the
+  last down's end, whose outcome is out anyway).
+- 2026-12-14: **S2: one drawing for the lab and the game.** `gfx/frame.ts`
+  composites a frame as RGBA words with no DOM, each ground made RGBA once
+  per pixmap (so a new down costs no field copy). `plays/view.ts`
+  `createDownView`: a down's frame at any tick and level (camera path,
+  sprites or markers, ring, halo, pointers), `screenAt` for a field point,
+  and `left`, which turns the down half round: positions through the
+  line of scrimmage at 100 - yardline, facings four of eight round, the
+  art untouched. The lab draws through it; `dir=left` shows the turn.
+  `view.test.ts`: a turned down is the same down through the frame's
+  middle, within 2 px, at every level.
+- 2026-12-14: **S3: the field in the game.** `live/state.ts` keeps the
+  down (`Down`: as sent, and its age in session seconds, aging at the
+  session's speed even with the clock stopped); `downTick` is SET plus
+  (age - lead) at 60 Hz; `goesLeft` is the quarter rule.
+  `ecs/systems/field.ts` draws the view into one 640x360
+  `BufferImageSource` under everything; minus and plus zoom; a zoom or a
+  new down comes in with the 400 ms dither. Kits: home team home, visitors
+  away, by `TEAM_COLOURS[abbr]` (all 32 curated abbreviations are there).
+  `liveSystem` shares its state (`state()`); the HUD sits on ink, the feed
+  is its last 4 lines, bottom left. Seen in a second stack (scratch copy
+  of the DB rebuilt at v9, ports 8123 and 5199): a 2019 game, the
+  visitors running right to left in Q1, halo and pointers drawn.
+
+- 2026-12-14: nflverse downloads no longer expire (nflreadpy's 24 h cache
+  made `fb select` re-download ~2 min of data a day). `fb refresh [SEASONS]`
+  downloads again; a ledger beside the cache dates each source, and
+  commands that read one over 30 days old say so. Tried on a scratch cache:
+  catalog reads the cache, a backdated source is noted, refresh re-dates it.
+- 2026-12-14: a down the field cannot draw (kicks, a fumble: about 34 in
+  2019_18_MIN_NO, against 133 drawn) held the last drawn down's end, which
+  read as frozen.
+  Jon: the players go back to their set spots and celebrate in place while
+  the ball is live. Such downs now get a snap moment with no call and their
+  `live` seconds; a join during one also carries the last down drawn.
+  plays/celebrate.ts makes the strip. Build v10.

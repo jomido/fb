@@ -71,13 +71,14 @@ def migrate() -> None:
 
 @app.command()
 def catalog() -> None:
-    """Refresh every game since 1999 from nflverse (~4 s, 2 MB)."""
+    """Catalog every game since 1999 from nflverse's schedules (as cached: fb refresh)."""
     from fb.nfl import source
 
     with Session(database()) as session:
         rows = source.schedules()
         n = ingest.refresh_catalog(session, rows, source.real_names(rows))
     typer.echo(f"catalog: {n} games")
+    warn_stale()
 
 
 @app.command()
@@ -140,6 +141,33 @@ def select_games(
                     session, game_id, rows, roster, now=datetime.now(UTC), banned=banned
                 )
                 report_build(game_id, result)
+    warn_stale()
+
+
+def warn_stale() -> None:
+    """Name each nflverse source this command read that is older than a month."""
+    from fb.nfl import source
+
+    for name, days in source.stale():
+        season = name.rsplit(" ", 1)[-1]
+        hint = f"fb refresh {season}" if season.isdigit() else "fb refresh"
+        typer.echo(f"note: nflverse {name} is {days} days old: {hint} downloads it again")
+
+
+@app.command()
+def refresh(
+    seasons: Annotated[
+        list[int] | None,
+        typer.Argument(help="Seasons to download again (default: every season downloaded)."),
+    ] = None,
+) -> None:
+    """Download nflverse data again (nothing else does: other commands use what is cached)."""
+    from fb.nfl import source
+
+    wanted = seasons or source.seasons_of(source.ledger())
+    fetched = source.refresh(wanted)
+    typer.echo(f"downloaded {len(fetched)} sources: {', '.join(fetched)}")
+    typer.echo("Selected games keep their captured data: fb select them again to use this.")
 
 
 def measure_season(session: Session, season: int, rows: list[capture.Row]) -> None:
@@ -173,12 +201,14 @@ def measure_tendencies(
         counts = tendencies.era(*(league[s] for s in tendencies.ERA_SEASONS))
         tendencies.ERA_FILE.write_text(json.dumps(counts, indent=1, sort_keys=True) + "\n")
         typer.echo(f"wrote {tendencies.ERA_FILE.name}: {len(counts)} keys")
+        warn_stale()
         return
     if not seasons:
         raise SystemExit("name seasons to measure, or pass --era")
     with Session(database()) as session:
         for season in seasons:
             measure_season(session, season, source.season_rows(season))
+    warn_stale()
 
 
 @app.command("build")
@@ -255,6 +285,7 @@ def audit(
         typer.echo(f"    {game_id}  {error}")
     for line in downs_report(report.downs):
         typer.echo(line)
+    warn_stale()
 
 
 def downs_report(d: Downs) -> list[str]:
@@ -314,6 +345,7 @@ def name_teams(
         }
     choices = read_choices()
     real = source.real_teams()
+    warn_stale()
     banned = teams.banned_words(t for eras in real.values() for t in eras)
     todo = [k for k in wanted if keys or redo or k not in choices]
     if not todo:

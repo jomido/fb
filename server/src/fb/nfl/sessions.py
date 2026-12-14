@@ -24,12 +24,13 @@ from fb.messages import (
     ServerMessage,
     SessionEnded,
     SessionJoined,
+    SnapEvent,
     SpeedChanged,
 )
 from fb.nfl import pacing
 from fb.nfl.build import trim_map
-from fb.nfl.timeline import BreakMoment, ClockMoment, Moment, PlayMoment, Timeline
-from fb.nfl.wire import SessionOut
+from fb.nfl.timeline import BreakMoment, ClockMoment, Moment, PlayMoment, SnapMoment, Timeline
+from fb.nfl.wire import DownOut, SessionOut
 
 Clock = Callable[[], float]  # real time, in seconds (epoch)
 Sleep = Callable[[float], Awaitable[None]]
@@ -46,6 +47,7 @@ class LiveSession:
     built_id: int
     timeline: Timeline
     ats: list[float]  # each moment's time in this session (trimmed, or as built)
+    snaps: dict[int, float]  # a snap moment's snap, by moment index, in session time
     speed: float
     trim: bool
     origin: float  # real time at which game-second 0 happened, at the current speed
@@ -60,11 +62,21 @@ class Sessions:
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
 
-def session_times(timeline: Timeline, trim: bool) -> list[float]:
+def session_clock(timeline: Timeline, trim: bool) -> Callable[[float], float]:
+    """Game seconds to this session's seconds: the same, or with dead time trimmed."""
     if not trim:
-        return [m.at for m in timeline.moments]
-    cut = trim_map([(s.start, s.end) for s in timeline.stops], pacing.TRIM_GAP)
+        return lambda t: t
+    return trim_map([(s.start, s.end) for s in timeline.stops], pacing.TRIM_GAP)
+
+
+def session_times(timeline: Timeline, trim: bool) -> list[float]:
+    cut = session_clock(timeline, trim)
     return [cut(m.at) for m in timeline.moments]
+
+
+def snap_times(timeline: Timeline, trim: bool) -> dict[int, float]:
+    cut = session_clock(timeline, trim)
+    return {i: cut(m.snap) for i, m in enumerate(timeline.moments) if isinstance(m, SnapMoment)}
 
 
 def new_session(
@@ -83,6 +95,7 @@ def new_session(
         built_id=built_id,
         timeline=timeline,
         ats=session_times(timeline, trim),
+        snaps=snap_times(timeline, trim),
         speed=pacing.clamp_speed(speed),
         trim=trim,
         origin=origin,
@@ -133,15 +146,42 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
     for m in moments:
         if isinstance(m, BreakMoment):
             brk = BreakState(kind=m.brk, side=m.side) if m.started else None
+    # The latest down sent, landed or not: the field holds its end until the next snap.
+    snapped = [(i, m) for i, m in enumerate(moments) if isinstance(m, SnapMoment)]
+    down = drawn = None
+    if snapped:
+        i, m = snapped[-1]
+        down = down_of(s, m, s.snaps[i] - position_of(s, now))
+    # And, when that one is not drawn, the last that was: the field marks it on that.
+    called = [(i, m) for i, m in snapped if m.call is not None]
+    if down is not None and down.call is None and called:
+        i, m = called[-1]
+        drawn = down_of(s, m, s.snaps[i] - position_of(s, now))
     return SessionJoined(
-        session=session_out(s), roster=s.timeline.roster, plays=plays, clock=clock, brk=brk
+        session=session_out(s),
+        roster=s.timeline.roster,
+        plays=plays,
+        clock=clock,
+        brk=brk,
+        down=down,
+        drawn=drawn,
     )
 
 
-def message(s: LiveSession, m: Moment) -> ServerMessage:
+def down_of(s: LiveSession, m: SnapMoment, lead: float) -> DownOut:
+    play = s.timeline.plays[m.play]
+    return DownOut(
+        seq=play.seq, qtr=play.qtr, offense=play.possession, call=m.call, lead=lead, live=m.live
+    )
+
+
+def message(s: LiveSession, i: int) -> ServerMessage:
+    m: Moment = s.timeline.moments[i]
     match m:
         case PlayMoment():
             return PlayEvent(session=s.id, play=s.timeline.plays[m.play])
+        case SnapMoment():
+            return SnapEvent(session=s.id, down=down_of(s, m, s.snaps[i] - s.ats[i]))
         case ClockMoment():
             return ClockEvent(session=s.id, qtr=m.qtr, clock=m.clock, running=m.running)
         case BreakMoment():
@@ -183,7 +223,7 @@ async def run(
         upto = pacing.due(s.ats, s.emitted, position_of(s, clock()))
         for i in range(s.emitted, upto):
             s.emitted = i + 1
-            await send(s, message(s, s.timeline.moments[i]))
+            await send(s, message(s, i))
         if s.emitted >= total:
             break
         wait = (s.ats[s.emitted] - position_of(s, clock())) / s.speed

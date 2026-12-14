@@ -283,6 +283,27 @@ export interface components {
             /** Players */
             players: components["schemas"]["Alignment"][];
         };
+        /**
+         * DownOut
+         * @description A down as it is snapped, for the field to draw: sent `lead` session
+         *     seconds before the snap (or, on a join mid-down, negative: since it). Its
+         *     call holds the outcome, so it goes out only once the down is under way;
+         *     the play's text and result still land at the whistle. A down with no call
+         *     is one the field cannot draw yet: it marks the `live` seconds instead.
+         */
+        DownOut: {
+            call: components["schemas"]["PlayCall"] | null;
+            /** Lead */
+            lead: number;
+            /** Live */
+            live: number;
+            /** Offense */
+            offense: ("home" | "away") | null;
+            /** Qtr */
+            qtr: number | null;
+            /** Seq */
+            seq: number;
+        };
         /** Drop */
         Drop: {
             /** Set */
@@ -697,8 +718,6 @@ export interface components {
              * @default null
              */
             away_timeouts: number | null;
-            /** @default null */
-            call: components["schemas"]["PlayCall"] | null;
             /** Clock */
             clock: number | null;
             /** Distance */
@@ -884,7 +903,7 @@ export interface components {
             /** T */
             t: number;
         };
-        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["BreakEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
+        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SnapEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["BreakEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */
         SessionEnded: {
             /** Session */
@@ -920,6 +939,10 @@ export interface components {
             brk: components["schemas"]["BreakState"] | null;
             /** @default null */
             clock: components["schemas"]["ClockState"] | null;
+            /** @default null */
+            down: components["schemas"]["DownOut"] | null;
+            /** @default null */
+            drawn: components["schemas"]["DownOut"] | null;
             /** Plays */
             plays: components["schemas"]["PlayOut"][];
             /** Roster */
@@ -962,6 +985,20 @@ export interface components {
             hash: number;
             /** Yardline */
             yardline: number;
+        };
+        /**
+         * SnapEvent
+         * @description A down about to be snapped: the field draws it (DownOut).
+         */
+        SnapEvent: {
+            down: components["schemas"]["DownOut"];
+            /** Session */
+            session: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "snap";
         };
         /** SpeedChanged */
         SpeedChanged: {
