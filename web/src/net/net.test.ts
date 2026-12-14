@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import { createInbox } from './inbox';
 import { parseServerMessage } from './messages';
@@ -6,6 +7,14 @@ import { backoffMs, socketUrl } from './socket';
 describe('parseServerMessage', () => {
   it('accepts known types', () => {
     expect(parseServerMessage('{"type":"pong","t":2}')).toEqual({ type: 'pong', t: 2 });
+  });
+  it('knows every type the server sends', () => {
+    const doc = JSON.parse(
+      readFileSync(new URL('../../../server/openapi.json', import.meta.url), 'utf8'),
+    ) as { components: { schemas: { ServerMessage: { discriminator: { mapping: object } } } } };
+    const types = Object.keys(doc.components.schemas.ServerMessage.discriminator.mapping);
+    expect(types).toContain('snap');
+    for (const type of types) expect(parseServerMessage(JSON.stringify({ type }))).not.toBeNull();
   });
   it('rejects junk', () => {
     expect(parseServerMessage('nope')).toBeNull();

@@ -668,3 +668,8 @@ waits for a Pixi filter (its own slice).
   the ball is live. Such downs now get a snap moment with no call and their
   `live` seconds; a join during one also carries the last down drawn.
   plays/celebrate.ts makes the strip. Build v10.
+- 2026-12-14: live snaps were never drawn: net/messages.ts dropped the
+  `snap` type as unknown, so only a join's down reached the field (held for
+  good). Its known types are now a Record over the schema's, and a test
+  checks every type in openapi.json parses. Watched live over CDP in a
+  second stack: runs play, the fumble celebrates.

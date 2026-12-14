@@ -17,18 +17,22 @@ export type NetEvent =
   | { type: 'net'; message: ServerMessage }
   | { type: 'connection'; state: ConnectionState };
 
-const SERVER_TYPES: ReadonlySet<string> = new Set<ServerMessage['type']>([
-  'hello',
-  'save_written',
-  'pong',
-  'session',
-  'play',
-  'clock',
-  'break',
-  'speed',
-  'session_ended',
-  'error',
-]);
+/** Every server message type: a Record, so a type the schema gains and this lacks fails the
+ * type check (an unlisted type would be dropped as unknown). */
+const KNOWN: Readonly<Record<ServerMessage['type'], true>> = {
+  hello: true,
+  save_written: true,
+  pong: true,
+  session: true,
+  play: true,
+  snap: true,
+  clock: true,
+  break: true,
+  speed: true,
+  session_ended: true,
+  error: true,
+};
+const SERVER_TYPES: ReadonlySet<string> = new Set(Object.keys(KNOWN));
 
 /** A server frame, or null when it is not one we know. The server is the
  * schema's source of truth, so this checks the discriminator only. Pure. */
