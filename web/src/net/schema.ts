@@ -167,6 +167,11 @@ export interface components {
             /** Slot */
             slot: string;
             /**
+             * Speed
+             * @default null
+             */
+            speed: number | null;
+            /**
              * Stance
              * @enum {string}
              */

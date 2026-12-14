@@ -315,8 +315,9 @@ its effect, then a pulsing star pops out with a label naming it; only a
 feat that made the play gets the star (a pancake on a 20 yd run, not on
 every 10). Effects keep the art rules (palette, alpha 0 or 1).
 
-- [ ] Each player's own top speed, from build, weight and his ref (the
+- [x] Each player's own top speed, from build, weight and his ref (the
       same man is always the same speed), so chasers spread out
+      (2026-12-14: `Alignment.speed`, `complete.top_speed`, build v14)
 - [ ] Bursts: to tackle (a chase-down from behind) and to evade; the
       PlayCall carries `feats` (kind, by, from, to), choreo.ts shapes
       motion by them; wind streaks
@@ -328,6 +329,17 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       over the goal line, a lead block in space
 - [ ] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare
+- [ ] Chasers who catch a carrier they may not tackle (Jon, 2026-12-14).
+      Lab: `real=2023 throw interception touchdown foul`: the interceptor
+      runs 73 yd in about 10 s (~7 yd/s, the record's time), and the RB
+      (8.97), QB and TE (7.3 to 7.5) catch him and run beside him, within
+      2.5 yd, for 9 to 10 s each, one of them in front, to the touchdown.
+      `pursue` / `convoy` run at top speed to a `near` radius and then
+      hold, since only the record's tackler may bring him down. Jon's idea:
+      a feat; the one who catches him is stiff-armed (the pose exists) and
+      trips and falls. Also: a pursuer the carrier outruns on paper should
+      lose ground, and one who can't tackle should take a losing angle
+      rather than sit on him.
 
 ### Later
 
@@ -785,3 +797,13 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   2.5 s from the throw (blinking, so never taken for the carrier's). The
   flag now flies from where the official is at the throw to where the
   fouler is (it flew between where they had lined up).
+- 2026-12-14: milestone 4, own speeds. `Alignment.speed` (yd/s) on both
+  sides; `complete.top_speed`: the position's, up to 6% quicker or slower
+  by weight against the position's usual (NORM_WEIGHT, 0.003 a pound), and
+  up to 5% his own from a hash of who he is (his gsis id, else the seed and
+  slot), so the same man is always the same speed. complete.py times from
+  it and choreo.ts runs on it (`topOf`; a call without it falls back to the
+  position's), so both agree. The lab's hand-written examples get a few
+  percent by slot. In the contract, wide receivers run 7.6 to 9.4 yd/s and
+  corners 7.6 to 9.0. `fb audit --season 2023` unchanged: 94.6% clean.
+  Later, maybe: real 40-yard times (nflverse combine, by pfr id).

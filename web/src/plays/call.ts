@@ -35,6 +35,8 @@ export type Alignment = {
   readonly stance: Stance;
   /** Who: the game's player ref (`PlayerOut.ref`), when the record names him. */
   readonly player?: string | null;
+  /** His top speed, yd/s; absent, his position's (choreo.ts SPEED). */
+  readonly speed?: number | null;
 };
 
 export type Assignment =

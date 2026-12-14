@@ -94,7 +94,8 @@ const SPEED: Readonly<Record<string, number>> = {
   QB: 7, TE: 7.5, FB: 7, LB: 7.5,
   RB: 8.5, WR: 8.5, CB: 8.5, S: 8,
 }; // prettier-ignore
-const speedOf = (pos: string): number => SPEED[pos] ?? 7;
+/** A position's top speed, yd/s: a man's own, when his call has none. */
+export const speedOf = (pos: string): number => SPEED[pos] ?? 7;
 
 // ---- vectors ----------------------------------------------------------------
 
@@ -351,6 +352,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const team = (slot: string): 'offense' | 'defense' =>
     call.offense.players.some((p) => p.slot === slot) ? 'offense' : 'defense';
   const alignOf = (slot: string): Alignment => players.find((p) => p.slot === slot)!;
+  /** A man's top speed: his own, from the call, or his position's. */
+  const topOf = (slot: string): number => {
+    const a = alignOf(slot);
+    return a.speed ?? speedOf(a.pos);
+  };
   const qb = call.offense.players.find((p) => call.assignments[p.slot]?.kind === 'qb');
   const center = call.offense.players.find((p) => p.slot === 'C') ?? call.offense.players[0]!;
 
@@ -674,8 +680,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     };
     /** After an interception: the defense goes with the ball, ahead and around the carrier. */
     const escort = (plan: Plan, spread: number): void => {
-      const pos = (plan.actor as PlayerActor).pos;
-      const leg = convoy(plan, 3, (spread - 1.2) * 2.5, speedOf(pos) * 0.9);
+      const top = topOf(plan.actor.id);
+      const leg = convoy(plan, 3, (spread - 1.2) * 2.5, top * 0.9);
       if (leg) plan.legs.push(leg);
     };
     /**
@@ -683,7 +689,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      * then closes the last few yards to `hit` on the tackle's tick.
      */
     const chaseThenHit = (plan: Plan, from: number, hit: Point, until: number): void => {
-      const pos = (plan.actor as PlayerActor).pos;
+      const top = topOf(plan.actor.id);
       if (carrier && until - from > 90) {
         // At the carrier at first, then more and more at the spot where he meets him.
         const at = ref(plan, carrier.id, 15);
@@ -695,7 +701,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
               const p = at(t);
               return p ? lerp(p, hit, Math.min(1, (t - from) / (close - from))) : hit;
             },
-            speed: speedOf(pos),
+            speed: top,
             near: 0.5,
           },
           face: 'travel',
@@ -778,7 +784,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      */
     const pursue = (plan: Plan, until: number, spread: number): void => {
       if (!carrier) return;
-      const pos = (plan.actor as PlayerActor).pos;
+      const top = topOf(plan.actor.id);
       const at = ref(plan, carrier.id, 15);
       const me = alignOf(plan.actor.id).at;
       const toward = end && 'at' in end ? end.at : carrier.at;
@@ -794,7 +800,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             const a = base + 0.8 * Math.sin(t * 0.035 + phase);
             return [p[0] + r * Math.cos(a), inField(p[1] + r * Math.sin(a))];
           },
-          speed: speedOf(pos),
+          speed: top,
           near: 0.3,
         },
         face: 'travel',
@@ -973,7 +979,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (a.slot === qb?.slot) continue;
       const plan = planOf(a.slot);
       const job = call.assignments[a.slot]!;
-      const pos = a.pos;
+      const top = topOf(a.slot);
       if (a.slot === center.slot)
         plan.acts.push({
           from: s,
@@ -1002,7 +1008,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const route = job.kind === 'route' ? job.path.map((p) => add(a.at, p)) : [];
         const at = caught ? pass.at : add(pass.at, [-0.9, 0.7 * sign(a.at[1])]);
         // His route at speed; if the ball comes much later, he works open, then breaks to it.
-        const pace = speedOf(a.pos) * 0.85;
+        const pace = topOf(a.slot) * 0.85;
         const routeEnd = route.at(-1) ?? a.at;
         const length = route.reduce(
           (acc, p, i) => acc + dist(i === 0 ? a.at : route[i - 1]!, p),
@@ -1107,7 +1113,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           (acc, p, i) => acc + dist(i === 0 ? a.at : route[i - 1]!, p),
           0,
         );
-        const runEnd = s + 4 + Math.round((length / (speedOf(pos) * 0.85)) * HZ);
+        const runEnd = s + 4 + Math.round((length / (top * 0.85)) * HZ);
         plan.legs.push(...along(a.at, route.length ? route : [a.at], s + 4, runEnd));
         if (running) {
           // A run: the receiver stalks his man and blocks.
@@ -1143,7 +1149,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     for (const a of call.defense.players) {
       const plan = planOf(a.slot);
       const job = call.assignments[a.slot]!;
-      const pos = a.pos;
+      const top = topOf(a.slot);
       const react = running ? possession + 10 : (arrive ?? possession) + 6;
       const blocker = blockerOf.get(a.slot);
       const tackler = tacklers.indexOf(a.slot);
@@ -1208,13 +1214,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
               const r = rec(t);
               return r ? add(r, [1.2, 0.6 * sign(a.at[1] - r[1])]) : null;
             },
-            speed: speedOf(pos),
+            speed: top,
             near: 0,
           },
           face: 'travel',
         });
         const batAt = add(pass.at, [0.8, -0.6 * sign(a.at[1])]);
-        plan.legs.push({ end: arrive, follow: { at: () => batAt, speed: speedOf(pos), near: 0 } });
+        plan.legs.push({ end: arrive, follow: { at: () => batAt, speed: top, near: 0 } });
         plan.acts.push({
           from: bat,
           to: bat + durationOf('batDown', a.build),
@@ -1320,7 +1326,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const qbAt = qb ? ref(plan, qb.slot) : () => null;
         plan.legs.push({
           end: jobEnd,
-          follow: { at: leaning(plan, spot), speed: speedOf(pos) * 0.8, near: 0 },
+          follow: { at: leaning(plan, spot), speed: top * 0.8, near: 0 },
           face: { toward: qbAt },
         });
       } else if (job.kind === 'man') {
@@ -1335,7 +1341,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
               const k = Math.min(1, Math.max(0, (t - s) / 80));
               return [r[0] + startCushion * (1 - k) + 0.8 * k, r[1] + 0.6 * sign(a.at[1])];
             },
-            speed: speedOf(pos),
+            speed: top,
             near: 0,
           },
           face: { toward: rec },
@@ -1346,11 +1352,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const face: Face = running ? 'travel' : { toward: qbAt };
         const dropped = Math.min(
           jobEnd,
-          s + Math.round((dist(a.at, spot) / (speedOf(pos) * 0.75)) * HZ) + 6,
+          s + Math.round((dist(a.at, spot) / (top * 0.75)) * HZ) + 6,
         );
         plan.legs.push({
           end: dropped,
-          follow: { at: () => spot, speed: speedOf(pos) * 0.75, near: 0 },
+          follow: { at: () => spot, speed: top * 0.75, near: 0 },
           face,
         });
         // Then he leans toward the receiver nearest his zone, never far from it.
@@ -1358,10 +1364,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           end: jobEnd,
           // (The tackler stays nearer his spot: completion timed his tackle from there.)
           follow: running
-            ? { at: () => spot, speed: speedOf(pos) * 0.75, near: 0 }
+            ? { at: () => spot, speed: top * 0.75, near: 0 }
             : {
                 at: leaning(plan, spot, tackler >= 0 ? TACKLER_LEASH : ZONE_LEASH),
-                speed: speedOf(pos) * 0.85,
+                speed: top * 0.85,
                 near: 0,
               },
           face,
@@ -1393,7 +1399,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (jobEnd < upTo && pass)
         plan.legs.push({
           end: upTo,
-          follow: { at: () => pass.at, speed: speedOf(pos), near: 2 + (spread % 3) * 0.8 },
+          follow: { at: () => pass.at, speed: top, near: 2 + (spread % 3) * 0.8 },
           face: 'travel',
         });
 
@@ -1417,7 +1423,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       } else if (missed && pass && arrive !== null) {
         plan.legs.push({
           end: whistle,
-          follow: { at: () => pass.at, speed: speedOf(pos), near: 2.5 + (spread++ % 3) * 0.7 },
+          follow: { at: () => pass.at, speed: top, near: 2.5 + (spread++ % 3) * 0.7 },
         });
         plan.legs.push({ end: ticks });
       } else if (offenseCarries) {
@@ -1459,7 +1465,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         }
         plan.legs.push({
           end: endTick ?? whistle,
-          follow: { at: ref(plan, carrier.id, 15), speed: speedOf(a.pos), near: 1.6 },
+          follow: { at: ref(plan, carrier.id, 15), speed: topOf(a.slot), near: 1.6 },
         });
         plan.legs.push({ end: ticks });
       }

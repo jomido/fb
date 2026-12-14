@@ -50,6 +50,18 @@
             "title": "Slot",
             "type": "string"
           },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Speed"
+          },
           "stance": {
             "enum": [
               "stance3",

@@ -11,7 +11,8 @@ changed: a fact the drawing cannot meet exactly (a tackle too soon for
 anyone to reach it) is kept, and noted in `notes`.
 
 Timing keeps the strip physical: a planned run uses `PACE` of the player's
-top speed (the choreographer's `SPEED`), a pass flies at its flight's speed
+top speed (`top_speed`: his position's, by weight and who he is; on the call, so
+the choreographer uses the same), a pass flies at its flight's speed
 (`web/src/players/ball.ts`), and the end of the play waits for whoever has
 to get there.
 """
@@ -92,6 +93,14 @@ WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
 LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
 PLAY_ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
+# Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
+NORM_WEIGHT = {
+    "T": 315, "G": 315, "C": 305, "DT": 305, "DE": 270, "NT": 330, "QB": 220, "TE": 250,
+    "FB": 245, "LB": 240, "RB": 215, "WR": 200, "CB": 195, "S": 205,
+}  # fmt: skip
+PER_POUND = 0.003  # a pound off the usual weight is this share of top speed...
+WEIGHT_SWING = 0.06  # ...up to this share either way
+OWN_SWING = 0.05  # and each man is his own, up to this share either way
 HEAVY, LIGHT = 270, 215  # pounds: the drawn build's edges
 ENDS = ("tackle", "outOfBounds", "touchdown")
 ALIGNMENTS: dict[str, QbLocation] = {a: a for a in ("shotgun", "under center", "pistol")}
@@ -324,6 +333,22 @@ def build_of(weight: int | None, pos: str) -> BuildName:
     return "heavy" if weight >= HEAVY else "light" if weight < LIGHT else "normal"
 
 
+def top_speed(pos: str, weight: int | None, key: str) -> float:
+    """A man's top speed, yd/s: his position's (SPEED), quicker the lighter he is than
+    its usual weight, and his own few percent either way, from who he is (`key`), so
+    the same man is always the same speed."""
+    base = SPEED.get(pos, 7.0)
+    norm = NORM_WEIGHT.get(pos)
+    by_weight = (
+        clamp(-PER_POUND * (weight - norm), -WEIGHT_SWING, WEIGHT_SWING)
+        if weight is not None and norm is not None
+        else 0.0
+    )
+    h = int.from_bytes(hashlib.sha256(f"speed:{key}".encode()).digest()[:4], "big")
+    own = (h / 0xFFFFFFFF * 2 - 1) * OWN_SWING
+    return round(base * (1 + by_weight) * (1 + own), 2)
+
+
 def skin_of(key: str) -> int:
     return hashlib.sha256(f"skin:{key}".encode()).digest()[0] % 4
 
@@ -522,6 +547,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             build=build_of(weight.get(person) if person else None, spot.pos),
             skin=skin_of(person or f"{seed}:{spot.slot}"),
             at=r2(spot.at),
+            speed=top_speed(
+                spot.pos, weight.get(person) if person else None, person or f"{seed}:{spot.slot}"
+            ),
             stance=spot.stance,
         )
 
@@ -529,6 +557,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     d_align = [align(s) for s in spots_d]
     at_of = {a.slot: a.at for a in [*o_align, *d_align]}
     pos_of = {a.slot: a.pos for a in [*o_align, *d_align]}
+    speed_of = {a.slot: a.speed or SPEED.get(a.pos, 7.0) for a in [*o_align, *d_align]}
     qb_slot = "QB"
     qb_at = at_of[qb_slot]
 
@@ -549,7 +578,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
 
     def reach(slot: str, to: Point, pace: float = PACE) -> float:
         """The earliest a run from the slot's spot gets `to`, at `pace` of top speed."""
-        return dist(at_of[slot], to) / (SPEED.get(pos_of[slot], 7.0) * pace)
+        return dist(at_of[slot], to) / (speed_of[slot] * pace)
 
     o_slots = [a.slot for a in o_align]
     d_slots = [a.slot for a in d_align]
@@ -581,13 +610,13 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         """The carrier's run from `start` to the end spot, timed for whoever must get there."""
         at: Point = (x, y)
         run = path_length([start, *via, at])
-        t = start_t + run / (SPEED.get(pos_of[carrier], 7.0) * CARRY)
+        t = start_t + run / (speed_of[carrier] * CARRY)
 
         def ready_from(s: str, post: Point) -> float:
             """When this pursuer can be at the spot, his job having taken him to
             `post`. The choreographer's pursuers keep to their jobs until the ball
             changes hands, then chase."""
-            from_job = start_t + dist(post, at) / (SPEED.get(pos_of[s], 7.0) * CLOSE)
+            from_job = start_t + dist(post, at) / (speed_of[s] * CLOSE)
             shed = 0.9 if any(getattr(j, "on", None) == s for j in jobs.values()) else 0.0
             return max(reach(s, at, CLOSE), from_job) + shed + 0.25
 
@@ -603,7 +632,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         timed_ = p.length is not None and not invented
         want = (p.length or 0.0) - whistle_after(kind_)
         if timed_ and t > want:  # the record has him quicker: flat out, as far as it takes
-            flat_out = start_t + run / (SPEED.get(pos_of[carrier], 7.0) * CLOSE)
+            flat_out = start_t + run / (speed_of[carrier] * CLOSE)
             t = max(want, flat_out)
         for s in known if timed_ else []:
             if ready(s) > max(t, want):
@@ -622,7 +651,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             t *= rng.uniform(1.0, 1.12)
         # Time to spare (the record's length, or a tackler still coming): he cuts and
         # weaves at a runner's pace, woven into his last stretch, and never crawls.
-        pace = SPEED.get(pos_of[carrier], 7.0) * CARRY * WEAVE_PACE
+        pace = speed_of[carrier] * CARRY * WEAVE_PACE
         spare = (t - start_t) * pace - run
         if spare > max(1.5, run * 0.15):
             lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
@@ -639,7 +668,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         short zone instead (a zone blitz), and when the record counts the
         rushers, a coverage player rushes in his place."""
         job, here = jobs.get(s), at_of[s]
-        speed = SPEED.get(pos_of[s], 7.0)
+        speed = speed_of[s]
         if isinstance(job, Rush):
             if not isinstance(jobs.get(carrier), Route):
                 return  # a run or a scramble: the front is busy with the line
@@ -668,7 +697,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             if job.on == carrier:
                 return
             base, end_ = at_of[job.on], posted(s)
-            pace = SPEED.get(pos_of[job.on], 7.0) * PACE
+            pace = speed_of[job.on] * PACE
             for f in STEPS[1:]:
                 q = (end_[0] + (at[0] - end_[0]) * f, end_[1] + (at[1] - end_[1]) * f)
                 if dist(base, q) <= pace * by_t and fits(q):
@@ -1069,7 +1098,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
 
             catch: Point = (air, y)
             path, run_len = route_for(catch)
-            speed = SPEED.get(pos_of[target], 8.0) * 0.9
+            speed = speed_of[target] * 0.9
             for _ in range(20):  # bring the catch toward him, then wait for him
                 if run_len <= speed * (arrival(catch, throw_t) - 0.1):
                     break

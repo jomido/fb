@@ -10,10 +10,21 @@
  * of a second early).
  */
 
-import type { Assignment, Beat, PlayCall, Point } from './call';
+import type { Alignment, Assignment, Beat, PlayCall, Point } from './call';
+import { speedOf } from './choreo';
 import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
 
 type Jobs = Record<string, Assignment>;
+
+/**
+ * Each man his own speed, as the server gives a real call (complete.top_speed): his
+ * position's, a few percent either way by his slot, the same in every example.
+ */
+const own = (p: Alignment): Alignment => {
+  let h = 7;
+  for (const ch of p.slot) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return { ...p, speed: Math.round(speedOf(p.pos) * (1 + ((h % 11) - 5) / 100) * 100) / 100 };
+};
 
 const call = (
   id: string,
@@ -33,8 +44,9 @@ const call = (
     yardline?: number;
   },
 ): PlayCall => {
-  const offense = OFFENSE[o.formation]();
-  const defense = o.front === 'nickel' ? DEFENSE.nickel(offense) : DEFENSE.base();
+  const formed = OFFENSE[o.formation]();
+  const offense = formed.map(own);
+  const defense = (o.front === 'nickel' ? DEFENSE.nickel(formed) : DEFENSE.base()).map(own);
   return {
     id,
     title,

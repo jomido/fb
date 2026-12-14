@@ -44,6 +44,7 @@ class Alignment(BaseModel):
     at: Point
     stance: Stance
     player: str | None = None  # who: the game's PlayerOut.ref, when the record names him
+    speed: float | None = None  # his top speed, yd/s (choreo.ts: by position when absent)
 
 
 class Block(BaseModel):

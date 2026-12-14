@@ -27,7 +27,7 @@ from fb.nfl.call import (
     Touchdown,
     problems,
 )
-from fb.nfl.complete import Styles, complete, length, pair_up, path_length
+from fb.nfl.complete import SPEED, Styles, complete, length, pair_up, path_length, top_speed
 from fb.nfl.formations import defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
@@ -108,6 +108,19 @@ def test_a_long_run_had_one_block_won_at_the_hole_but_never_on_its_tackler() -> 
         on = job.on
         assert on and on != slot_of(long, tackler)
         assert next(p for p in call.defense.players if p.slot == on).pos in ("DE", "DT", "NT")
+
+
+def test_each_man_has_his_own_top_speed_always_the_same() -> None:
+    assert top_speed("WR", 180, "a") > top_speed("WR", 220, "a")  # lighter is quicker
+    assert top_speed("WR", 200, "a") == top_speed("WR", 200, "a")
+    speeds = {top_speed("CB", None, f"man{i}") for i in range(50)}
+    assert (
+        len(speeds) > 20 and min(speeds) >= SPEED["CB"] * 0.95 and max(speeds) <= SPEED["CB"] * 1.05
+    )
+    assert top_speed("WR", 100, "a") <= SPEED["WR"] * 1.06 * 1.05  # never past the swings
+    call = done(PASS)
+    for a in [*call.offense.players, *call.defense.players]:
+        assert a.speed and abs(a.speed / SPEED[a.pos] - 1) <= 0.12
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:

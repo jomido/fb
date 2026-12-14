@@ -204,6 +204,20 @@ describe('the beats are where and when the record says', () => {
     expect(s.flags).toHaveLength(1);
   });
 
+  it('a quicker man covers more ground chasing', () => {
+    const c = EXAMPLES.find((x) => x.id === 'pass-deep')!;
+    const ground = (speed: number) => {
+      const players = c.defense.players.map((p) => (p.slot === 'SS' ? { ...p, speed } : p));
+      const s = choreograph({ ...c, defense: { ...c.defense, players } });
+      const ss = trackOf(s, 'SS').poses;
+      let sum = 0;
+      for (let t = SET + 1; t < s.whistle; t++)
+        sum += Math.hypot(ss[t]!.x - ss[t - 1]!.x, ss[t]!.y - ss[t - 1]!.y);
+      return sum;
+    };
+    expect(ground(9)).toBeGreaterThan(ground(7) + 5);
+  });
+
   it('a false start stops play before the snap, with a flag', () => {
     const s = stripOf('false-start');
     expect(s.snap).toBeNull();
