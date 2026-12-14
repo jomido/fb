@@ -109,7 +109,7 @@ describe('the star', () => {
 
   it('a chase-down is named so, a breakaway so', () => {
     const run = choreograph(EXAMPLES.find((e) => e.id === 'run-down')!);
-    expect(run.feats.map((f) => f.label)).toEqual(['PANCAKE', 'CHASE-DOWN']);
+    expect(run.feats.map((f) => f.label)).toEqual(['PANCAKE', 'STIFF ARM', 'CHASE-DOWN']);
     const breakaway = choreograph({
       ...EXAMPLES.find((e) => e.id === 'run-down')!,
       feats: [{ kind: 'burst', by: 'RB', start: 2, end: 3 }],
@@ -155,5 +155,19 @@ describe('a knockdown', () => {
       expect(pose(man, f.to).state, id).toBe('down');
       expect(pose(man, f.to - 1).state, id).not.toBe('down');
     }
+  });
+});
+
+describe('a stiff arm', () => {
+  it('meets the man on the way of the carrier: his arm out, the man down, then up and chasing', () => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === 'run-down')!);
+    const pose = (who: string, t: number) => s.tracks.find((x) => x.actor.id === who)!.poses[t]!;
+    const k = SET + Math.round(2.9 * 60);
+    expect(pose('RB', k - 4).state).toBe('stiffArm');
+    const [rb, ss] = [pose('RB', k), pose('SS', k)];
+    expect(Math.hypot(rb.x - ss.x, rb.y - ss.y)).toBeLessThan(1.5);
+    expect(pose('SS', k + 1).state).toBe('tackled');
+    expect(Array.from({ length: 90 }, (_, i) => pose('SS', k + i).state)).toContain('down');
+    expect(pose('SS', s.whistle - 1).state).not.toBe('down');
   });
 });

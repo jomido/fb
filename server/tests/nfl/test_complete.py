@@ -24,12 +24,22 @@ from fb.nfl.call import (
     QbLocation,
     Sack,
     Spot,
+    StiffArm,
     Tackle,
     Throw,
     Touchdown,
     problems,
 )
-from fb.nfl.complete import SPEED, Styles, complete, length, pair_up, path_length, top_speed
+from fb.nfl.complete import (
+    SPEED,
+    Styles,
+    complete,
+    length,
+    nearest_on,
+    pair_up,
+    path_length,
+    top_speed,
+)
 from fb.nfl.formations import defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
@@ -183,6 +193,28 @@ def test_a_pancake_on_a_long_run_a_sack_and_a_hit_that_spoils_the_throw_are_feat
     beats = [PASS.beats[0], beat("incomplete", who=[])]
     spoiled = done(PASS.model_copy(update={"qb_hit": ["mlb"], "beats": beats}))
     assert knocks(spoiled) == [("hit", slot_of(PASS, "mlb"))]
+
+
+def test_a_point_on_a_path_nearest_another() -> None:
+    pt, gone, off = nearest_on([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], (12.0, 4.0))
+    assert pt == (10.0, 4.0) and gone == 14.0 and off == 2.0
+
+
+def test_a_long_run_stiff_arms_a_free_man_on_its_way_between_the_handoff_and_the_end() -> None:
+    long = partial(
+        beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=24, lane="right")),
+        players=ALL_22, dropback=False, gap="guard", length=6.5,
+    )  # fmt: skip
+    calls = [done(long, seed=f"game:{i}") for i in range(30)]
+    arms = [(c, f) for c in calls for f in c.feats if isinstance(f, StiffArm)]
+    assert 0 < len(arms) < len(calls)  # some runs, not all
+    for c, f in arms:
+        handoff = next(b for b in c.beats if isinstance(b, Handoff))
+        tackle = next(b for b in c.beats if isinstance(b, Tackle))
+        assert f.by == handoff.to and f.on not in tackle.by
+        assert handoff.t < f.t < tackle.t
+        assert not any(getattr(j, "on", None) == f.on for j in c.assignments.values())
+    assert all(not isinstance(f, StiffArm) for f in done(RUN).feats)  # 6 yd: too short
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:

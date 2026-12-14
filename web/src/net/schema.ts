@@ -734,7 +734,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["StiffArm"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];
@@ -1105,6 +1105,24 @@ export interface components {
              * @enum {string}
              */
             kind: "stay";
+        };
+        /**
+         * StiffArm
+         * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him
+         *     out of it; `on` trips and falls, gets up and chases on. A fill: no record names one.
+         */
+        StiffArm: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stiffArm";
+            /** On */
+            on: string;
+            /** T */
+            t: number;
         };
         /** Tackle */
         Tackle: {

@@ -83,6 +83,7 @@ export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
     pancake: 'PANCAKE',
     sack: 'SACK',
     hit: 'QB HIT',
+    stiffArm: 'STIFF ARM',
   })[kind];
 
 const STAR_ROWS = [

@@ -63,6 +63,7 @@ from fb.nfl.call import (
     Situation,
     Spike,
     Stay,
+    StiffArm,
     Tackle,
     Throw,
     Touchdown,
@@ -87,6 +88,10 @@ CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat).
 CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
+STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
+STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
+STIFF_ALONG = (0.15, 0.7)  # ...this far along it (a share of its length)...
+STIFF_SHARE = 0.6  # ...on this share of the runs that have one
 CHASE_MAX = 10.0  # yd/s: closing faster than this is not a chase he can make (choreo BURST_MAX)
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
@@ -205,6 +210,23 @@ def dist(a: Point, b: Point) -> float:
 
 def path_length(points: list[Point]) -> float:
     return sum(dist(a, b) for a, b in itertools.pairwise(points))
+
+
+def nearest_on(path: list[Point], q: Point) -> tuple[Point, float, float]:
+    """The point of a path nearest `q`: it, how far along the path it lies, and how far from `q`."""
+    best: tuple[Point, float, float] = (path[0], 0.0, dist(path[0], q))
+    gone = 0.0
+    for a, b in itertools.pairwise(path):
+        seg = dist(a, b)
+        if seg > 0:
+            u = clamp(
+                ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / seg**2, 0, 1
+            )
+            pt = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+            if dist(pt, q) < best[2]:
+                best = (pt, gone + seg * u, dist(pt, q))
+        gone += seg
+    return best
 
 
 def clamp(v: float, lo: float, hi: float) -> float:
@@ -688,7 +710,34 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             b0 = start_t + (t - start_t) * rng.uniform(0.3, 0.55)
             b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))
             feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
+        if run >= STIFF_RUN:
+            stiff_arm(carrier, [start, *via, at], start_t, t, defenders, by)
         return end_beat(kind_, t, at, by, via)
+
+    def stiff_arm(
+        carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
+    ) -> None:
+        """A man on the run's way, free to meet it (not blocked, not on the line, not the
+        passer, not a tackler) and able to get there in time, is stiff-armed: a feat, on
+        STIFF_SHARE of the runs that have one. Timed at the carrier's even pace."""
+        total = path_length(path)
+        blocked = {getattr(j, "on", None) for j in jobs.values()}
+        chances = []
+        for s in men:
+            if s in by or s in blocked or pos_of[s] in ("DE", "DT", "NT", "QB", "T", "G", "C"):
+                continue
+            post = posted(s)
+            pt, gone, off = nearest_on(path, post)
+            meet = start_t + (t - start_t) * gone / total
+            share = gone / total
+            if off > STIFF_NEAR or not STIFF_ALONG[0] <= share <= STIFF_ALONG[1]:
+                continue
+            there = max(reach(s, pt, CLOSE), start_t + dist(post, pt) / (speed_of[s] * CLOSE))
+            if there + 0.25 <= meet:
+                chances.append((off, s, meet))
+        if chances and rng.random() < STIFF_SHARE:
+            _, s, meet = min(chances)
+            feats.append(StiffArm(by=carrier, on=s, t=round(meet, 2)))
 
     def bring(s: str, at: Point, by_t: float, fits: Callable[[Point], bool], carrier: str) -> None:
         """A tackler the record names, too far off to make its time: his job is

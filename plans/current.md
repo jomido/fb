@@ -305,6 +305,11 @@ waits for a Pixi filter (its own slice).
 
 ### 4. Feats of heroism
 
+Story, not simulation (Jon, 2026-12-14): we take the known facts and
+concoct a strip that fits them. Motion is authored to tell the story
+(he falls away behind; he meets the carrier here, then), never left to
+emerge from rules of pace or reaction, or the story stops fitting the facts.
+
 Decided with Jon (2026-12-14; daydreams.md): a feat is one player's
 effort that makes the play. It shapes motion between beats, never the
 outcome: every beat still lands on its tick and spot. Feats come from the
@@ -351,8 +356,9 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       trips and falls. Also: a pursuer the carrier outruns on paper should
       lose ground, and one who can't tackle should take a losing angle
       rather than sit on him.
-- [ ] The stiff arm: a chaser who does catch the carrier is stiff-armed
+- [x] The stiff arm: a chaser who does catch the carrier is stiff-armed
       and trips and falls (Jon's idea in the chasers note); a feat.
+      (2026-12-14: `StiffArm` feat, a fill; build v19)
 
 ### Later
 
@@ -876,3 +882,18 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   feats (and 4338 chase-downs, 1714 breakaways). Every knockdown in the
   contract lands (a test). Lab: run-down has a pancake, sack its sack,
   and pass-spoiled is new. Build v18.
+- 2026-12-14: the stiff arm. `StiffArm` feat (by, on, t), a fill: no
+  record names one. complete.finish, on a run of 10 yd or more: a man
+  whose job leaves him within 3 yd of the run's path, 15 to 70% along it,
+  free to meet it (not blocked, not a lineman or the passer, not a
+  tackler) and able to get there, on 60% of the runs that have one; timed
+  at the carrier's even pace. choreo.ts: he keeps to his job until 50
+  ticks before, goes to where the carrier is then (`spotAt`, the carrier's
+  legs), meets him; the carrier's arm is out 10 ticks before; he stumbles
+  on past, falls, gets up and pursues. Star: STIFF ARM over the carrier.
+  2023: 525 (about two a game). Lab: run-down, on the SS. Build v19.
+  Pursuers: a chaser who may not tackle now follows a point behind the
+  carrier that falls back 0.8 yd a second (FALL_AWAY), so he loses ground
+  by the story's design; the changed fills had shown chasers held beside
+  a slow carrier. (A per-window pace was tried and dropped: Jon, story not
+  simulation.)

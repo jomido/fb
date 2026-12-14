@@ -209,6 +209,25 @@ const along = (
   });
 };
 
+/** Where legs with spots (from `from` at `t0`) have a man at tick `t`; null past their end. */
+export const spotAt = (from: Point, legs: readonly Leg[], t0: number, t: number): Point | null => {
+  let [at, start] = [from, t0];
+  for (const l of legs) {
+    if (!l.to) return null;
+    if (t <= l.end) return lerp(at, l.to, Math.min(1, (t - start) / Math.max(1, l.end - start)));
+    [at, start] = [l.to, l.end];
+  }
+  return null;
+};
+
+/** A stiff arm: the carrier's arm goes out this many ticks before he meets the man. */
+const STIFF_REACH = 10;
+/** He leaves his job this many ticks before that to meet the carrier. */
+const STIFF_GO = 50;
+/** A pursuer's pace is set afresh this often, ticks: his share of the carrier's as it is. */
+/** A chaser who is not the tackler falls this much further behind the carrier each second. */
+const FALL_AWAY = 0.8;
+
 /** A chaser who may not tackle runs at this share of the carrier's pace, by his slot. */
 const CHASE_SHARE: readonly [number, number] = [0.8, 0.95];
 /** A man's share of the carrier's pace when chasing (CHASE_SHARE), fixed by his slot. */
@@ -900,23 +919,23 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const now = ref(plan, carrier.id);
       const before = ref(plan, carrier.id, -6);
       const r = 2.5 + spread;
+      const from = plan.legs.at(-1)?.end ?? 0;
       const phase = (alignOf(id).at[1] * 7) % 6;
       const side = shareOf(id) > (CHASE_SHARE[0] + CHASE_SHARE[1]) / 2 ? 1 : -1;
+      const at: At = (t) => {
+        const [p, q] = [now(t), before(t)];
+        if (!p) return null;
+        const d = q ? sub(p, q) : ([0, 0] as Point);
+        const back = Math.hypot(d[0], d[1]) < 0.05 ? Math.PI : Math.atan2(-d[1], -d[0]);
+        // Behind him, swung out to one side and back again: never more than 70 degrees,
+        // and further back as it goes on: he is losing ground.
+        const a = back + side * (0.5 + 0.7 * Math.sin(t * 0.03 + phase));
+        const off = r + (FALL_AWAY * Math.max(0, t - from)) / HZ;
+        return [p[0] + off * Math.cos(a), inField(p[1] + off * Math.sin(a))];
+      };
       plan.legs.push({
         end: until,
-        follow: {
-          at: (t) => {
-            const [p, q] = [now(t), before(t)];
-            if (!p) return null;
-            const d = q ? sub(p, q) : ([0, 0] as Point);
-            const back = Math.hypot(d[0], d[1]) < 0.05 ? Math.PI : Math.atan2(-d[1], -d[0]);
-            // Behind him, swung out to one side and back again: never more than 70 degrees.
-            const a = back + side * (0.5 + 0.7 * Math.sin(t * 0.03 + phase));
-            return [p[0] + r * Math.cos(a), inField(p[1] + r * Math.sin(a))];
-          },
-          speed: Math.min(top, (carrierPace ?? top) * shareOf(id)),
-          near: 0.3,
-        },
+        follow: { at, speed: Math.min(top, (carrierPace ?? top) * shareOf(id)), near: 0.3 },
         face: 'travel',
       });
     };
@@ -1592,6 +1611,57 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         plan.legs.push({ end: ticks });
       }
     }
+
+    // A stiff arm (a feat): the man meets the carrier on his way, is put off it, trips and
+    // falls, gets up and chases on.
+    for (const f of call.feats ?? []) {
+      if (f.kind !== 'stiffArm' || !carrier) continue;
+      const k = tickOf(f.t);
+      const meet = spotAt(carrier.at, carrierLegs(), carrier.from, k);
+      if (!meet || k - STIFF_REACH <= carrier.from) continue;
+      const plan = planOf(f.on);
+      // His job until he must go to meet it: a stretch to a spot is finished, not cut short.
+      const want = Math.max(carrier.from, k - STIFF_REACH - STIFF_GO);
+      const i = plan.legs.findIndex((l) => l.end > want);
+      const leg = plan.legs[i];
+      const go = leg?.to ? leg.end : want;
+      if (leg)
+        plan.legs.splice(i, plan.legs.length - i, ...(leg.to ? [leg] : [{ ...leg, end: go }]));
+      const acts = plan.acts
+        .filter((x) => x.from < go)
+        .map((x) => ({ ...x, to: Math.min(x.to, go) }));
+      plan.acts.splice(0, plan.acts.length, ...acts);
+      const top = topOf(f.on);
+      const build = alignOf(f.on).build;
+      plan.legs.push(
+        { end: k - STIFF_REACH, follow: { at: () => meet, speed: top, near: 0.8 }, face: 'travel' },
+        { end: k, follow: { at: ref(plan, carrier.id), speed: top, near: 0.9 } },
+      );
+      // Put off: he stumbles on past where the carrier was, and goes down.
+      const fall = k + durationOf('tackled', build);
+      const up = fall + 24;
+      const upright = up + durationOf('getUp', build);
+      const before = spotAt(carrier.at, carrierLegs(), carrier.from, k - 6) ?? carrier.at;
+      const way = unit(sub(meet, before));
+      plan.legs.push(
+        { end: fall, to: add(meet, add(scale(way, 1.2), [0, 0.8])) },
+        { end: upright },
+      );
+      plan.acts.push(
+        { from: k, to: fall, state: 'tackled', since: k },
+        { from: fall, to: up, state: 'down' },
+        { from: up, to: upright, state: 'getUp' },
+      );
+      if (upright < (endTick ?? whistle)) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+      plan.legs.push({ end: ticks });
+      // The carrier's arm out as they meet.
+      planOf(carrier.id).acts.push({
+        from: k - STIFF_REACH,
+        to: k + 8,
+        state: 'stiffArm',
+        since: k - STIFF_REACH,
+      });
+    }
   }
 
   if (deadFoul) planFoul(deadFoul);
@@ -1845,6 +1915,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ball,
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (f.kind === 'stiffArm') {
+        const k = tickOf(f.t);
+        const span = { from: k - STIFF_REACH, to: k };
+        return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
+      }
       if (f.kind === 'burst') {
         const chase = call.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by);
         const span = { from: tickOf(f.start), to: tickOf(f.end) };

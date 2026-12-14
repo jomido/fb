@@ -224,7 +224,17 @@ class Knockdown(BaseModel):
     by: str
 
 
-Feat = Annotated[Burst | Knockdown, Field(discriminator="kind")]
+class StiffArm(BaseModel):
+    """A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him
+    out of it; `on` trips and falls, gets up and chases on. A fill: no record names one."""
+
+    kind: Literal["stiffArm"] = "stiffArm"
+    by: str
+    on: str
+    t: float
+
+
+Feat = Annotated[Burst | Knockdown | StiffArm, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):
