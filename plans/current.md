@@ -327,8 +327,12 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
         (2026-12-14: build v16; hidden in a crowd until the chasers note)
 - [x] The star and the label over the player when a feat ends
       (2026-12-14: plays/feats.ts; bursts only, the feats there are)
-- [ ] Pancakes and hits as feats, so they get the star when they make
+- [x] Pancakes and hits as feats, so they get the star when they make
       the play (a pancake on a run of 20 yd or more, a sack's hit)
+      (2026-12-14: `Knockdown` feat; build v18)
+- [ ] A star the camera has left: a QB HIT lands as the camera follows
+      the ball downfield, so it is off screen (show it at the frame's
+      edge, or hold the camera a beat?)
 - [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
       diving breakup, a leaping interception, a shoestring tackle, a
@@ -861,3 +865,14 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   riding with him, on top of everything, at every level (5, 7 and 15 px
   over his middle). FeatSpan.label: CHASE-DOWN for a burst that makes the
   tackle, else BREAKAWAY. Client only: no build change.
+- 2026-12-14: knockdowns. A second feat shape, `Knockdown` (kind pancake,
+  sack or hit; by): complete.py marks a pancake on a run of 20 yd or more,
+  every sack (the sacker), and a hit on the passer when the pass is not
+  caught (the hit spoiled it). No time: choreo.ts lands it on the first
+  tick his man is down (the blocked man, or the passer), so the star pops
+  as he hits the ground: PANCAKE, SACK, QB HIT. Fix: after an
+  interception a hit passer pursued at once, cutting off his fall; he now
+  gets up first. fb audit 2023: 1278 sacks, 824 hits, 302 pancakes as
+  feats (and 4338 chase-downs, 1714 breakaways). Every knockdown in the
+  contract lands (a test). Lab: run-down has a pancake, sack its sack,
+  and pass-spoiled is new. Build v18.

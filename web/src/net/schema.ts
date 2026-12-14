@@ -214,9 +214,8 @@ export interface components {
             /** End */
             end: number;
             /**
-             * Kind
-             * @default burst
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "burst";
             /** Start */
@@ -480,6 +479,21 @@ export interface components {
             t: number;
         };
         /**
+         * Knockdown
+         * @description A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he
+         *     blocks), a `sack`, or a `hit` on the passer that spoils the throw. It has no time of
+         *     its own: it lands when the beats and the line put the man down (choreo.ts finds it).
+         */
+        Knockdown: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "hit" | "pancake" | "sack";
+        };
+        /**
          * LabCompleteIn
          * @description Dev only (lab_api.py): a partial call to complete, and the seed.
          */
@@ -720,7 +734,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: components["schemas"]["Burst"][];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];

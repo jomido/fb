@@ -219,6 +219,7 @@ export const EXAMPLES: readonly PlayCall[] = [
     concept: 'inside zone',
     jobs: {
       ...runBlocks([1, 0.3]),
+      RG: { kind: 'block', on: 'DT2', drive: [1, 0.3], finish: 'pancake' },
       ...STALK,
       QB: { kind: 'qb' },
       RB: { kind: 'mesh' },
@@ -238,7 +239,10 @@ export const EXAMPLES: readonly PlayCall[] = [
         ],
       },
     ],
-    feats: [{ kind: 'burst', by: 'FS', start: 4.6, end: 5.6 }],
+    feats: [
+      { kind: 'pancake', by: 'RG' },
+      { kind: 'burst', by: 'FS', start: 4.6, end: 5.6 },
+    ],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   }),
   call('run-loss', 'Stuffed in the backfield, -2', {
@@ -380,6 +384,27 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.throw.to'],
   }),
+  call('pass-spoiled', 'Hit as he throws: out route, incomplete', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      Z: { kind: 'route', path: [[10, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 2.3, to: 'Z', flight: 'touch', at: [12, 20] },
+      { kind: 'pressure', t: 2.55, by: 'DE1', hit: true },
+      { kind: 'incomplete', lands: [13.5, 22] },
+    ],
+    feats: [{ kind: 'hit', by: 'DE1' }],
+    facts: ['beats.throw.to'],
+  }),
   call('holding', 'Holding on the right tackle, incomplete', {
     formation: 'shotgun',
     front: 'nickel',
@@ -408,6 +433,7 @@ export const EXAMPLES: readonly PlayCall[] = [
     qb: { set: [-7, 0], t: 1.3 },
     jobs: { ...PROTECT, ...ROUTES, QB: { kind: 'qb' }, ...COVER_2_MAN },
     beats: [{ kind: 'sack', t: 2.9, by: 'DE2', at: [-7.5, 0.6] }],
+    feats: [{ kind: 'sack', by: 'DE2' }],
     facts: ['beats.sack.by', 'beats.sack.at'],
   }),
   call('scramble', 'Scramble right, out of bounds', {

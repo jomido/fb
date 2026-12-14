@@ -795,6 +795,30 @@
         "title": "Kneel",
         "type": "object"
       },
+      "Knockdown": {
+        "description": "A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he\nblocks), a `sack`, or a `hit` on the passer that spoils the throw. It has no time of\nits own: it lands when the beats and the line put the man down (choreo.ts finds it).",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pancake",
+              "sack",
+              "hit"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "by"
+        ],
+        "title": "Knockdown",
+        "type": "object"
+      },
       "LabCompleteIn": {
         "description": "Dev only (lab_api.py): a partial call to complete, and the seed.",
         "properties": {
@@ -1637,7 +1661,23 @@
           "feats": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/Burst"
+              "discriminator": {
+                "mapping": {
+                  "burst": "#/components/schemas/Burst",
+                  "hit": "#/components/schemas/Knockdown",
+                  "pancake": "#/components/schemas/Knockdown",
+                  "sack": "#/components/schemas/Knockdown"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Burst"
+                },
+                {
+                  "$ref": "#/components/schemas/Knockdown"
+                }
+              ]
             },
             "title": "Feats",
             "type": "array"

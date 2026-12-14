@@ -89,7 +89,7 @@ def count_downs(
         call = planned.done.call
         tacklers = {s for b in call.beats if isinstance(b, Tackle) for s in b.by}
         downs.feats.update(
-            f"{f.kind}: chase-down" if f.by in tacklers else f"{f.kind}: carrier"
+            f.kind if f.kind != "burst" else "chase-down" if f.by in tacklers else "breakaway"
             for f in call.feats
         )
         found = set(map(kind, planned.done.notes)) | {

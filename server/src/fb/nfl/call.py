@@ -215,7 +215,16 @@ class Burst(BaseModel):
     end: float
 
 
-Feat = Burst  # one kind so far; a union with a discriminator once there are more
+class Knockdown(BaseModel):
+    """A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he
+    blocks), a `sack`, or a `hit` on the passer that spoils the throw. It has no time of
+    its own: it lands when the beats and the line put the man down (choreo.ts finds it)."""
+
+    kind: Literal["pancake", "sack", "hit"]
+    by: str
+
+
+Feat = Annotated[Burst | Knockdown, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):

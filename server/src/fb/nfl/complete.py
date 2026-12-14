@@ -42,6 +42,7 @@ from fb.nfl.call import (
     Incomplete,
     Interception,
     Kneel,
+    Knockdown,
     Man,
     Mesh,
     Offense,
@@ -79,6 +80,7 @@ PRESSURE_AFTER = 2.0  # a throw this quick left no time to beat a blocker
 HIT_AFTER = 0.25  # a hit lands this long after the throw, once the ball has gone
 HOLD_FROM = 0.9  # a hold comes once the blocks are on
 PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
+PANCAKE_STAR = 20.0  # ...and on one this long, that pancake made the play (a feat)
 BURST_RUN = 20.0  # a carrier's run this long has a burst in it (a feat)
 BURST_AFTER = 1.25  # seconds: a burst needs a run at least twice this long
 CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat)...
@@ -808,9 +810,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         for s in receivers_o:
             jobs.setdefault(s, Route(path=[(5.0, 0.0)]))
 
-    def pancake(hole_y: float, end_: Beat) -> None:
+    def pancake(hole_y: float, end_: Beat, star: bool) -> None:
         """A long run was opened by someone: the block on the lineman nearest the hole is
-        won outright (choreo.ts `resultOf`), unless that lineman made the tackle."""
+        won outright (choreo.ts `resultOf`), unless that lineman made the tackle; with
+        `star`, a feat."""
         by = end_.by if isinstance(end_, Tackle) else []
         won = [
             (s, j)
@@ -820,6 +823,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if won:
             s, j = min(won, key=lambda sj: abs(at_of[sj[1].on or ""][1] - hole_y))
             jobs[s] = j.model_copy(update={"finish": "pancake"})
+            if star:
+                feats.append(Knockdown(kind="pancake", by=s))
 
     def on_passer(throw_t: float, set_: Point, busy: list[str]) -> Pressure | None:
         """A rusher wins his bout and reaches the passer as the ball goes: a hit by
@@ -1024,7 +1029,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         beats.append(finish(carrier, start, start_t, x, y, k, tacklers, via, d_slots))
         mark_end(x_known)
         if x >= PANCAKE_RUN:
-            pancake(hole_y, beats[-1])
+            pancake(hole_y, beats[-1], x >= PANCAKE_STAR)
     else:
         coverage_label = coverage(True)
         jobs[qb_slot] = Qb()
@@ -1052,6 +1057,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             for s in by:
                 jobs[s] = Rush()
             beats.append(Sack(t=round(t, 2), by=by[0], at=r2(at)))
+            feats.append(Knockdown(kind="sack", by=by[0]))
             fact("beats.sack.by", sack.who or None)
             fact("beats.sack.at.0", sack.at.x if sack.at else None)
             # The choreographer frees a blocked sacker 0.75 s before the sack, from
@@ -1211,6 +1217,12 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
 
     if known_off and known_def:
         facts += ["offense.players", "defense.players"]
+    pass_caught = any(isinstance(b, Catch) for b in beats)
+    feats += [
+        Knockdown(kind="hit", by=b.by)
+        for b in beats
+        if isinstance(b, Pressure) and b.hit and not pass_caught  # the hit spoiled the throw
+    ]
     call = PlayCall(
         id=p.id,
         title=title(p, concept),

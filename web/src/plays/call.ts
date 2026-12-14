@@ -132,12 +132,20 @@ export type BeatKind = Beat['kind'];
  * between beats, never where or when they land. A `burst`: he runs flat out, quicker than
  * before and after, from `start` to `end` (seconds after the snap).
  */
-export type Feat = {
+export type Burst = {
   readonly kind: 'burst';
   readonly by: string;
   readonly start: number;
   readonly end: number;
 };
+
+/**
+ * A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he blocks), a
+ * `sack`, or a `hit` on the passer that spoils the throw. It lands when the man goes down.
+ */
+export type Knockdown = { readonly kind: 'pancake' | 'sack' | 'hit'; readonly by: string };
+
+export type Feat = Burst | Knockdown;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
@@ -205,7 +213,8 @@ export const problems = (call: PlayCall): string[] => {
   if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
   for (const f of call.feats ?? []) {
     if (!known.has(f.by)) out.push(`${f.kind} by unknown ${f.by}`);
-    if (!(f.end > f.start)) out.push(`${f.kind} by ${f.by} ends before it starts`);
+    if (f.kind === 'burst' && !(f.end > f.start))
+      out.push(`${f.kind} by ${f.by} ends before it starts`);
   }
   const timed = call.beats.filter((b) => 't' in b).map((b) => (b as { t: number }).t);
   if (timed.some((t, i) => i > 0 && t < timed[i - 1]!)) out.push('beats are out of order');

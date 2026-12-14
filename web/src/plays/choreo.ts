@@ -46,11 +46,20 @@ import {
 } from '../players/officials';
 import { BUILDS, type BuildName, STATES, type StateName } from '../players/poses';
 import type { Hand } from '../players/sprite';
-import { type Alignment, type Beat, type PlayCall, type Point, beatOf, problems } from './call';
+import {
+  type Alignment,
+  type Beat,
+  type Burst,
+  type PlayCall,
+  type Point,
+  beatOf,
+  problems,
+} from './call';
 import { type Bout, type Nudge, wrestle } from './line';
 import {
   type ActionStrip,
   type BallPose,
+  type FeatSpan,
   type FlagThrow,
   HZ,
   type OfficialActor,
@@ -414,6 +423,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
   const players = [...call.offense.players, ...call.defense.players];
+  const burstOf = (id: string): Burst | undefined =>
+    (call.feats ?? []).find((f): f is Burst => f.kind === 'burst' && f.by === id);
   const team = (slot: string): 'offense' | 'defense' =>
     call.offense.players.some((p) => p.slot === slot) ? 'offense' : 'defense';
   const alignOf = (slot: string): Alignment => players.find((p) => p.slot === slot)!;
@@ -756,7 +767,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      */
     const chaseThenHit = (plan: Plan, from: number, hit: Point, until: number): void => {
       const top = topOf(plan.actor.id);
-      const burst = (call.feats ?? []).find((f) => f.kind === 'burst' && f.by === plan.actor.id);
+      const burst = burstOf(plan.actor.id);
       if (carrier && burst && tickOf(burst.start) > from) {
         // A chase-down: after a point CHASE_TRAIL behind him, then flat out to the tackle.
         const now = ref(plan, carrier.id);
@@ -914,7 +925,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     const carrierLegs = (): Leg[] => {
       if (!carrier || !end || !('at' in end) || endTick === null) return [];
       const via = 'via' in end && end.via ? end.via : [];
-      const burst = (call.feats ?? []).find((f) => f.kind === 'burst' && f.by === carrier.id);
+      const burst = burstOf(carrier.id);
       return burst
         ? paced(
             carrier.at,
@@ -1554,8 +1565,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     if (picked && carrier) {
       for (const a of call.offense.players) {
         const plan = planOf(a.slot);
-        // The target first finishes reaching for the ball.
-        const from = a.slot === pass?.to ? carrier.from + 30 : carrier.from;
+        // The target first finishes reaching for the ball; a passer who was hit, getting up.
+        const up = plan.acts.find((x) => x.state === 'getUp')?.to ?? 0;
+        const from = Math.max(a.slot === pass?.to ? carrier.from + 30 : carrier.from, up);
         const keep = plan.legs.filter((l) => l.end <= from);
         plan.legs.splice(0, plan.legs.length, ...keep);
         const acts = plan.acts
@@ -1832,16 +1844,26 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ],
     ball,
     flags: thrown,
-    feats: (call.feats ?? []).map((f) => ({
-      kind: f.kind,
-      label: featLabel(
-        f.kind,
-        call.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by),
-      ),
-      by: f.by,
-      from: tickOf(f.start),
-      to: tickOf(f.end),
-    })),
+    feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (f.kind === 'burst') {
+        const chase = call.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by);
+        const span = { from: tickOf(f.start), to: tickOf(f.end) };
+        return [{ kind: f.kind, label: featLabel(f.kind, chase), by: f.by, ...span }];
+      }
+      // A knockdown lands when his man is down: the one he blocks, or the passer.
+      const job = call.assignments[f.by];
+      const man =
+        f.kind === 'pancake'
+          ? job?.kind === 'block'
+            ? job.on
+            : null
+          : Object.keys(call.assignments).find((s) => call.assignments[s]?.kind === 'qb');
+      const poses = man ? done.get(man) : undefined;
+      const at = poses?.findIndex((p, t) => t > SET && p.state === 'down') ?? -1;
+      return at < 0
+        ? []
+        : [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, from: at, to: at }];
+    }),
     events: events.sort((a, b) => a.tick - b.tick),
   };
 };

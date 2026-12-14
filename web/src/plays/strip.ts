@@ -16,7 +16,7 @@ import type { FlightKind } from '../players/ball';
 import type { Official, OfficialStateName } from '../players/officials';
 import type { BuildName, StateName } from '../players/poses';
 import type { Hand } from '../players/sprite';
-import type { Point } from './call';
+import type { Feat, Point } from './call';
 
 export const HZ = 60;
 
@@ -71,9 +71,9 @@ export type FlagThrow = {
   readonly tick: number;
 };
 
-/** A feat of heroism under way from `from` to `to` (ticks): plays/call.ts `Feat`. */
+/** A feat of heroism under way from `from` to `to` (ticks; one tick for a knockdown): plays/call.ts `Feat`. */
 export type FeatSpan = {
-  readonly kind: 'burst';
+  readonly kind: Feat['kind'];
   /** Its name over the star when it ends (plays/feats.ts `featLabel`). */
   readonly label: string;
   readonly by: string;

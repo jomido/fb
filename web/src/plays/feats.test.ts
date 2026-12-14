@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
-import type { PlayCall } from './call';
+import type { Burst, PlayCall } from './call';
 import { problems } from './call';
 import { BURST_GAIN, BURST_MAX, SET, choreograph, paced } from './choreo';
 import { EXAMPLES } from './examples';
@@ -69,10 +69,13 @@ describe('a burst', () => {
     const all = JSON.parse(readFileSync(new URL('./completed.json', import.meta.url), 'utf8')) as {
       call: PlayCall;
     }[];
-    const { call } = all.find(({ call: c }) =>
-      (c.feats ?? []).some((f) => c.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by)),
-    )!;
-    const burst = call.feats![0]!;
+    const chase = (c: PlayCall) =>
+      (c.feats ?? []).find(
+        (f): f is Burst =>
+          f.kind === 'burst' && c.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by),
+      );
+    const { call } = all.find(({ call: c }) => chase(c))!;
+    const burst = chase(call)!;
     const s = choreograph(call);
     const pose = (id: string, t: number) => s.tracks.find((x) => x.actor.id === id)!.poses[t]!;
     const carrier = s.ball[SET + Math.round(burst.start * 60)]!.holder!;
@@ -106,11 +109,51 @@ describe('the star', () => {
 
   it('a chase-down is named so, a breakaway so', () => {
     const run = choreograph(EXAMPLES.find((e) => e.id === 'run-down')!);
-    expect(run.feats.map((f) => f.label)).toEqual(['CHASE-DOWN']);
+    expect(run.feats.map((f) => f.label)).toEqual(['PANCAKE', 'CHASE-DOWN']);
     const breakaway = choreograph({
       ...EXAMPLES.find((e) => e.id === 'run-down')!,
       feats: [{ kind: 'burst', by: 'RB', start: 2, end: 3 }],
     });
     expect(breakaway.feats.map((f) => f.label)).toEqual(['BREAKAWAY']);
+  });
+});
+
+describe('a knockdown', () => {
+  it('lands in every real call that has one: his man goes down', () => {
+    const all = JSON.parse(readFileSync(new URL('./completed.json', import.meta.url), 'utf8')) as {
+      call: PlayCall;
+    }[];
+    const knocks = all.flatMap(({ call }) =>
+      (call.feats ?? []).filter((f) => f.kind !== 'burst').map((f) => ({ call, f })),
+    );
+    expect(knocks.length).toBeGreaterThan(5);
+    for (const { call, f } of knocks)
+      expect(
+        choreograph(call).feats.some((x) => x.kind === f.kind && x.by === f.by),
+        `${call.id}: ${f.kind} by ${f.by}`,
+      ).toBe(true);
+  });
+
+  const at = (id: string) => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === id)!);
+    return {
+      s,
+      pose: (who: string, t: number) => s.tracks.find((x) => x.actor.id === who)!.poses[t]!,
+    };
+  };
+
+  it('pops when his man is down: the pancaked lineman, the sacked or hit passer', () => {
+    for (const [id, kind, label, man] of [
+      ['run-down', 'pancake', 'PANCAKE', 'DT2'],
+      ['sack', 'sack', 'SACK', 'QB'],
+      ['pass-spoiled', 'hit', 'QB HIT', 'QB'],
+    ] as const) {
+      const { s, pose } = at(id);
+      const f = s.feats.find((x) => x.kind === kind)!;
+      expect(f.label, id).toBe(label);
+      expect(f.from, id).toBe(f.to);
+      expect(pose(man, f.to).state, id).toBe('down');
+      expect(pose(man, f.to - 1).state, id).not.toBe('down');
+    }
   });
 });

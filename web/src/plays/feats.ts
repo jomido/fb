@@ -16,6 +16,7 @@ import { ramp } from '../gfx/palette';
 import { type Pixmap, parsePixmap } from '../gfx/pixmap';
 import { layoutText } from '../gfx/text';
 import { OUTLINE } from '../players/kit';
+import type { Feat } from './call';
 
 type Point = readonly [x: number, y: number];
 
@@ -76,8 +77,13 @@ export const POP = 8;
 const PULSE = 12;
 
 /** A feat's name over the star: a burst that makes the tackle runs the carrier down. */
-export const featLabel = (kind: 'burst', chase: boolean): string =>
-  kind === 'burst' && chase ? 'CHASE-DOWN' : 'BREAKAWAY';
+export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
+  ({
+    burst: chase ? 'CHASE-DOWN' : 'BREAKAWAY',
+    pancake: 'PANCAKE',
+    sack: 'SACK',
+    hit: 'QB HIT',
+  })[kind];
 
 const STAR_ROWS = [
   '.....o.....',

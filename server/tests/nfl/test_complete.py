@@ -7,9 +7,11 @@ import pytest
 from fb.nfl.call import (
     BeatKind,
     Block,
+    Burst,
     Foul,
     Handoff,
     Interception,
+    Knockdown,
     Lane,
     Look,
     OutOfBounds,
@@ -123,11 +125,15 @@ def test_each_man_has_his_own_top_speed_always_the_same() -> None:
         assert a.speed and abs(a.speed / SPEED[a.pos] - 1) <= 0.12
 
 
+def bursts(call: PlayCall) -> list[Burst]:
+    return [f for f in call.feats if isinstance(f, Burst)]
+
+
 def test_a_long_gain_has_a_burst_in_it_and_a_short_one_none() -> None:
     assert done(RUN).feats == []
     score = beat("touchdown", who=[], at=Spot(x=65, lane="left"))
     long = done(PASS.model_copy(update={"beats": [PASS.beats[0], PASS.beats[1], score]}))
-    [burst] = long.feats
+    [burst] = bursts(long)
     throw = next(b for b in long.beats if isinstance(b, Throw))
     td = next(b for b in long.beats if isinstance(b, Touchdown))
     assert burst.by == throw.to and throw.t < burst.start < burst.end < td.t
@@ -139,7 +145,7 @@ def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts()
         players=ALL_22, dropback=False, gap="tackle", length=6.5,
     ))  # fmt: skip
     tackle = next(b for b in long.beats if isinstance(b, Tackle))
-    [burst] = long.feats
+    [burst] = bursts(long)
     assert burst.by == tackle.by[0] == slot_of(RUN, "fs")
     assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
 
@@ -151,10 +157,32 @@ def test_a_short_run_past_a_linebacker_is_run_down_but_not_one_a_safety_meets() 
             players=ALL_22, dropback=False, gap="tackle", length=4.0,
         ))  # fmt: skip
 
-    [burst] = run_to(9, "mlb").feats
+    [burst] = bursts(run_to(9, "mlb"))
     assert burst.by == slot_of(RUN, "mlb")
     assert run_to(9, "fs").feats == []  # he waited downfield: he meets the runner
     assert run_to(4, "mlb").feats == []  # too short a run to be a chase
+
+
+def test_a_pancake_on_a_long_run_a_sack_and_a_hit_that_spoils_the_throw_are_feats() -> None:
+    def knocks(call: PlayCall) -> list[tuple[str, str]]:
+        return [(f.kind, f.by) for f in call.feats if isinstance(f, Knockdown)]
+
+    def run_to(x: float) -> PlayCall:
+        return done(partial(
+            beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=x, lane="right")),
+            players=ALL_22, dropback=False, gap="guard", length=6.5,
+        ))  # fmt: skip
+
+    long = run_to(24)
+    assert knocks(long) == [("pancake", pancakes(long)[0])]
+    assert knocks(run_to(12)) == []  # a pancake, but it didn't make the play
+    sacked = done(partial(beat("sack", who=["de2"], at=Spot(x=-8)), players=ALL_22, dropback=True))
+    sack = next(b for b in sacked.beats if isinstance(b, Sack))
+    assert knocks(sacked) == [("sack", sack.by)]
+    assert knocks(done(PASS.model_copy(update={"qb_hit": ["mlb"]}))) == []  # caught anyway
+    beats = [PASS.beats[0], beat("incomplete", who=[])]
+    spoiled = done(PASS.model_copy(update={"qb_hit": ["mlb"], "beats": beats}))
+    assert knocks(spoiled) == [("hit", slot_of(PASS, "mlb"))]
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
