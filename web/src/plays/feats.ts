@@ -90,6 +90,7 @@ export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
     divingCatch: 'DIVING CATCH',
     breakup: 'BROKEN UP',
     pick: 'PICKED OFF',
+    escape: 'ESCAPE',
   })[kind];
 
 const STAR_ROWS = [

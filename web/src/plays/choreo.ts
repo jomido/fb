@@ -182,6 +182,9 @@ export type Act = {
   readonly spin?: 1 | -1;
 };
 
+/** A passer escaping runs out of the pocket at this pace, yd/s. */
+const ROLL_PACE = 6;
+
 /** A spin turns him a facing every this many ticks: a full turn in eight. */
 const SPIN_STEP = 3;
 
@@ -485,17 +488,34 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const shotgun = qb?.stance === 'shotgun';
   const snapFlight = shotgun && qb ? flightTicks('snap', [0, 0], qb.at, 1) : 0;
   const release = pass ? tickOf(pass.t) : null;
+  /**
+   * An escape (a feat): the rusher gets to the passer in the pocket before the rollout and
+   * lunges; he cuts away from it and runs out to throw on the run.
+   */
+  const escapeTick = ((): number | null => {
+    const out = call.qb?.out;
+    const escapes = (call.feats ?? []).some((f) => f.kind === 'escape');
+    if (!escapes || !out || !call.qb || !qb || !pressure || pressure.hit || release === null)
+      return null;
+    const wind = release - ballMoment('throw', qb.build, false);
+    const run = Math.ceil((dist(qbSet, out) / ROLL_PACE) * HZ);
+    return Math.max(tickOf(call.qb.t) + 12, wind - 6 - run);
+  })();
   /** When the rusher reaches the passer: on the beat; a hit never before the throw is done. */
   const pressTick =
     !pressure || !qb
       ? null
-      : pressure.hit && release !== null
-        ? Math.max(
-            tickOf(pressure.t),
-            release - ballMoment('throw', qb.build, false) + durationOf('throw', qb.build),
-          )
-        : tickOf(pressure.t);
-  const passFrom: Point = add(qbSet, [0.5, 0]);
+      : escapeTick !== null
+        ? escapeTick
+        : pressure.hit && release !== null
+          ? Math.max(
+              tickOf(pressure.t),
+              release - ballMoment('throw', qb.build, false) + durationOf('throw', qb.build),
+            )
+          : tickOf(pressure.t);
+  /** Where he throws from: set in the pocket, or out of it (`Drop.out`). */
+  const throwFrom: Point = call.qb?.out ?? qbSet;
+  const passFrom: Point = add(throwFrom, [0.5, 0]);
   const arrive =
     pass && release !== null ? release + flightTicks(pass.flight, passFrom, pass.at, 1) : null;
 
@@ -963,7 +983,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         return spotAt(carrier.at, runLegs, carrier.from, t) ?? runLegs.at(-1)?.to ?? carrier.at;
       }
       if (pass && release !== null && t >= release) return pass.at;
-      return qbSet;
+      return call.qb && t >= tickOf(call.qb.t) ? throwFrom : qbSet;
     };
 
     // The carrier's run, after he has the ball.
@@ -1018,10 +1038,31 @@ export const choreograph = (call: PlayCall): ActionStrip => {
 
     /** Where a rusher meets the passer: at him for a hit, a step short for pressure. */
     const pressSpot = (side: number): Point =>
-      add(qbSet, pressure?.hit ? [0.6, 0.5 * side] : [1.2, 0.7 * side]);
+      escapeTick !== null
+        ? add(qbSet, [0.6, 0.5 * side])
+        : add(throwFrom, pressure?.hit ? [0.6, 0.5 * side] : [1.2, 0.7 * side]);
     /** A rusher at the passer: the hit (the tackle, into him), then after the play. */
     const onPasser = (plan: Plan, build: BuildName): void => {
       let k = pressTick!;
+      if (escapeTick !== null) {
+        // He lunges for the passer, who is gone: down where the passer stood, then up.
+        const dive = k - 8;
+        const flat = dive + durationOf('diveTackle', build);
+        const lands = add(qbSet, [-0.6, 0]);
+        plan.legs.push({
+          end: dive + 16,
+          follow: { at: () => lands, speed: topOf(plan.actor.id), near: 0 },
+        });
+        plan.acts.push(
+          { from: dive, to: flat, state: 'diveTackle', since: dive },
+          { from: flat, to: flat + 18, state: 'down' },
+          { from: flat + 18, to: flat + 18 + durationOf('getUp', build), state: 'getUp' },
+        );
+        k = flat + 18 + durationOf('getUp', build);
+        plan.legs.push({ end: k });
+        afterPass(plan, k);
+        return;
+      }
       if (pressure?.hit) {
         const c = contactOf(build);
         plan.acts.push({
@@ -1094,9 +1135,32 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const wind = release - ballMoment('throw', b, false);
         plan.legs.push({ end: set, to: qbSet, face: 'E' });
         plan.acts.push({ from: after, to: set, state: 'drop' });
-        plan.legs.push(...pocket(qbSet, qbSet, set, wind - 12));
-        plan.legs.push({ end: wind, face: { toward: () => pass!.at } });
-        plan.acts.push({ from: set, to: wind, state: 'pocket' });
+        const out = call.qb?.out;
+        if (out && escapeTick !== null) {
+          // Set, the rusher on him: he cuts away from the lunge and runs it out.
+          const e = escapeTick;
+          plan.legs.push({ end: e - 4, to: qbSet, face: 'E' });
+          plan.acts.push({ from: set, to: e - 4, state: 'pocket' });
+          plan.acts.push({
+            from: e - 4,
+            to: e - 4 + durationOf('cut', b),
+            state: 'cut',
+            since: e - 4,
+            hand: out[1] > qbSet[1] ? 'right' : 'left',
+          });
+          plan.legs.push({ end: wind - 6, to: out, face: 'travel', ball: true });
+          plan.acts.push({ from: e - 4 + durationOf('cut', b), to: wind, state: 'carry' });
+          plan.legs.push({ end: wind, face: { toward: () => pass!.at } });
+        } else if (out) {
+          // Out of the pocket: he runs it out to the side, then squares up to throw.
+          plan.legs.push({ end: wind - 6, to: out, face: 'travel', ball: true });
+          plan.acts.push({ from: set, to: wind, state: 'carry' });
+          plan.legs.push({ end: wind, face: { toward: () => pass!.at } });
+        } else {
+          plan.legs.push(...pocket(qbSet, qbSet, set, wind - 12));
+          plan.legs.push({ end: wind, face: { toward: () => pass!.at } });
+          plan.acts.push({ from: set, to: wind, state: 'pocket' });
+        }
         const thrown = wind + durationOf('throw', b);
         plan.legs.push({ end: thrown, face: { toward: () => pass!.at } });
         // Hit as it goes: down, and up again while the play runs on.
@@ -1563,7 +1627,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         if (running || !qb) plan.legs.push({ end: jobEnd, to: add(a.at, [-1.2, 0]), face: 'W' });
         else {
           // Unblocked: timed to get there as the ball leaves, not to wait beside the passer.
-          const there = Math.max(1, (dist(a.at, qbSet) - 1.8) / Math.max(0.5, (jobEnd - s) / HZ));
+          const there = Math.max(
+            1,
+            (dist(a.at, throwFrom) - 1.8) / Math.max(0.5, (jobEnd - s) / HZ),
+          );
           plan.legs.push({
             end: jobEnd,
             follow: {
@@ -2017,6 +2084,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ball,
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (f.kind === 'escape') {
+        if (release === null) return [];
+        const span = { from: release, to: release + 6 };
+        return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
+      }
       if (
         f.kind === 'leapingCatch' ||
         f.kind === 'divingCatch' ||

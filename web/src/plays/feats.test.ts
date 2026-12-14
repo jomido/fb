@@ -240,3 +240,15 @@ describe('a spin and a juke', () => {
     }
   });
 });
+
+describe('out of the pocket', () => {
+  it('rolls out to his spot and throws from it: ESCAPE as the ball goes', () => {
+    const call = EXAMPLES.find((e) => e.id === 'pass-rollout')!;
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'escape')!;
+    expect(f.label).toBe('ESCAPE');
+    const qb = s.tracks.find((x) => x.actor.id === 'QB')!.poses[f.from]!;
+    expect(Math.hypot(qb.x - call.qb!.out![0], qb.y - call.qb!.out![1])).toBeLessThan(0.6);
+    expect(s.ball[f.from + 2]!.holder).toBeNull(); // the ball is away from there
+  });
+});

@@ -90,6 +90,11 @@ CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat).
 CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
+ROLL_WIDE = 5.5  # yards: a throw out of the pocket rolls out this far at most...
+ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
+ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
+ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
+ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
 DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
@@ -171,7 +176,8 @@ def length(call: PlayCall) -> float:
     if isinstance(end, Incomplete):
         throw = beats["throw"]
         assert isinstance(throw, Throw)
-        pass_from = (qb_set[0] + 0.5, qb_set[1])
+        thrown_from = call.qb.out if call.qb and call.qb.out else qb_set
+        pass_from = (thrown_from[0] + 0.5, thrown_from[1])
         arrive = ticks(throw.t) + flight_ticks(FLIGHT_SPEED[throw.flight], pass_from, throw.at)
         return (
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
@@ -1172,7 +1178,16 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 throw_t = max(drop.t + 0.35, rng.uniform(*window))
             else:
                 facts.append("beats.throw.t")
-            pass_from: Point = (drop.set[0] + 0.5, drop.set[1])
+            if p.out_of_pocket and not invented:
+                # Out of the pocket (FTN): he rolls out toward the throw's side, as far as he
+                # can by the time he winds up to throw.
+                wide = min(ROLL_WIDE, speed_of[qb_slot] * CLOSE * (throw_t - drop.t - ROLL_WIND))
+                if wide >= ROLL_MIN:
+                    out = (drop.set[0] + 1.0, drop.set[1] + math.copysign(wide, y))
+                    drop = drop.model_copy(update={"out": r2(out)})
+                    facts.append("qb.out")
+            thrown_from = drop.out or drop.set
+            pass_from: Point = (thrown_from[0] + 0.5, thrown_from[1])
 
             def arrival(c: Point, t: float) -> float:
                 return t + dist(pass_from, c) / FLIGHT_SPEED[flight]
@@ -1204,13 +1219,19 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             beats.append(Throw(t=round(throw_t, 2), to=target, flight=flight, at=r2(catch)))
             t_arrive = arrival(catch, throw_t)
             busy = [*slots_named(end), *slots_named(pick_off), *slots_named(defended)]
-            pressed = on_passer(throw_t, drop.set, busy)
+            pressed = on_passer(throw_t, thrown_from, busy)
             if pressed:
                 beats.append(pressed)
-                far = dist((-2.0, at_of[pressed.by][1]), drop.set) > 5.5
+                far = dist((-2.0, at_of[pressed.by][1]), thrown_from) > 5.5
                 protection([pressed.by], free=far)  # as for a sack
             else:
                 protection([])
+            if drop.out and pressed and not pressed.hit:
+                # An escape: the rusher gets to him in the pocket before he runs it out, and
+                # he cuts away (choreo.ts escapeTick). Only if there is time for that story.
+                e = throw_t - ROLL_WIND - dist(drop.set, drop.out) / ROLL_PACE
+                if e - drop.t >= 0.2 and reach(pressed.by, drop.set, CLOSE) + ESCAPE_BOUT <= e:
+                    feats.append(Moment(kind="escape", by=qb_slot))
             routes({target})
             picked = pick_off is not None and not invented
             caught = _beat(p, "catch") is not None and not invented

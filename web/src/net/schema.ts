@@ -330,8 +330,20 @@ export interface components {
              */
             side: ("home" | "away") | null;
         };
-        /** Drop */
+        /**
+         * Drop
+         * @description The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to
+         *     it by the throw, and throws from there (the record's out-of-pocket throw).
+         */
         Drop: {
+            /**
+             * Out
+             * @default null
+             */
+            out: [
+                number,
+                number
+            ] | null;
             /** Set */
             set: [
                 number,
@@ -600,7 +612,8 @@ export interface components {
          * Moment
          * @description A feat the record names, at a beat the call already has: `by` makes a leaping catch
          *     (a contested ball), a diving catch (a created reception, down where he caught it), a
-         *     diving breakup (a contested ball he broke up) or a pick.
+         *     diving breakup (a contested ball he broke up), a pick, or an escape (a throw out of the
+         *     pocket under pressure).
          */
         Moment: {
             /** By */
@@ -609,7 +622,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "breakup" | "divingCatch" | "leapingCatch" | "pick";
+            kind: "breakup" | "divingCatch" | "escape" | "leapingCatch" | "pick";
         };
         /** Offense */
         Offense: {

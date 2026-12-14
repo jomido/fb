@@ -101,8 +101,12 @@ Assignment = Annotated[
 
 
 class Drop(BaseModel):
+    """The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to
+    it by the throw, and throws from there (the record's out-of-pocket throw)."""
+
     set: Point
     t: float
+    out: Point | None = None
 
 
 class Handoff(BaseModel):
@@ -241,9 +245,10 @@ class Evasion(BaseModel):
 class Moment(BaseModel):
     """A feat the record names, at a beat the call already has: `by` makes a leaping catch
     (a contested ball), a diving catch (a created reception, down where he caught it), a
-    diving breakup (a contested ball he broke up) or a pick."""
+    diving breakup (a contested ball he broke up), a pick, or an escape (a throw out of the
+    pocket under pressure)."""
 
-    kind: Literal["leapingCatch", "divingCatch", "breakup", "pick"]
+    kind: Literal["leapingCatch", "divingCatch", "breakup", "pick", "escape"]
     by: str
 
 

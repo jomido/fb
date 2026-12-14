@@ -245,6 +245,25 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     assert moments(done(picked)) == [("pick", slot_of(picked, "fs"))]
 
 
+def test_out_of_the_pocket_he_rolls_out_toward_the_throw_and_escapes_pressure() -> None:
+    inside = done(PASS).qb
+    assert inside is not None and inside.out is None
+    out = done(PASS.model_copy(update={"out_of_pocket": True}))
+    assert out.qb is not None and out.qb.out is not None
+    throw = next(b for b in out.beats if isinstance(b, Throw))
+    wide = out.qb.out[1] - out.qb.set[1]
+    assert 2.0 <= abs(wide) <= 5.5 and (wide > 0) == (throw.at[1] > 0)
+    assert "qb.out" in out.facts
+    assert not any(isinstance(f, Moment) for f in out.feats)  # out, but not pressed
+    quick = done(PASS.model_copy(update={"out_of_pocket": True, "pressure": True}))
+    assert not any(isinstance(f, Moment) for f in quick.feats)  # no time to escape anyone
+    later = [PASS.beats[0].model_copy(update={"t": 3.4}), *PASS.beats[1:]]
+    slow = PASS.model_copy(update={"out_of_pocket": True, "pressure": True, "beats": later})
+    assert [(f.kind, f.by) for f in done(slow).feats if isinstance(f, Moment)] == [
+        ("escape", slot_of(PASS, "qb"))
+    ]
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))

@@ -37,7 +37,7 @@ const call = (
     jobs: Jobs;
     beats: readonly Beat[];
     feats?: readonly Feat[];
-    qb?: { set: Point; t: number };
+    qb?: { set: Point; t: number; out?: Point };
     facts?: readonly string[];
     hash?: number;
     down?: number;
@@ -418,6 +418,27 @@ export const EXAMPLES: readonly PlayCall[] = [
       { kind: 'incomplete', lands: [13.5, 22] },
     ],
     facts: ['beats.throw.to'],
+  }),
+  call('pass-rollout', 'Out of the pocket under pressure: out route, incomplete', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'dropback',
+    qb: { set: [-6, 0], t: 0.8, out: [-5, 5.5] },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      Z: { kind: 'route', path: [[10, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 3.2, to: 'Z', flight: 'touch', at: [14, 20] },
+      { kind: 'pressure', t: 3.2, by: 'DE2', hit: false },
+      { kind: 'incomplete', lands: [13.5, 22] },
+    ],
+    feats: [{ kind: 'escape', by: 'QB' }],
+    facts: ['beats.throw.to', 'qb.out'],
   }),
   call('pass-spoiled', 'Hit as he throws: out route, incomplete', {
     formation: 'shotgun',

@@ -341,7 +341,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
       diving breakup, a leaping interception, a shoestring tackle, a
-      swim or spin past a blocker, escaping the pocket, a dive or reach
+      swim or spin past a blocker, ~~escaping the pocket~~, a dive or reach
       over the goal line, a lead block in space
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
@@ -927,3 +927,21 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   where a pass is going, the carrier along his planned legs. Moving, he
   still faces his way: a tendency, not a rule. The man a carrier gets by
   faces the carrier as he comes to meet him, always. Client only.
+- 2026-12-14: out of the pocket. FTN's qb_out_of_pocket was read but never
+  drawn: every rollout was thrown from the pocket. `Drop.out`: after his
+  set he rolls out toward the throw's side, as far as he can by his wind-up
+  (2 to 5.5 yd, or he stays in), and throws from there; the pass's flight,
+  the pressure spot and the play's length (complete.length) start from it
+  on both sides. With pressure (the record's, or the pressure beat): the
+  `Moment` escape, star ESCAPE at the release. 2023: clean 94.6 to 94.8%,
+  1388 escapes. Lab: pass-rollout. Build v22.
+- 2026-12-14: the escape, made to read (Jon: no escape without a change of
+  direction at contact; the first cut looked like a throw before the
+  tackle). Now: set in the pocket, the pressure rusher gets to him before
+  the run out (choreo.ts escapeTick) and dives; he cuts away (cut pose) and
+  runs it out to throw on the run; the rusher goes down where he stood and
+  gets up. complete.py names an escape only when there is time for that
+  story: the run out (ROLL_PACE 6 yd/s) starts at least 0.2 s after his
+  set, and the rusher's run to the set spot plus 0.6 s for beating his man
+  fits before it; a hit is not an escape. A rollout without it is drawn
+  as before. 2023: 834 escapes (was 1388).

@@ -75,6 +75,8 @@ export type Drop = {
   readonly set: Point;
   /** Seconds after the snap when he is set. */
   readonly t: number;
+  /** Out of the pocket: he rolls out to here by the throw, and throws from it. */
+  readonly out?: Point | null;
 };
 
 export type Beat =
@@ -162,7 +164,7 @@ export type Evasion = {
  * diving catch (down where he caught it), a diving breakup, or a pick.
  */
 export type Moment = {
-  readonly kind: 'leapingCatch' | 'divingCatch' | 'breakup' | 'pick';
+  readonly kind: 'leapingCatch' | 'divingCatch' | 'breakup' | 'pick' | 'escape';
   readonly by: string;
 };
 
