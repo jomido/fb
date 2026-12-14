@@ -17,7 +17,8 @@ milestone 2, the server side. Suggested order:
 3. ~~Roster height and weight~~ done: `RosterEntry.height` (in) and
    `weight` (lb); a re-select fills them on old entries.
 4. ~~Evidence~~ done (`server/src/fb/nfl/evidence.py`, shapes in `call.py`).
-   Next: team tendencies, then completion. The completion must produce what `web/src/plays/call.ts`
+   ~~Team tendencies~~ done (`tendencies.py`). Next: completion, which picks
+   with `tendencies.shares(team, league, key)`. The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
 
 Code map for the client side:
@@ -194,9 +195,9 @@ for a deep bomb).
 - [x] Keep roster height and weight (for the build, and each lineman's strength in the line struggle) (2026-12-13)
 - [x] Evidence: play rows become a partial PlayCall with facts marked
       (`call.py`, `evidence.py`, 2026-12-13; Jon to look at the shape)
-- [ ] Team tendencies per team and season (personnel, formation, shotgun,
+- [x] Team tendencies per team and season (personnel, formation, shotgun,
       run gaps, pass depth and side, coverage mix, blitz rate); era defaults
-      for pre-2016
+      for pre-2016 (`tendencies.py`, `teamstyle`, `era.json`; 2026-12-13)
 - [ ] Completion: seeded, in the real decision order, constrained by the
       outcome
 - [ ] Hash chaining pre-2022; duration rules; rebuild the timeline when the
@@ -295,3 +296,23 @@ for a deep bomb).
   - **Open for the wire step:** `Alignment` has no person, so the client
     can't name who is in a slot. Add a per-game player ref (`p1`...) to
     `Alignment` in both `call.ts` and `call.py`.
+- 2026-12-13: team tendencies. `tendencies.measure` counts each team's
+  look by unit, feature, situation (short, long, early) and kind (pass or
+  run), e.g. `off.personnel|long|pass`; `shares` blends a team with its
+  league (30 plays' pull) and falls back to `era.json` (the league in
+  2018, FTN features from 2022) when a season lacks a source. `fb select`
+  measures each season it touches (about 6 s a season); `fb tendencies
+  SEASON` remeasures; stored in `teamstyle`, codes and counts only.
+  - **Participation has two eras.** 2016-22: player ids but no
+    positions, personnel by group ('1 RB, 1 TE, 3 WR', '4 DL, 2 LB, 5
+    DB'), and the formation is the set (singleback, i form, empty, jumbo,
+    wildcat). 2023+: positions, personnel by position, formation is the
+    QB's alignment only. Coverage starts 2018. Evidence now reads both:
+    personnel codes '11' and '4-2-5', `formation` is always the QB's
+    alignment (participation, FTN, else play-by-play's shotgun flag),
+    `set` is kept where charted. 2019 now has 33,631 of 35,801 with all 22.
+  - **Only 125 of 2019's downs are timed** (`end_clock_time` is rare
+    before 2023), so completion will set most plays' length itself.
+  - **League 2018 looks like football:** 11 personnel on 88% of long
+    passes, cover 3 the most common coverage (37%), 7 in the box on early
+    runs (42%), 4 rushers on long passes (58%).

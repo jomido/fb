@@ -23,6 +23,7 @@ from fb.nfl.models import (
     Person,
     RosterEntry,
     Stadium,
+    TeamStyle,
 )
 from fb.nfl.teams import TeamChoice
 
@@ -167,6 +168,20 @@ def ensure_roster(session: Session, season: int, rows: list[Row]) -> None:
             )
             have[pid] = entry
             session.add(entry)
+
+
+def store_styles(
+    session: Session, season: int, styles: Mapping[str, dict[str, dict[str, int]]], now: datetime
+) -> None:
+    """Replace a season's tendencies (tendencies.measure) with these."""
+    for old in session.exec(select(TeamStyle).where(TeamStyle.season == season)):
+        session.delete(old)
+    session.flush()
+    session.add_all(
+        TeamStyle(season=season, franchise=team, counts=dict(counts), measured_at=now)
+        for team, counts in styles.items()
+    )
+    session.commit()
 
 
 def capture_game(

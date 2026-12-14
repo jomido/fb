@@ -5,6 +5,7 @@ Every command that touches the database brings it to the latest migration
 first, quietly.
 """
 
+import json
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -16,7 +17,7 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, capture, criteria, ingest, reads, teams
+from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource
 
 app = typer.Typer(
@@ -122,24 +123,61 @@ def select_games(
     from fb.nfl import source
 
     with Session(database()) as session:
-        banned = source.real_names(source.schedules())
+        by_season: dict[int, list[str]] = {}
         for game_id in game_ids:
             game = session.get(CatalogGame, game_id)
             if game is None:
                 raise SystemExit(f"{game_id} is not in the catalog: run `fb catalog` first")
-            result = ingest.import_game(
-                session,
-                game_id,
-                capture.join(
-                    source.game_pbp(game.season, game_id),
-                    source.game_participation(game.season, game_id),
-                    source.game_ftn(game.season, game_id),
-                ),
-                source.roster(game.season),
-                now=datetime.now(UTC),
-                banned=banned,
-            )
-            report_build(game_id, result)
+            by_season.setdefault(game.season, []).append(game_id)
+        banned = source.real_names(source.schedules())
+        for season, ids in sorted(by_season.items()):
+            rows = source.season_rows(season)
+            measure_season(session, season, rows)
+            roster = source.roster(season)
+            for game_id in ids:
+                result = ingest.import_game(
+                    session, game_id, rows, roster, now=datetime.now(UTC), banned=banned
+                )
+                report_build(game_id, result)
+
+
+def measure_season(session: Session, season: int, rows: list[capture.Row]) -> None:
+    styles = tendencies.measure(capture.clean_row(r) for r in rows)
+    ingest.store_styles(session, season, styles, datetime.now(UTC))
+    plays = sum(
+        sum(c.values())
+        for k, c in styles[tendencies.LEAGUE].items()
+        if k.startswith("off.formation|")
+    )
+    typer.echo(f"{season}: tendencies for {len(styles) - 1} teams ({plays} downs)")
+
+
+@app.command("tendencies")
+def measure_tendencies(
+    seasons: Annotated[list[int] | None, typer.Argument(help="Seasons to measure.")] = None,
+    era: Annotated[
+        bool, typer.Option("--era", help="Rewrite the fallback league (era.json) instead.")
+    ] = False,
+) -> None:
+    """Measure each team's real tendencies for whole seasons (completion picks from them)."""
+    from fb.nfl import source
+
+    if era:
+        league = {
+            s: tendencies.measure(capture.clean_row(r) for r in source.season_rows(s))[
+                tendencies.LEAGUE
+            ]
+            for s in tendencies.ERA_SEASONS
+        }
+        counts = tendencies.era(*(league[s] for s in tendencies.ERA_SEASONS))
+        tendencies.ERA_FILE.write_text(json.dumps(counts, indent=1, sort_keys=True) + "\n")
+        typer.echo(f"wrote {tendencies.ERA_FILE.name}: {len(counts)} keys")
+        return
+    if not seasons:
+        raise SystemExit("name seasons to measure, or pass --era")
+    with Session(database()) as session:
+        for season in seasons:
+            measure_season(session, season, source.season_rows(season))
 
 
 @app.command("build")

@@ -158,7 +158,7 @@ def test_participation_and_ftn_give_the_look_the_hash_and_all_22() -> None:
         7,
         1,
     )
-    assert (look.qb_location, look.motion) == ("shotgun", False)
+    assert look.motion is False
 
 
 def test_before_participation_the_roster_says_whose_unit_each_named_player_is() -> None:
@@ -167,3 +167,21 @@ def test_before_participation_the_roster_says_whose_unit_each_named_player_is() 
     units = {x.person: (x.unit, x.pos) for x in p.players}
     assert units == {RB: ("offense", "RB"), LB: ("defense", "LB"), "00-0000099": ("defense", None)}
     assert p.look.formation is None and p.look.no_huddle is False
+
+
+def test_2016_to_2022_participation_has_ids_and_groups_but_no_positions() -> None:
+    offense = ";".join([QB, RB, WR] + [f"00-00001{n:02d}" for n in range(8)])
+    p = of(rusher_player_id=RB, yards_gained=2.0, part_offense_players=offense,
+           part_offense_personnel="1 RB, 1 TE, 3 WR", part_defense_personnel="4 DL, 2 LB, 5 DB",
+           part_offense_formation="I_FORM", shotgun=0.0)  # fmt: skip
+    assert len(p.players) == 11
+    by = {x.person: x.pos for x in p.players}
+    assert by[RB] == "RB" and by["00-0000100"] is None  # the roster's word, when it has one
+    look = p.look
+    assert (look.formation, look.set, look.offense_personnel, look.linemen) == (
+        "under center",
+        "i form",
+        "11",
+        5,
+    )
+    assert look.defense_personnel == "4-2-5"

@@ -264,9 +264,11 @@ class PartialPlayer(BaseModel):
 class Look(BaseModel):
     """What the charting saw before and at the snap (participation, FTN)."""
 
-    formation: str | None = None  # shotgun, under center, pistol
-    offense_personnel: str | None = None  # as charted: '1 RB, 1 TE, 3 WR'
-    defense_personnel: str | None = None
+    formation: QbLocation | None = None  # where the QB takes the snap
+    set: str | None = None  # 2016-22 only: singleback, i form, empty, jumbo, wildcat
+    offense_personnel: str | None = None  # '11': backs, then tight ends
+    linemen: int | None = None  # offensive linemen (more than five: jumbo)
+    defense_personnel: str | None = None  # '4-2-5': linemen, linebackers, backs
     box: int | None = None  # defenders in the box
     rushers: int | None = None
     blitzers: int | None = None
@@ -275,7 +277,6 @@ class Look(BaseModel):
     man: bool | None = None  # man coverage (else zone)
     no_huddle: bool | None = None
     motion: bool | None = None
-    qb_location: QbLocation | None = None
 
 
 class PartialCall(BaseModel):

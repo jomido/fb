@@ -54,7 +54,20 @@ OFFENSE_ROLES = ("passer", "rusher", "receiver")
 KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
 SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
 
-FORMATIONS = {"SHOTGUN": "shotgun", "UNDER CENTER": "under center", "PISTOL": "pistol"}
+# Participation's formation: the QB's alignment (2023+), or the set (2016-22).
+ALIGNMENTS: dict[str, QbLocation] = {
+    "SHOTGUN": "shotgun", "UNDER CENTER": "under center", "PISTOL": "pistol",
+}  # fmt: skip
+SETS = frozenset({"SINGLEBACK", "I_FORM", "EMPTY", "JUMBO", "WILDCAT"})
+# Personnel text is by group (2016-22: '1 RB, 1 TE, 3 WR', '4 DL, 2 LB, 5 DB';
+# linemen only when not five) or by position (2023+: '1 C, 2 G, 1 QB, 1 RB...').
+GROUPS = {
+    "RB": "RB", "FB": "RB", "HB": "RB", "TE": "TE", "WR": "WR",
+    "OL": "OL", "T": "OL", "G": "OL", "C": "OL", "OT": "OL", "OG": "OL",
+    "DL": "DL", "DE": "DL", "DT": "DL", "NT": "DL",
+    "LB": "LB", "ILB": "LB", "OLB": "LB", "MLB": "LB",
+    "DB": "DB", "CB": "DB", "FS": "DB", "SS": "DB", "S": "DB", "SAF": "DB",
+}  # fmt: skip
 QB_LOCATIONS: dict[str, QbLocation] = {"S": "shotgun", "U": "under center", "P": "pistol"}
 HASHES = {"L": -HASH, "M": 0.0, "R": HASH}
 CONCEPTS = (  # FTN flag, concept; the first that is set wins
@@ -96,15 +109,66 @@ def _length(p: Play) -> float | None:
     return None
 
 
+def _groups(text: Any) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for part in str(text or "").split(","):
+        n, _, pos = part.strip().partition(" ")
+        if n.isdigit() and pos in GROUPS:
+            out[GROUPS[pos]] = out.get(GROUPS[pos], 0) + int(n)
+    return out
+
+
+def offense_personnel(text: Any) -> str | None:
+    """'11' (backs, tight ends) from either era's personnel text."""
+    g = _groups(text)
+    return f"{g.get('RB', 0)}{g.get('TE', 0)}" if "WR" in g or "RB" in g or "TE" in g else None
+
+
+def linemen(text: Any) -> int | None:
+    """Offensive linemen: listed by position (2023+), or by group only when not five."""
+    g = _groups(text)
+    return g.get("OL", 5) if g else None
+
+
+def defense_personnel(text: Any) -> str | None:
+    """'4-2-5' (linemen, linebackers, backs) from either era's personnel text."""
+    g = _groups(text)
+    return f"{g.get('DL', 0)}-{g.get('LB', 0)}-{g.get('DB', 0)}" if "DB" in g else None
+
+
+def alignment(row: Row) -> QbLocation | None:
+    """Where the QB takes the snap: participation's word when it gives one,
+    then FTN's, else play-by-play's shotgun flag (pistol reads as under center)."""
+    said = ALIGNMENTS.get(str(row.get("part_offense_formation"))) or QB_LOCATIONS.get(
+        str(row.get("ftn_qb_location"))
+    )
+    if said:
+        return said
+    if row.get("shotgun") is None:
+        return None
+    return (
+        "shotgun"
+        if row["shotgun"] or row.get("part_offense_formation") == "EMPTY"
+        else "under center"
+    )
+
+
+def offense_set(row: Row) -> str | None:
+    """The 2016-22 set beyond the QB: singleback, i form, empty, jumbo, wildcat."""
+    raw = row.get("part_offense_formation")
+    return str(raw).lower().replace("_", " ") if raw in SETS else None
+
+
 def look(row: Row, p: Play) -> Look:
     charted = any(k.startswith("ftn_") for k in row)
     coverage = row.get("part_defense_coverage_type")
     man_zone = row.get("part_defense_man_zone_type")
-    formation = FORMATIONS.get(row.get("part_offense_formation") or "")
     return Look(
-        formation=formation or ("shotgun" if p.shotgun else None),
-        offense_personnel=row.get("part_offense_personnel") or None,
-        defense_personnel=row.get("part_defense_personnel") or None,
+        formation=alignment(row),
+        set=offense_set(row),
+        offense_personnel=offense_personnel(row.get("part_offense_personnel")),
+        linemen=linemen(row.get("part_offense_personnel")),
+        defense_personnel=defense_personnel(row.get("part_defense_personnel")),
         box=_int(row, "part_defenders_in_box"),
         rushers=_int(row, "part_number_of_pass_rushers"),
         blitzers=_int(row, "ftn_n_blitzers") if charted else None,
@@ -113,12 +177,12 @@ def look(row: Row, p: Play) -> Look:
         man={"MAN_COVERAGE": True, "ZONE_COVERAGE": False}.get(man_zone or ""),
         no_huddle=p.no_huddle,
         motion=bool(row["ftn_motion"]) if "ftn_motion" in row else None,
-        qb_location=QB_LOCATIONS.get(row.get("ftn_qb_location") or ""),
     )
 
 
 def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[PartialPlayer]:
-    """All 22 from participation; else everyone the row names, sided by roster."""
+    """All 22 from participation (positions from it, 2023+, or the roster);
+    else everyone the row names, sided by roster."""
 
     def one(pid: str, unit: Unit, pos: str | None) -> PartialPlayer:
         r = roster.get(pid)
@@ -134,8 +198,10 @@ def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[Partia
     for unit in ("offense", "defense"):
         ids = str(row.get(f"part_{unit}_players") or "").split(";")
         pos = str(row.get(f"part_{unit}_positions") or "").split(";")
-        if ids != [""] and len(ids) == len(pos):
-            out += [one(i, unit, q) for i, q in zip(ids, pos, strict=True)]
+        if ids == [""]:
+            continue
+        charted = pos if len(pos) == len(ids) else [None] * len(ids)
+        out += [one(i, unit, q) for i, q in zip(ids, charted, strict=True)]
     if out:
         return out
     named = dict.fromkeys(

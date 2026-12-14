@@ -34,21 +34,22 @@ PARTICIPATION_FROM = 2016
 FTN_FROM = 2022
 
 
-def game_participation(season: int, game_id: str) -> list[Row]:
+def season_participation(season: int) -> list[Row]:
     """Who was on the field and the charted look, per play (2016+; names
     included here, dropped by capture)."""
-    if season < PARTICIPATION_FROM:
-        return []
-    frame = nfl.load_participation([season])
-    return frame.filter(pl.col("nflverse_game_id") == game_id).to_dicts()
+    return nfl.load_participation([season]).to_dicts() if season >= PARTICIPATION_FROM else []
 
 
-def game_ftn(season: int, game_id: str) -> list[Row]:
+def season_ftn(season: int) -> list[Row]:
     """FTN charting per play (2022+; CC-BY-SA, credited in help and the README)."""
-    if season < FTN_FROM:
-        return []
-    frame = nfl.load_ftn_charting([season])
-    return frame.filter(pl.col("nflverse_game_id") == game_id).to_dicts()
+    return nfl.load_ftn_charting([season]).to_dicts() if season >= FTN_FROM else []
+
+
+def season_rows(season: int) -> list[Row]:
+    """A whole season's play-by-play with participation and FTN joined (capture.join)."""
+    from fb.nfl import capture
+
+    return capture.join(season_pbp(season), season_participation(season), season_ftn(season))
 
 
 def real_teams() -> dict[str, list[tuple[str, str, str]]]:

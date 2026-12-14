@@ -13,6 +13,7 @@ from fb.nfl.models import (
     Person,
     RosterEntry,
     Stadium,
+    TeamStyle,
 )
 from tests.nfl.fixtures import (
     GAME,
@@ -123,6 +124,15 @@ def test_roster_keeps_height_and_weight_and_fills_a_gap(engine: Engine) -> None:
         assert (entry.height, entry.weight, entry.number) == (71, 215, number)
         other = s.exec(select(RosterEntry).where(RosterEntry.person_id == "00-0000004")).one()
         assert (other.height, other.weight) == (None, None)
+
+
+def test_a_season_of_styles_replaces_the_last(engine: Engine) -> None:
+    with Session(engine) as s:
+        ingest.store_styles(s, 2019, {"CHI": {"k": {"a": 1}}, "NFL": {"k": {"a": 2}}}, NOW)
+        ingest.store_styles(s, 2019, {"CHI": {"k": {"b": 3}}}, NOW)
+        ingest.store_styles(s, 2020, {"CHI": {"k": {"c": 4}}}, NOW)
+        rows = {(t.season, t.franchise): t.counts for t in s.exec(select(TeamStyle))}
+    assert rows == {(2019, "CHI"): {"k": {"b": 3}}, (2020, "CHI"): {"k": {"c": 4}}}
 
 
 def test_banned_names_are_never_generated(engine: Engine) -> None:

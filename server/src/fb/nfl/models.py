@@ -3,6 +3,8 @@
 - Franchise, Stadium, Person: fictional identities keyed by real IDs.
   `curated` marks a value someone set by hand: regeneration never touches it.
 - CatalogGame: every game since 1999 (schedule and result), for browsing and selection.
+- TeamStyle: how each team really played a season (counts by situation), for
+  completion to choose what the record leaves open.
 - RosterEntry: who played for whom in a season, with a fictional jersey number
   and the real height and weight.
 - GameSource: a selected game's nflverse rows, name-free (capture.py), kept so a
@@ -83,6 +85,16 @@ class RosterEntry(SQLModel, table=True):
     number: int  # fictional, unique within the franchise-season
     height: int | None = None  # inches, from the real roster (the build, the line's strength)
     weight: int | None = None  # pounds
+
+
+class TeamStyle(SQLModel, table=True):
+    """A team's real tendencies in a season, as counts (tendencies.py); the
+    league's totals are franchise 'NFL'. Only codes and numbers."""
+
+    season: int = Field(primary_key=True)
+    franchise: str = Field(primary_key=True, max_length=4)
+    counts: dict[str, dict[str, int]] = Field(sa_column=Column(JSON, nullable=False))
+    measured_at: datetime
 
 
 class Play(SQLModel):
