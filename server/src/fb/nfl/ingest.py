@@ -113,6 +113,29 @@ def refresh_catalog(session: Session, rows: list[Row], banned: frozenset[str] = 
 DRESSED = frozenset({"ACT", "INA"})
 
 
+def appearing(rows: list[Row]) -> set[str]:
+    """Everyone a game's source rows put on the field or name. Pure."""
+    _, parts = transform.game_plays(rows)
+    on_field = {
+        pid for r in rows for k in capture.ID_LISTS if k in r for pid in str(r[k]).split(";")
+    }
+    return on_field | {p.person_id for p in parts}
+
+
+def unsaved_roster(season: int, rows: list[Row]) -> list[RosterEntry]:
+    """Roster rows as entries kept in memory only (the audit's): no jersey
+    number (0), the first row for each player in a franchise. Pure."""
+    out: dict[tuple[str, str], RosterEntry] = {}
+    for r in rows:
+        key = (franchise_of(r["team"]), r["gsis_id"])
+        out.setdefault(key, RosterEntry(
+            season=season, franchise=key[0], person_id=key[1],
+            position=r.get("position") or "?", number=0,
+            height=_measure(r.get("height")), weight=_measure(r.get("weight")),
+        ))  # fmt: skip
+    return list(out.values())
+
+
 def game_roster(game: CatalogGame, roster_rows: list[Row], appear: set[str]) -> list[Row]:
     """The rows for this game's two teams (and week, when rows are weekly), for
     players dressed or appearing (`appear`). A row without a status counts. Pure."""
@@ -199,11 +222,7 @@ def capture_game(
     rows = capture.source_rows(pbp_rows, game_id)
     if not rows:
         raise LookupError(f"no plays for {game_id}")
-    _, parts = transform.game_plays(rows)
-    on_field = {
-        pid for r in rows for k in capture.ID_LISTS if k in r for pid in str(r[k]).split(";")
-    }
-    appear = on_field | {p.person_id for p in parts}
+    appear = appearing(rows)
     roster = game_roster(game, roster_rows, appear)
     ensure_people(
         session,

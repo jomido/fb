@@ -71,7 +71,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 6
+VERSION = 7
 
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
 TOLERANCE = (

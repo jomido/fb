@@ -115,6 +115,14 @@ def victory() -> list[Spot]:
     ]
 
 
+def wide_front(linemen: int) -> list[tuple[str, str, float]]:
+    """Seven or more down linemen (a goal-line front): ends outside, tackles
+    between, 2.4 yd apart."""
+    ys = [round(2.4 * (i - (linemen - 1) / 2), 2) for i in range(linemen)]
+    inside = [(f"DT{i + 1}", "DT", y) for i, y in enumerate(ys[1:-1])]
+    return [("DE1", "DE", ys[0]), *inside, ("DE2", "DE", ys[-1])]
+
+
 def defense(
     linemen: int, backers: int, dbs: int, against: list[Spot], strong: int, deep: bool
 ) -> list[Spot]:
@@ -122,7 +130,7 @@ def defense(
     receivers, nickel backs over the slots, safeties deep (`deep`) or one
     rolled down into the box."""
     s = strong
-    front = {
+    fronts = {
         1: [("NT", "NT", 0.0)],
         2: [("DE1", "DE", -2.4), ("DE2", "DE", 2.4)],
         3: [("DE1", "DE", -3.6), ("NT", "NT", 0.0), ("DE2", "DE", 3.6)],
@@ -132,12 +140,14 @@ def defense(
         6: [("DE1", "DE", -6.2), ("DT1", "DT", -3.6), ("DT3", "DT", -1.2), ("DT4", "DT", 1.2),
             ("DT2", "DT", 3.6), ("DE2", "DE", 6.2)],
         0: [],
-    }[min(linemen, 6)]  # fmt: skip
+    }  # fmt: skip
+    front = fronts[linemen] if linemen in fronts else wide_front(linemen)
     out = [Spot(slot, pos, "DL", (0.9, y), "stance3") for slot, pos, y in front]
-    lb_y = {
+    lbs = {
         0: [], 1: [0.0], 2: [-2.4 * s, 2.2 * s], 3: [-3.5 * s, 0.0, 3.5 * s],
-        4: [-5.5 * s, -2.0 * s, 2.0 * s, 5.5 * s], 5: [-6.0, -3.0, 0.0, 3.0, 6.0],
-    }[min(backers, 5)]  # fmt: skip
+        4: [-5.5 * s, -2.0 * s, 2.0 * s, 5.5 * s],
+    }  # fmt: skip
+    lb_y = lbs.get(backers) or [round(-6.0 + 12.0 * i / (backers - 1), 2) for i in range(backers)]
     lb_names = {1: ["MLB"], 2: ["WLB", "MLB"], 3: ["WLB", "MLB", "SLB"]}.get(
         len(lb_y), [f"LB{i + 1}" for i in range(len(lb_y))]
     )

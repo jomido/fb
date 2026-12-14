@@ -13,18 +13,25 @@ What this allows:
 
 If the game is on x2, or x4, etc., then the things shown for downtime kinds are _not_ condensed, like the game play is.
 
-# Pre-Rendering Downs Based on Evidence and Outcome
+# Feats of Heroism
 
-Any particular down has a duration and an outcome. A rush for positive or negative yards, same for pass. Missed pass. Interception, fumble, touchdown, field goal, and so on and so forth.
+There's a long touchdown example in the lab. The QB throws for a pass, it's caught, then the receiver runs long yards for a TD. The defenders give chase, but I noticed that they are all running at near the same speed. 
 
-Now, how we render any given down is not specified by the historical data we have. At least, I don't think it is.
+How can we make speeds feel more realistic, without falling into simulationism? We want the action strip to contain the full timings. Can we author these so that variable speeds appear to play a factor?
 
-First, assess what we have for clues about the deeper fidelity of a given down. We should make use of the evidence we have.
+These can be modelled as "feats of heroism". Football abounds with these. Some individual effort that makes the given play (offensive or defensive).
 
-Second, let's devise a way to render the downs. We want deep variation, but some kind of consistency for given teams. Certain line ups, offensive and defensive, may be unrealistic for some kinds of outcomes, so we should avoid those. Otherwise, we should make an informed choice using the outcome, for both offensive and defensive lineup.
+Perhaps we can concoct a bunch of these and add them into the action strips sometimes. The outcome of the action strip is the same. Let me list some:
 
-My though is we can build all the motions of all the players as data, programmatically, ahead of the play actually happening. Then use that data to just draw the down in action.
+- diving catch inbounds
+- diving defensive pass defense
+- sudden burst of speed 
+  - to tackle
+  - to evade
+- spin evasions (running backs and receivers)
+  - breaking tackles in general
+- anything else?
 
-A partial action sequence can take place for places where a foul would have stopped play (off sides, extra man, clock violation, etc.). Other times fouls are after the play (pass interference, roughing the passer, etc.)
-
-We can call this data structure something, like ActionStrip. Then use it to run one down from start to completion. This will be useful in a lab, too.
+Maybe we can enumerate a bunch of those, and then:
+- add then to action strips from time to time
+- indicate it on a player somehow that they are doing a feat of heroism, perhaps some particle effects, streaks of wind for bursts of speed; each one, though, regardless of effect kind, gets a pulsing star that pops out after the feat is over

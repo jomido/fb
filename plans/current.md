@@ -23,8 +23,11 @@ milestone 2, the server side. Suggested order:
    (`plan.py`, build v4). ~~The PlayCall in the timeline~~ done
    (`PlayOut.call`, `Alignment.player`). ~~Dev-only endpoint~~ done
    (`lab_api.py`; the lab's Downs page draws the contract's real plays).
-   ~~FTN credit~~ done (help's Data section, README). Next: the audit
-   measure (how many plays complete cleanly per season), then milestone 3.
+   ~~FTN credit~~ done (help's Data section, README). ~~The audit
+   measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
+   Milestone 2 is done but for the fill item under milestone 1. Next:
+   milestone 3, or first the 2023 timing gap the audit shows (13% of
+   drawn downs end later than the record; see the log).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -232,7 +235,7 @@ for a deep bomb).
 - [x] PlayCall in the timeline (`wire.py`; `vp run gen:api`; 2026-12-13)
 - [x] Dev-only endpoint: post a partial PlayCall, get it back completed (`lab_api.py`; 2026-12-13)
 - [x] FTN credit in `ui/help.ts` and the README
-- [ ] `fb audit`-style measure: how many plays complete cleanly per season
+- [x] `fb audit`-style measure: how many plays complete cleanly per season (2026-12-14)
 
 ### 3. Live games
 
@@ -539,3 +542,23 @@ for a deep bomb).
   draw in headless Chrome); the game will use a Pixi filter. Written as
   a named exception in docs/art/pixel-art.md, with the zoom cut's
   screen-anchored dither.
+- 2026-12-14: **The audit counts downs.** `fb audit --season N` now
+  builds each game as `fb select` would (participation and FTN joined,
+  the week's dressed roster, the season's measured tendencies), and
+  `audit.Downs` sorts every real down: clean (completion met every fact),
+  noted (drawn, a fact missed; by kind), failed (completion raised) or
+  skipped (kick, fumble, try, lateral). A game that fails to build still
+  has its downs counted, planned in source order.
+  - **Measured (build v7):** 2012: 36,072 of 44,384 drawn, 100% clean.
+    2019: 35,801 drawn, 99.6% clean (mostly a receiver who can't reach
+    the catch by the record's time to throw). 2023: 37,742 drawn, 86.6%
+    clean; the rest is timing: the play runs longer to the tackle (3,877),
+    out of bounds (715), touchdown (151) or sack (134) than the record's
+    live time, now that most 2023 plays are timed. This is the polish
+    item on timing tacklers from the throw. None failed; about 18% of
+    downs are skipped in every season (kicks are 17%).
+  - **Bug found and fixed:** a defense of more than 6 linemen or 5
+    linebackers (goal line 7-3-1, 4-6-1; 0-6-5 charted all LB) lost men,
+    because `formations.defense` capped each group: 16 drawn downs had 10
+    defenders. Any count is laid out now (`wide_front`, LBs spread across
+    12 yd); two goal-line downs joined the contract (121). build v7.

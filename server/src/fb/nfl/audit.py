@@ -3,16 +3,45 @@
 Builds each game in memory with placeholder names (nothing is stored) and
 tallies failures and warnings by kind, numbers blanked, so the commonest gaps
 in the method rise to the top.
+
+It also counts how each real down is drawn (`Downs`): clean (completion met
+every fact the record holds), noted (drawn, but completion could not meet a
+fact exactly), failed (completion raised: the down is not drawn), or skipped
+(a kick, a try, a fumble, a lateral: not drawn yet). A game that fails to
+build still has its downs counted, planned in the source's order rather than
+the order of play, which only moves the chained hash.
 """
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from fb.nfl import build, capture
-from fb.nfl.models import CatalogGame, Franchise
+from fb.nfl import build, capture, evidence, transform
+from fb.nfl.call import problems
+from fb.nfl.models import CatalogGame, Franchise, RosterEntry
+from fb.nfl.plan import Planned
+from fb.nfl.tendencies import Counts
 from fb.nfl.transform import Row
+
+
+@dataclass
+class Downs:
+    clean: int = 0
+    noted: int = 0
+    failed: int = 0
+    skipped: Counter[str] = field(default_factory=Counter)  # by reason
+    notes: Counter[str] = field(default_factory=Counter)  # by kind, once per down
+    errors: Counter[str] = field(default_factory=Counter)  # by kind
+
+    @property
+    def drawn(self) -> int:
+        return self.clean + self.noted
+
+    @property
+    def total(self) -> int:
+        """Real downs: every snap the method meets, drawn or not."""
+        return self.drawn + self.failed + sum(self.skipped.values())
 
 
 @dataclass
@@ -21,6 +50,7 @@ class Report:
     failed: list[tuple[str, str]] = field(default_factory=list)  # (game_id, first error)
     failures: Counter[str] = field(default_factory=Counter)
     warnings: Counter[str] = field(default_factory=Counter)
+    downs: Downs = field(default_factory=Downs)
 
     @property
     def total(self) -> int:
@@ -32,23 +62,62 @@ def kind(message: str) -> str:
     return re.sub(r"\d+(\.\d+)?", "N", message)
 
 
+DRAW_FAILED = re.compile(r"play (\d+): could not be drawn \((.*)\)$")
+
+
+def count_downs(
+    downs: Downs, rows: Sequence[Row], roster: Sequence[RosterEntry],
+    plans: Mapping[int, Planned], warnings: Sequence[str],
+) -> None:  # fmt: skip
+    """Add one game's downs to `downs`. `plans` and `warnings` are the
+    game's planning (build.Built.plans, or plan.plan_game)."""
+    by_id = {r.person_id: r for r in roster}
+    errors = {int(m[1]): m[2] for w in warnings if (m := DRAW_FAILED.search(w))}
+    for row in rows:
+        p = evidence.partial(row, by_id)
+        if p is None:
+            continue
+        if isinstance(p, evidence.Skip):
+            downs.skipped[kind(p.reason)] += 1
+            continue
+        planned = plans.get(int(p.id))
+        if planned is None:
+            downs.failed += 1
+            downs.errors[kind(errors.get(int(p.id), "not planned"))] += 1
+            continue
+        found = set(map(kind, planned.done.notes)) | {
+            f"cannot be drawn: {kind(x)}" for x in problems(planned.done.call)
+        }
+        if found:
+            downs.noted += 1
+            downs.notes.update(found)
+        else:
+            downs.clean += 1
+
+
 def audit(
-    games: Iterable[tuple[CatalogGame, list[Row]]], franchises: Mapping[str, Franchise]
+    games: Iterable[tuple[CatalogGame, list[Row], Sequence[RosterEntry]]],
+    franchises: Mapping[str, Franchise],
+    styles: Mapping[str, Counts] | None = None,
 ) -> Report:
+    """`games` are (game, its raw rows, its roster); `styles` the season's
+    tendencies by franchise key (tendencies.measure), else the era's."""
     report = Report()
-    for game, rows in games:
+    for game, raw, roster in games:
         game = game.model_copy(update={"ref": game.ref or "audit"})
+        rows = capture.source_rows(raw, game.game_id)
         result = build.build(
-            game,
-            capture.source_rows(rows, game.game_id),
-            franchises,
-            None,
-            lambda _: ("A Player", "A. Player"),
+            game, rows, franchises, None, lambda _: ("A Player", "A. Player"), roster, styles
         )
         if isinstance(result, build.Built):
             report.built += 1
             report.warnings.update(kind(w) for w in result.timeline.warnings)
+            count_downs(report.downs, rows, roster, result.plans, result.timeline.warnings)
         else:
             report.failed.append((game.game_id, result.errors[0]))
             report.failures[kind(result.errors[0])] += 1
+            warnings: list[str] = []
+            in_source = [transform.play(r, 0) for r in rows]
+            plans = build.plan_downs(game, rows, in_source, roster, styles or {}, warnings)
+            count_downs(report.downs, rows, roster, plans, warnings)
     return report

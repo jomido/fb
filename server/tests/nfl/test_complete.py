@@ -206,7 +206,21 @@ def test_every_formation_has_eleven_onside_and_in_bounds(
     assert len(spots) == 11 and len({s.slot for s in spots}) == 11
     assert all(s.at[0] < 0 for s in spots)
     assert all(-room(-1, hash_) < s.at[1] < room(1, hash_) for s in spots)
-    for front in ("4-2-5", "3-4-4", "4-3-4", "2-4-5", "3-2-6", "4-1-6", "5-2-4"):
+    fronts = (
+        "4-2-5",
+        "3-4-4",
+        "4-3-4",
+        "2-4-5",
+        "3-2-6",
+        "4-1-6",
+        "5-2-4",
+        "7-3-1",
+        "4-6-1",
+        "0-6-5",
+        "6-4-1",
+        "8-2-1",
+    )  # goal line, or all charted LB
+    for front in fronts:
         dl, lb, db = (int(n) for n in front.split("-"))
         d = defense(dl, lb, db, spots, 1, deep=True)
         assert len(d) == 11 and len({s.slot for s in d}) == 11 and all(s.at[0] > 0 for s in d)

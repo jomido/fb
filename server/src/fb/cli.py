@@ -18,7 +18,8 @@ from sqlmodel import Session, select
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
 from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies
-from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource
+from fb.nfl.audit import Downs
+from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource, RosterEntry
 
 app = typer.Typer(
     help="fb: NFL games replayed under fictional names.",
@@ -210,24 +211,34 @@ def audit(
     season: Annotated[int, typer.Option("--season", "-s", help="The season to check.")],
     show: Annotated[int, typer.Option("--show", "-n", help="Failed games to list.")] = 10,
 ) -> None:
-    """How well the current method fits a whole season (in memory; nothing is stored)."""
+    """How well the current method fits a whole season, and how cleanly its
+    downs complete (in memory; nothing is stored)."""
     from fb.nfl import source, transform
     from fb.nfl.audit import audit as run_audit
     from fb.nfl.franchises import FRANCHISES
 
+    rows = source.season_rows(season)
     rows_by_game: dict[str, list[transform.Row]] = {}
-    for r in source.season_pbp(season):
+    for r in rows:
         rows_by_game.setdefault(r["game_id"], []).append(r)
+    styles = tendencies.measure(capture.clean_row(r) for r in rows)
+    roster_rows = source.roster(season)
     schedule = {r["game_id"]: r for r in source.schedules() if r["season"] == season}
     placeholder = {
         k: Franchise(key=k, city="City", nickname="Team", abbr=k[:3]) for k in FRANCHISES
     }
-    games = (
-        (transform.catalog_game(schedule[gid]), rows)
-        for gid, rows in sorted(rows_by_game.items())
-        if gid in schedule
-    )
-    report = run_audit(games, placeholder)
+
+    def game_of(
+        gid: str, raw: list[transform.Row]
+    ) -> tuple[CatalogGame, list[transform.Row], list[RosterEntry]]:
+        game = transform.catalog_game(schedule[gid])
+        mine = ingest.game_roster(
+            game, roster_rows, ingest.appearing(capture.source_rows(raw, gid))
+        )
+        return game, raw, ingest.unsaved_roster(season, mine)
+
+    games = (game_of(gid, raw) for gid, raw in sorted(rows_by_game.items()) if gid in schedule)
+    report = run_audit(games, placeholder, styles)
     pct = 100 * report.built / max(1, report.total)
     typer.echo(
         f"{season}: {report.built}/{report.total} games fit method v{build.VERSION} ({pct:.0f}%)"
@@ -242,6 +253,24 @@ def audit(
             typer.echo(f"  {n:4d}  {k}")
     for game_id, error in report.failed[:show]:
         typer.echo(f"    {game_id}  {error}")
+    for line in downs_report(report.downs):
+        typer.echo(line)
+
+
+def downs_report(d: Downs) -> list[str]:
+    def pct(n: int, of: int) -> str:
+        return f"{100 * n / max(1, of):.1f}%"
+
+    out = [
+        f"downs: {d.total} real, {d.drawn} drawn ({pct(d.drawn, d.total)}), "
+        f"{d.clean} clean ({pct(d.clean, d.drawn)} of drawn)",
+        f"  {d.noted} noted, {d.failed} failed, {sum(d.skipped.values())} skipped",
+    ]
+    for title, counts in (("skipped", d.skipped), ("notes", d.notes), ("failed", d.errors)):
+        if counts:
+            out.append(f"{title}:")
+            out += [f"  {n:5d}  {k}" for k, n in counts.most_common(8)]
+    return out
 
 
 teams_app = typer.Typer(help="Name the 32 teams yourself.", no_args_is_help=True)
