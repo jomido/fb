@@ -350,6 +350,25 @@ export interface components {
              */
             type: "error";
         };
+        /**
+         * Evasion
+         * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
+         *     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles) or a juke
+         *     (`on` dives and misses); `on` gets up and chases on. A fill: no record names one.
+         */
+        Evasion: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "juke" | "spin" | "stiffArm";
+            /** On */
+            on: string;
+            /** T */
+            t: number;
+        };
         /** Foul */
         Foul: {
             /** By */
@@ -751,7 +770,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["StiffArm"] | components["schemas"]["Moment"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];
@@ -1122,24 +1141,6 @@ export interface components {
              * @enum {string}
              */
             kind: "stay";
-        };
-        /**
-         * StiffArm
-         * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him
-         *     out of it; `on` trips and falls, gets up and chases on. A fill: no record names one.
-         */
-        StiffArm: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "stiffArm";
-            /** On */
-            on: string;
-            /** T */
-            t: number;
         };
         /** Tackle */
         Tackle: {

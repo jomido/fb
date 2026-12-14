@@ -224,11 +224,15 @@ class Knockdown(BaseModel):
     by: str
 
 
-class StiffArm(BaseModel):
-    """A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him
-    out of it; `on` trips and falls, gets up and chases on. A fill: no record names one."""
+EvasionKind = Literal["stiffArm", "spin", "juke"]
 
-    kind: Literal["stiffArm"] = "stiffArm"
+
+class Evasion(BaseModel):
+    """A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
+    stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles) or a juke
+    (`on` dives and misses); `on` gets up and chases on. A fill: no record names one."""
+
+    kind: EvasionKind
     by: str
     on: str
     t: float
@@ -243,7 +247,7 @@ class Moment(BaseModel):
     by: str
 
 
-Feat = Annotated[Burst | Knockdown | StiffArm | Moment, Field(discriminator="kind")]
+Feat = Annotated[Burst | Knockdown | Evasion | Moment, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):

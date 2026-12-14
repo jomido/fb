@@ -178,7 +178,12 @@ export type Act = {
   /** Hold one frame. */
   readonly frame?: number;
   readonly hand?: Hand;
+  /** Spin round, a facing every SPIN_STEP ticks from the way he is going: 1 or -1. */
+  readonly spin?: 1 | -1;
 };
+
+/** A spin turns him a facing every this many ticks: a full turn in eight. */
+const SPIN_STEP = 3;
 
 export type Plan = {
   readonly actor: PlayerActor | OfficialActor;
@@ -187,6 +192,8 @@ export type Plan = {
   readonly legs: Leg[];
   readonly acts: Act[];
   readonly deps: Set<string>;
+  /** Where he looks when he stands still and his leg says `travel`: the ball, for a defender. */
+  watch?: At;
   /** The struggle on the line (line.ts): drawn offsets, facings and poses while engaged. */
   nudges?: ReadonlyMap<number, Nudge>;
 };
@@ -354,7 +361,9 @@ export const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
     let want = head.facing;
     if (typeof face === 'string' && face !== 'travel') want = face;
     else if (face === 'travel') {
+      const w = speed > 0.2 ? null : plan.watch?.(t);
       if (speed > 0.2) want = facingOf(v[0], v[1]);
+      else if (w && dist(w, pos) > 0.3) want = facingOf(w[0] - pos[0], w[1] - pos[1]);
     } else {
       const p = face.toward(t);
       if (p && dist(p, pos) > 0.3) want = facingOf(p[0] - pos[0], p[1] - pos[1]);
@@ -374,6 +383,8 @@ export const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
       head = stepHeading(head, want);
       state = act.state;
       let since = act.since ?? act.from;
+      if (act.spin)
+        head = { facing: turnBy(want, act.spin * Math.floor((t - since) / SPIN_STEP)), hold: 0 };
       if (nudge && state === 'block') [state, since] = [nudge.state, nudge.since];
       const s = info(state);
       frame =
@@ -940,6 +951,21 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       });
     };
 
+    /**
+     * Where the ball is, as a man watching it sees it, from its story (no one's simulated
+     * poses, so it makes no dependency): the passer's spot, where a pass is going, the
+     * carrier along his run.
+     */
+    let runLegs: Leg[] | null = null;
+    const ballAt: At = (t) => {
+      if (carrier && t >= carrier.from) {
+        runLegs ??= carrierLegs();
+        return spotAt(carrier.at, runLegs, carrier.from, t) ?? runLegs.at(-1)?.to ?? carrier.at;
+      }
+      if (pass && release !== null && t >= release) return pass.at;
+      return qbSet;
+    };
+
     // The carrier's run, after he has the ball.
     const carrierLegs = (): Leg[] => {
       if (!carrier || !end || !('at' in end) || endTick === null) return [];
@@ -1303,6 +1329,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     let spread = 0;
     for (const a of call.defense.players) {
       const plan = planOf(a.slot);
+      plan.watch = ballAt;
       const job = call.assignments[a.slot]!;
       const top = topOf(a.slot);
       const react = running ? possession + 10 : (arrive ?? possession) + 6;
@@ -1624,10 +1651,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       }
     }
 
-    // A stiff arm (a feat): the man meets the carrier on his way, is put off it, trips and
-    // falls, gets up and chases on.
+    // Got by (a feat): the man meets the carrier on his way, misses him, goes down or
+    // stumbles on past, gets up and chases on.
     for (const f of call.feats ?? []) {
-      if (f.kind !== 'stiffArm' || !carrier) continue;
+      if ((f.kind !== 'stiffArm' && f.kind !== 'spin' && f.kind !== 'juke') || !carrier) continue;
       const k = tickOf(f.t);
       const meet = spotAt(carrier.at, carrierLegs(), carrier.from, k);
       if (!meet || k - STIFF_REACH <= carrier.from) continue;
@@ -1645,16 +1672,79 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       plan.acts.splice(0, plan.acts.length, ...acts);
       const top = topOf(f.on);
       const build = alignOf(f.on).build;
+      const before = spotAt(carrier.at, carrierLegs(), carrier.from, k - 6) ?? carrier.at;
+      const way = unit(sub(meet, before));
+      // Which side of the carrier's way he comes from: the carrier goes the other.
+      const from = alignOf(f.on).at;
+      const left = way[0] * (from[1] - meet[1]) - way[1] * (from[0] - meet[0]) < 0 ? -1 : 1;
+      const carrierPlan = planOf(carrier.id);
+      // He squares up to the man he means to stop.
+      const toward = ref(plan, carrier.id);
+      if (f.kind === 'juke') {
+        // He leaves his feet; the carrier cuts away.
+        const dive = k - STIFF_REACH;
+        // He bites on the fake to his own side: down beside the carrier's way, not on it.
+        const lands = add(meet, add(scale([-way[1], way[0]], left * 1.6), scale(way, -0.3)));
+        const flat = dive + durationOf('diveTackle', build);
+        const upright = flat + 18 + durationOf('getUp', build);
+        plan.legs.push(
+          {
+            end: dive,
+            follow: { at: () => meet, speed: top, near: 1.6 },
+            face: { toward: toward },
+          },
+          { end: dive + 16, follow: { at: () => lands, speed: top, near: 0 }, face: 'travel' },
+          { end: upright },
+        );
+        plan.acts.push(
+          { from: dive, to: flat, state: 'diveTackle', since: dive },
+          { from: flat, to: flat + 18, state: 'down' },
+          { from: flat + 18, to: upright, state: 'getUp' },
+        );
+        if (upright < (endTick ?? whistle)) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+        plan.legs.push({ end: ticks });
+        const cut = k - 6;
+        carrierPlan.acts.push({
+          from: cut,
+          to: cut + durationOf('cut', alignOf(carrier.id).build),
+          state: 'cut',
+          since: cut,
+          hand: left > 0 ? 'right' : 'left',
+        });
+        continue;
+      }
       plan.legs.push(
-        { end: k - STIFF_REACH, follow: { at: () => meet, speed: top, near: 0.8 }, face: 'travel' },
-        { end: k, follow: { at: ref(plan, carrier.id), speed: top, near: 0.9 } },
+        {
+          end: k - STIFF_REACH,
+          follow: { at: () => meet, speed: top, near: 0.8 },
+          face: { toward },
+        },
+        { end: k, follow: { at: toward, speed: top, near: 0.9 }, face: { toward } },
       );
+      if (f.kind === 'spin') {
+        // He reaches for him, grabs air as the carrier spins out of it, and stumbles past.
+        const lost = k + 24;
+        const past = add(meet, scale(way, 1.5));
+        plan.legs.push({ end: lost, follow: { at: () => past, speed: top * 0.6, near: 0 } });
+        plan.acts.push(
+          { from: k - 8, to: k + 4, state: 'tackle', since: k - 8 },
+          { from: k + 4, to: lost, state: 'offBalance', since: k + 4 },
+        );
+        if (lost < (endTick ?? whistle)) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+        plan.legs.push({ end: ticks });
+        carrierPlan.acts.push({
+          from: k - 12,
+          to: k - 12 + 8 * SPIN_STEP,
+          state: 'carry',
+          since: k - 12,
+          spin: left > 0 ? -1 : 1,
+        });
+        continue;
+      }
       // Put off: he stumbles on past where the carrier was, and goes down.
       const fall = k + durationOf('tackled', build);
       const up = fall + 24;
       const upright = up + durationOf('getUp', build);
-      const before = spotAt(carrier.at, carrierLegs(), carrier.from, k - 6) ?? carrier.at;
-      const way = unit(sub(meet, before));
       plan.legs.push(
         { end: fall, to: add(meet, add(scale(way, 1.2), [0, 0.8])) },
         { end: upright },
@@ -1667,7 +1757,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (upright < (endTick ?? whistle)) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
       plan.legs.push({ end: ticks });
       // The carrier's arm out as they meet.
-      planOf(carrier.id).acts.push({
+      carrierPlan.acts.push({
         from: k - STIFF_REACH,
         to: k + 8,
         state: 'stiffArm',
@@ -1937,7 +2027,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const span = { from: arrive, to: arrive + 6 };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
       }
-      if (f.kind === 'stiffArm') {
+      if (f.kind === 'stiffArm' || f.kind === 'spin' || f.kind === 'juke') {
         const k = tickOf(f.t);
         const span = { from: k - STIFF_REACH, to: k };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];

@@ -146,11 +146,12 @@ export type Burst = {
 export type Knockdown = { readonly kind: 'pancake' | 'sack' | 'hit'; readonly by: string };
 
 /**
- * A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him out of
- * it; `on` trips and falls, gets up and chases on.
+ * A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a stiff
+ * arm (`on` trips and falls), a spin (`on` grabs at air and stumbles) or a juke (`on` dives
+ * and misses); `on` gets up and chases on.
  */
-export type StiffArm = {
-  readonly kind: 'stiffArm';
+export type Evasion = {
+  readonly kind: 'stiffArm' | 'spin' | 'juke';
   readonly by: string;
   readonly on: string;
   readonly t: number;
@@ -165,7 +166,7 @@ export type Moment = {
   readonly by: string;
 };
 
-export type Feat = Burst | Knockdown | StiffArm | Moment;
+export type Feat = Burst | Knockdown | Evasion | Moment;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
@@ -233,7 +234,7 @@ export const problems = (call: PlayCall): string[] => {
   if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
   for (const f of call.feats ?? []) {
     if (!known.has(f.by)) out.push(`${f.kind} by unknown ${f.by}`);
-    if (f.kind === 'stiffArm' && !known.has(f.on)) out.push(`stiff arm on unknown ${f.on}`);
+    if ('on' in f && !known.has(f.on)) out.push(`${f.kind} on unknown ${f.on}`);
     if (f.kind === 'burst' && !(f.end > f.start))
       out.push(`${f.kind} by ${f.by} ends before it starts`);
   }

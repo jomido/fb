@@ -8,6 +8,7 @@ from fb.nfl.call import (
     BeatKind,
     Block,
     Burst,
+    Evasion,
     Foul,
     Handoff,
     Interception,
@@ -25,7 +26,6 @@ from fb.nfl.call import (
     QbLocation,
     Sack,
     Spot,
-    StiffArm,
     Tackle,
     Throw,
     Touchdown,
@@ -201,21 +201,22 @@ def test_a_point_on_a_path_nearest_another() -> None:
     assert pt == (10.0, 4.0) and gone == 14.0 and off == 2.0
 
 
-def test_a_long_run_stiff_arms_a_free_man_on_its_way_between_the_handoff_and_the_end() -> None:
+def test_a_long_run_gets_by_a_free_man_on_its_way_between_the_handoff_and_the_end() -> None:
     long = partial(
         beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=24, lane="right")),
         players=ALL_22, dropback=False, gap="guard", length=6.5,
     )  # fmt: skip
     calls = [done(long, seed=f"game:{i}") for i in range(30)]
-    arms = [(c, f) for c in calls for f in c.feats if isinstance(f, StiffArm)]
+    arms = [(c, f) for c in calls for f in c.feats if isinstance(f, Evasion)]
     assert 0 < len(arms) < len(calls)  # some runs, not all
+    assert len({f.kind for _, f in arms}) > 1  # stiff arms, spins, jukes
     for c, f in arms:
         handoff = next(b for b in c.beats if isinstance(b, Handoff))
         tackle = next(b for b in c.beats if isinstance(b, Tackle))
         assert f.by == handoff.to and f.on not in tackle.by
         assert handoff.t < f.t < tackle.t
         assert not any(getattr(j, "on", None) == f.on for j in c.assignments.values())
-    assert all(not isinstance(f, StiffArm) for f in done(RUN).feats)  # 6 yd: too short
+    assert all(not isinstance(f, Evasion) for f in done(RUN).feats)  # 6 yd: too short
 
 
 def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick() -> None:

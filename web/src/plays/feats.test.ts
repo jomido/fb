@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { Burst, PlayCall } from './call';
 import { problems } from './call';
 import { BURST_GAIN, BURST_MAX, SET, choreograph, paced } from './choreo';
+import { FACINGS } from '../players/body';
+import { facingOf } from '../players/motion';
 import { EXAMPLES } from './examples';
 import { FEAT_SHOW, POP, STARS, labelPixmap, starAt, WIND, windPixmap, windTicks } from './feats';
 
@@ -197,5 +199,44 @@ describe('a moment the record names', () => {
     const from = poses.findIndex((p) => p.state === 'diveCatch');
     const after = poses.slice(from, s.whistle).map((p) => p.state);
     expect(new Set(after)).toEqual(new Set(['diveCatch', 'down']));
+  });
+});
+
+describe('a spin and a juke', () => {
+  const at = (id: string) => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === id)!);
+    const pose = (who: string, t: number) => s.tracks.find((x) => x.actor.id === who)!.poses[t]!;
+    return { s, pose, k: SET + Math.round(2.9 * 60) };
+  };
+
+  it('spins him through every facing while the man grabs air and stumbles', () => {
+    const { s, pose, k } = at('run-spin');
+    const facings = new Set(Array.from({ length: 24 }, (_, i) => pose('RB', k - 12 + i).facing));
+    expect(facings.size).toBe(8);
+    expect(pose('SS', k - 4).state).toBe('tackle');
+    expect(pose('SS', k + 10).state).toBe('offBalance');
+    expect(s.feats.find((f) => f.kind === 'spin')!.label).toBe('SPIN MOVE');
+  });
+
+  it('cuts him away as the man dives for where he was going, lands and gets up', () => {
+    const { s, pose, k } = at('run-juke');
+    expect(pose('RB', k - 2).state).toBe('cut');
+    expect(pose('SS', k).state).toBe('diveTackle');
+    const after = Array.from({ length: 90 }, (_, i) => pose('SS', k + i).state);
+    expect(after).toContain('down');
+    expect(after).toContain('getUp');
+    expect(s.feats.find((f) => f.kind === 'juke')!.label).toBe('JUKE');
+  });
+
+  it('squares the man up to the carrier as he comes to meet him', () => {
+    for (const id of ['run-down', 'run-spin', 'run-juke']) {
+      const { pose, k } = at(id);
+      for (const t of [k - 30, k - 12]) {
+        const [me, rb] = [pose('SS', t), pose('RB', t)];
+        const want = facingOf(rb.x - me.x, rb.y - me.y);
+        const off = Math.abs(FACINGS.indexOf(me.facing) - FACINGS.indexOf(want)) % 8;
+        expect(Math.min(off, 8 - off), `${id} at ${t}`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });

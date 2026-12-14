@@ -35,6 +35,8 @@ from fb.nfl.call import (
     Catch,
     Defense,
     Drop,
+    Evasion,
+    EvasionKind,
     Feat,
     FlightKind,
     Foul,
@@ -64,7 +66,6 @@ from fb.nfl.call import (
     Situation,
     Spike,
     Stay,
-    StiffArm,
     Tackle,
     Throw,
     Touchdown,
@@ -93,7 +94,8 @@ DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a 
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
 STIFF_ALONG = (0.15, 0.7)  # ...this far along it (a share of its length)...
-STIFF_SHARE = 0.6  # ...on this share of the runs that have one
+STIFF_SHARE = 0.6  # ...on this share of the runs that have one...
+EVASIONS: dict[EvasionKind, float] = {"stiffArm": 0.4, "spin": 0.25, "juke": 0.35}  # ...so
 CHASE_MAX = 10.0  # yd/s: closing faster than this is not a chase he can make (choreo BURST_MAX)
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
@@ -713,14 +715,14 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))
             feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
         if run >= STIFF_RUN:
-            stiff_arm(carrier, [start, *via, at], start_t, t, defenders, by)
+            evade(carrier, [start, *via, at], start_t, t, defenders, by)
         return end_beat(kind_, t, at, by, via)
 
-    def stiff_arm(
+    def evade(
         carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
     ) -> None:
         """A man on the run's way, free to meet it (not blocked, not on the line, not the
-        passer, not a tackler) and able to get there in time, is stiff-armed: a feat, on
+        passer, not a tackler) and able to get there in time, is got by (EVASIONS): a feat, on
         STIFF_SHARE of the runs that have one. Timed at the carrier's even pace."""
         total = path_length(path)
         blocked = {getattr(j, "on", None) for j in jobs.values()}
@@ -739,7 +741,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 chances.append((off, s, meet))
         if chances and rng.random() < STIFF_SHARE:
             _, s, meet = min(chances)
-            feats.append(StiffArm(by=carrier, on=s, t=round(meet, 2)))
+            kind = rng.choices(list(EVASIONS), weights=list(EVASIONS.values()))[0]
+            feats.append(Evasion(kind=kind, by=carrier, on=s, t=round(meet, 2)))
 
     def bring(s: str, at: Point, by_t: float, fits: Callable[[Point], bool], carrier: str) -> None:
         """A tackler the record names, too far off to make its time: his job is

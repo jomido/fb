@@ -338,7 +338,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] A star the camera has left: a QB HIT lands as the camera follows
       the ball downfield, so it is off screen (show it at the frame's
       edge, or hold the camera a beat?)
-- [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
+- [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
       diving breakup, a leaping interception, a shoestring tackle, a
       swim or spin past a blocker, escaping the pocket, a dive or reach
@@ -912,3 +912,18 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   contract (one per shape) has picks only: lab examples pass-deep (leap),
   pass-dive (new), pass-incomplete (breakup), pass-interception (pick).
   Build v20.
+- 2026-12-14: spins and jukes. `StiffArm` became `Evasion` (kind stiffArm,
+  spin or juke; by, on, t): the same placement, the kind drawn 40/25/35.
+  Spin: the man reaches (tackle pose), the carrier turns through all eight
+  facings in 24 ticks (`Act.spin`, the facings are turned masks, no new
+  art), the man stumbles past off balance and pursues. Juke: the carrier
+  cuts (cut pose) as the man dives (diveTackle) at the fake: down beside
+  the carrier's way, never on it, then up and pursuing. Stars SPIN MOVE
+  and JUKE. Lab: run-spin and run-juke (run-down with each). Build v21.
+- 2026-12-14: defenders watch the ball (Jon: the juked man stood facing
+  away from the runner). A defender standing still on a `travel` leg faces
+  the ball (`Plan.watch`), read from its story, not from anyone's
+  simulated poses (so no dependency, no cycle): the passer's set spot,
+  where a pass is going, the carrier along his planned legs. Moving, he
+  still faces his way: a tendency, not a rule. The man a carrier gets by
+  faces the carrier as he comes to meet him, always. Client only.

@@ -156,6 +156,43 @@ const DEFENSE_SLOTS = DEFENSE.base().map((p) => p.slot);
 
 // ---- the calls -------------------------------------------------------------------
 
+/** The inside zone run down from behind, the free safety's chase; got by the SS on the way. */
+const runDown = (id: string, title: string, by: 'stiffArm' | 'spin' | 'juke'): PlayCall =>
+  call(id, title, {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      RG: { kind: 'block', on: 'DT2', drive: [1, 0.3], finish: 'pancake' },
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      {
+        kind: 'tackle',
+        t: 5.6,
+        by: ['FS'],
+        at: [26, 4],
+        via: [
+          [-1, 1.8],
+          [1.5, 2.4],
+          [12, 6],
+        ],
+      },
+    ],
+    feats: [
+      { kind: 'pancake', by: 'RG' },
+      { kind: by, by: 'RB', on: 'SS', t: 2.9 },
+      { kind: 'burst', by: 'FS', start: 4.6, end: 5.6 },
+    ],
+    facts: ['beats.tackle.at', 'beats.tackle.by'],
+  });
+
 export const EXAMPLES: readonly PlayCall[] = [
   call('run-inside', 'Inside zone right, 6 yards', {
     formation: 'singleback',
@@ -212,44 +249,13 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   }),
-  call(
+  runDown(
     'run-down',
     'Inside zone, 26 yards: a stiff arm, then run down from behind by the free safety',
-    {
-      formation: 'singleback',
-      front: 'nickel',
-      coverage: 'cover 2 man',
-      concept: 'inside zone',
-      jobs: {
-        ...runBlocks([1, 0.3]),
-        RG: { kind: 'block', on: 'DT2', drive: [1, 0.3], finish: 'pancake' },
-        ...STALK,
-        QB: { kind: 'qb' },
-        RB: { kind: 'mesh' },
-        ...RUN_FIT,
-      },
-      beats: [
-        { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
-        {
-          kind: 'tackle',
-          t: 5.6,
-          by: ['FS'],
-          at: [26, 4],
-          via: [
-            [-1, 1.8],
-            [1.5, 2.4],
-            [12, 6],
-          ],
-        },
-      ],
-      feats: [
-        { kind: 'pancake', by: 'RG' },
-        { kind: 'stiffArm', by: 'RB', on: 'SS', t: 2.9 },
-        { kind: 'burst', by: 'FS', start: 4.6, end: 5.6 },
-      ],
-      facts: ['beats.tackle.at', 'beats.tackle.by'],
-    },
+    'stiffArm',
   ),
+  runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
+  runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),
   call('run-loss', 'Stuffed in the backfield, -2', {
     formation: 'singleback',
     front: 'nickel',

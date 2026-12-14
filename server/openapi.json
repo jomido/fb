@@ -524,6 +524,40 @@
         "title": "ErrorMessage",
         "type": "object"
       },
+      "Evasion": {
+        "description": "A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a\nstiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles) or a juke\n(`on` dives and misses); `on` gets up and chases on. A fill: no record names one.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "stiffArm",
+              "spin",
+              "juke"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "title": "On",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "by",
+          "on",
+          "t"
+        ],
+        "title": "Evasion",
+        "type": "object"
+      },
       "Foul": {
         "properties": {
           "by": {
@@ -1703,11 +1737,13 @@
                   "burst": "#/components/schemas/Burst",
                   "divingCatch": "#/components/schemas/Moment",
                   "hit": "#/components/schemas/Knockdown",
+                  "juke": "#/components/schemas/Evasion",
                   "leapingCatch": "#/components/schemas/Moment",
                   "pancake": "#/components/schemas/Knockdown",
                   "pick": "#/components/schemas/Moment",
                   "sack": "#/components/schemas/Knockdown",
-                  "stiffArm": "#/components/schemas/StiffArm"
+                  "spin": "#/components/schemas/Evasion",
+                  "stiffArm": "#/components/schemas/Evasion"
                 },
                 "propertyName": "kind"
               },
@@ -1719,7 +1755,7 @@
                   "$ref": "#/components/schemas/Knockdown"
                 },
                 {
-                  "$ref": "#/components/schemas/StiffArm"
+                  "$ref": "#/components/schemas/Evasion"
                 },
                 {
                   "$ref": "#/components/schemas/Moment"
@@ -2699,36 +2735,6 @@
           }
         },
         "title": "Stay",
-        "type": "object"
-      },
-      "StiffArm": {
-        "description": "A feat: the carrier `by` meets `on` on his way at `t` (seconds) and stiff-arms him\nout of it; `on` trips and falls, gets up and chases on. A fill: no record names one.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "stiffArm",
-            "default": "stiffArm",
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
-            "title": "On",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "on",
-          "t"
-        ],
-        "title": "StiffArm",
         "type": "object"
       },
       "Tackle": {
