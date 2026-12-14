@@ -365,8 +365,9 @@ export interface components {
         /**
          * Evasion
          * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
-         *     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles) or a juke
-         *     (`on` dives and misses); `on` gets up and chases on. A fill: no record names one.
+         *     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`
+         *     dives and misses) or a hurdle (`on` dives at his legs and he leaps over); `on` gets up
+         *     and chases on. A fill: no record names one.
          */
         Evasion: {
             /** By */
@@ -375,7 +376,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "juke" | "spin" | "stiffArm";
+            kind: "hurdle" | "juke" | "spin" | "stiffArm";
             /** On */
             on: string;
             /** T */

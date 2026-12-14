@@ -338,7 +338,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] A star the camera has left: a QB HIT lands as the camera follows
       the ball downfield, so it is off screen (show it at the frame's
       edge, or hold the camera a beat?)
-- [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
+- [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, broken tackle, diving
       and one-handed and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
@@ -981,3 +981,12 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   along a leg to a spot (from the last spot before it, past any wait), a
   following leg just ends. Test: every protector stays on his man until
   the pick. No server change.
+- 2026-12-14: the hurdle, a fourth evasion (8% of them; a fill). The man
+  squares up on the carrier's way just ahead, dives at his legs 16 ticks
+  before they meet, and is flat across it, facing him; the carrier takes
+  off 10 ticks before (new pose hurdle: ball tucked, legs split, 14 px up)
+  and goes over. crowd.ts: a body in the air (OVER) neither pushes nor is
+  pushed, or the pinned carrier shoved the man along the ground. view.ts
+  depthOf: the ground drawn first, the air last, else by row. Star HURDLE.
+  2023: 43 hurdles (195 stiff arms, 171 jukes, 116 spins); clean 95.0%.
+  Lab: run-hurdle. Build v26.

@@ -104,7 +104,9 @@ STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
 STIFF_ALONG = (0.15, 0.7)  # ...this far along it (a share of its length)...
 STIFF_SHARE = 0.6  # ...on this share of the runs that have one...
-EVASIONS: dict[EvasionKind, float] = {"stiffArm": 0.4, "spin": 0.25, "juke": 0.35}  # ...so
+EVASIONS: dict[EvasionKind, float] = {  # ...so
+    "stiffArm": 0.37, "spin": 0.23, "juke": 0.32, "hurdle": 0.08,
+}  # fmt: skip
 CHASE_MAX = 10.0  # yd/s: closing faster than this is not a chase he can make (choreo BURST_MAX)
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out

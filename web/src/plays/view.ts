@@ -213,6 +213,19 @@ type Level = {
 type Now = ReturnType<typeof sample>;
 type Drawn = Placed & { depth: number };
 
+/** Poses on the ground, drawn under everyone standing; and in the air, over everyone. */
+const GROUND: ReadonlySet<string> = new Set([
+  'down',
+  'diveTackle',
+  'diveCatch',
+  'diveBat',
+  'diveOver',
+]);
+const AIR: ReadonlySet<string> = new Set(['hurdle']);
+/** Draw order overhead: the ground, then the standing by how far down the screen, then the air. */
+export const depthOf = (y: number, state: string): number =>
+  y + (GROUND.has(state) ? -1e4 : AIR.has(state) ? 1e4 : 0);
+
 export const createDownView = (o: DownViewOptions): DownView => {
   const { call, size, kitOf, kits, left = false } = o;
   const strip = o.strip ?? choreograph(call);
@@ -367,11 +380,12 @@ export const createDownView = (o: DownViewOptions): DownView => {
               `${kits}/${track.actor.team}/${track.actor.skin}`,
               kitOf(track.actor.team, track.actor.skin),
             );
-      placed.push({ lit, x: x - gx, y: y - gy, depth: y });
+      const depth = depthOf(y, pose.state);
+      placed.push({ lit, x: x - gx, y: y - gy, depth });
       if (track.actor.id === now.ball.holder)
-        placed.push(enshrine(lit.pixmap, ANCHOR, x - gx, y - gy, y));
+        placed.push(enshrine(lit.pixmap, ANCHOR, x - gx, y - gy, depth));
       if (track.actor.kind === 'official' && thrower(strip.flags, track.actor.id, now.tick))
-        placed.push(blink(lit.pixmap, ANCHOR, x - gx, y - gy, y));
+        placed.push(blink(lit.pixmap, ANCHOR, x - gx, y - gy, depth));
     }
     placed.sort((a, b) => a.depth - b.depth);
     const extra: Placed[] = [];
@@ -447,11 +461,12 @@ export const createDownView = (o: DownViewOptions): DownView => {
         );
         markers.set(id, m);
       }
-      out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth: y });
+      const depth = depthOf(y, pose.state);
+      out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth });
       if (track.actor.id === now.ball.holder)
-        out.push(enshrine(m.pixmap, m.anchor, x - gx, y - gy, y));
+        out.push(enshrine(m.pixmap, m.anchor, x - gx, y - gy, depth));
       if (official && thrower(strip.flags, track.actor.id, now.tick))
-        out.push(blink(m.pixmap, m.anchor, x - gx, y - gy, y));
+        out.push(blink(m.pixmap, m.anchor, x - gx, y - gy, depth));
     }
     out.sort((p, q) => p.depth - q.depth);
     out.unshift(

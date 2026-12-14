@@ -10,7 +10,7 @@
  * of a second early).
  */
 
-import type { Alignment, Assignment, Beat, Feat, PlayCall, Point } from './call';
+import type { Alignment, Assignment, Beat, Evasion, Feat, PlayCall, Point } from './call';
 import { speedOf } from './choreo';
 import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
 
@@ -157,7 +157,7 @@ const DEFENSE_SLOTS = DEFENSE.base().map((p) => p.slot);
 // ---- the calls -------------------------------------------------------------------
 
 /** The inside zone run down from behind, the free safety's chase; got by the SS on the way. */
-const runDown = (id: string, title: string, by: 'stiffArm' | 'spin' | 'juke'): PlayCall =>
+const runDown = (id: string, title: string, by: Evasion['kind']): PlayCall =>
   call(id, title, {
     formation: 'singleback',
     front: 'nickel',
@@ -313,6 +313,7 @@ export const EXAMPLES: readonly PlayCall[] = [
   ),
   runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
   runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),
+  runDown('run-hurdle', 'Inside zone, 26 yards: over the strong safety as he dives', 'hurdle'),
   call('run-dive', 'Goal to go from the 1: punched in with a dive', {
     formation: 'singleback',
     front: 'nickel',

@@ -4,7 +4,7 @@ import { kitFor } from '../players/kit';
 import { TEAM_COLOURS } from '../teams/colours';
 import { EXAMPLES } from './examples';
 import { sample } from './strip';
-import { ZOOMS, createDownView, turned } from './view';
+import { createDownView, depthOf, turned, ZOOMS } from './view';
 
 const SIZE = [640, 360] as const;
 const view = (id: string, left: boolean) =>
@@ -83,5 +83,13 @@ describe('a down as seen', () => {
 
   it('turns facings half round', () => {
     expect(FACINGS.map(turned)).toEqual(['W', 'SW', 'S', 'SE', 'E', 'NE', 'N', 'NW']);
+  });
+});
+
+describe('draw order overhead', () => {
+  it('puts the ground under the standing, and the air over them, whatever the row', () => {
+    expect(depthOf(300, 'down')).toBeLessThan(depthOf(100, 'run'));
+    expect(depthOf(100, 'hurdle')).toBeGreaterThan(depthOf(300, 'run'));
+    expect(depthOf(100, 'run')).toBeLessThan(depthOf(101, 'run')); // else by the row
   });
 });

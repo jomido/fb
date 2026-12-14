@@ -1240,6 +1240,26 @@ const SECOND = {
       { figure: crouch(b), ticks: 10 },
     ],
   },
+  hurdle: {
+    title: 'hurdling a man (ball tucked, legs split)',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...carryFigure(b, 0), lean: 1.5, air: 4 }, ticks: 4 },
+      {
+        figure: {
+          ...carryFigure(b, 1),
+          lean: 1.5,
+          feet: [
+            [7, 1.5],
+            [-7, -1.5],
+          ],
+          air: 14,
+        },
+        ticks: 14,
+      },
+      { figure: { ...carryFigure(b, 2), air: 4 }, ticks: 4 },
+    ],
+  },
   toeTap: {
     title: 'toe-tap catch at the sideline (feet together, dragged in)',
     loop: false,

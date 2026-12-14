@@ -12,7 +12,8 @@
  * and anyone in a pose that touches the ball or the ground
  * (`FIXED`), unless by someone pinned. Opponents locked together
  * (`CONTACT`: blocks, tackles) may touch; teammates never do, unless both
- * are pinned or both fixed (the exchange of a handoff, the snap).
+ * are pinned or both fixed (the exchange of a handoff, the snap). A body
+ * going over another (`OVER`: a hurdle) shares no space with anyone.
  *
  * The push is limited to `GIVE` a tick, so a body is shouldered aside,
  * never jumped, and never makes anyone faster than `TOP` (a body already
@@ -77,6 +78,9 @@ export type Body = {
 };
 
 /** Each body's poses, moved apart where two would share a space. */
+/** Poses in the air over the others: a body in one is never pushed, nor pushes. */
+const OVER: ReadonlySet<string> = new Set(['hurdle']);
+
 export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[][] => {
   const n = bodies.length;
   const out = bodies.map((b) => b.poses.slice());
@@ -97,6 +101,7 @@ export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[]
           const [ri, rj] = [rank[i]!, rank[j]!];
           if (ri === rj && ri > 0) continue;
           const [a, b] = [base[i]!, base[j]!];
+          if (OVER.has(a.state) || OVER.has(b.state)) continue;
           if (bodies[i]!.team !== bodies[j]!.team && CONTACT.has(a.state) && CONTACT.has(b.state))
             continue;
           const dx = b.x + off[j]![0] - (a.x + off[i]![0]);
