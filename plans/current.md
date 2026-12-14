@@ -506,3 +506,10 @@ for a deep bomb).
   level with him: a 7 px triangle in his jersey, outlined in ink, one
   drawing per direction (`ui/offscreen.ts`; the Downs page draws them).
   The `frame=960` choice stays on the Downs page for comparison.
+- 2026-12-13: **Zoom in the lab** (Jon: a clean change between discs and
+  players). The Downs page draws a down at 5, 8 and 16 px per yard
+  (minus and plus, or the zoom links; `zoom=` in the URL), each level its
+  own field and camera; discs at 5 and 8 (`players/markers.ts`), players
+  at 16, pointers at every level, a field smaller than the frame in its
+  middle. A change of level is a 400 ms ordered dither (`gfx/dither.ts`,
+  8x8 Bayer, screen-anchored: it belongs to the cut), never a blend.

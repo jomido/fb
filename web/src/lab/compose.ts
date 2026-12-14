@@ -225,6 +225,8 @@ export const createCamera = (
 ): {
   canvas: HTMLCanvasElement;
   draw: (gx: number, gy: number, sprites: readonly Placed[]) => void;
+  /** What the canvas shows, as RGBA words: to mix two cameras on a screen. */
+  pixels: Uint32Array;
 } => {
   const [all, allShaded] = groundOf(ground, 0, 0, ground.width, ground.height);
   const base = new Uint32Array(w * h);
@@ -234,6 +236,7 @@ export const createCamera = (
   let last: { gx: number; gy: number; sprites: readonly Placed[] } | null = null;
   return {
     canvas,
+    pixels: out,
     draw: (gx, gy, sprites) => {
       if (last && last.gx === gx && last.gy === gy && same(last.sprites, sprites)) return;
       last = { gx, gy, sprites: [...sprites] };
@@ -252,4 +255,14 @@ export const createCamera = (
       ctx.putImageData(image, 0, 0);
     },
   };
+};
+
+/** A canvas of w x h art px that shows RGBA words it is given (`put`), as a camera's would. */
+export const createScreen = (
+  w: number,
+  h: number,
+  scale: number,
+): { canvas: HTMLCanvasElement; pixels: Uint32Array; put: () => void } => {
+  const { canvas, ctx, image, out } = pixelCanvas(w, h, scale);
+  return { canvas, pixels: out, put: () => ctx.putImageData(image, 0, 0) };
 };
