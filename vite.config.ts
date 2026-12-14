@@ -9,7 +9,7 @@ const args = (files: readonly string[]): string => files.map((f) => JSON.stringi
 // so a partly staged file commits only what was staged.
 export default defineConfig({
   staged: {
-    // web's ignorePatterns keep its generated files (schema.ts, fonts) as generated.
+    // web's ignorePatterns keep its generated files (schema.ts, fonts, completed.json) as generated.
     'web/**/*.{ts,js,json,css,html}': (files) => `sh tools/staged/fmt-web.sh ${args(files)}`,
     'server/**/*.py': (files) => [
       `uv run --directory server ruff check --fix ${args(files)}`,

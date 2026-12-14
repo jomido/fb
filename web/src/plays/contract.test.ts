@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vite-plus/test';
+import { BUILDS, STATES, type StateName } from '../players/poses';
+import { type PlayCall, beatOf, problems } from './call';
+import { SET, choreograph } from './choreo';
+import { sample } from './strip';
+
+// Calls the server completed from real plays (server/src/fb/nfl/contract.py), one of each
+// shape it has met. Generated: `vp run gen:plays` from the root; the server's test fails
+// when this copy is stale. Here each must draw within the choreographer's rules.
+type Completed = { readonly call: PlayCall; readonly notes: readonly string[] };
+const COMPLETED = JSON.parse(
+  readFileSync(new URL('./completed.json', import.meta.url), 'utf8'),
+) as Completed[];
+
+const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
+const cases = COMPLETED.map((c) => [c.call.id, c.call] as const);
+
+describe('calls the server completed', () => {
+  it('cover every kind of beat', () => {
+    const kinds = new Set(COMPLETED.flatMap((c) => c.call.beats.map((b) => b.kind)));
+    for (const k of [
+      'handoff',
+      'throw',
+      'catch',
+      'incomplete',
+      'interception',
+      'sack',
+      'scramble',
+      'kneel',
+      'spike',
+      'foul',
+      'tackle',
+      'outOfBounds',
+      'touchdown',
+    ])
+      expect(kinds, k).toContain(k);
+  });
+
+  it.each(cases)('%s draws within the rules', (_, call) => {
+    expect(problems(call)).toEqual([]);
+    expect(call.facts.length).toBeGreaterThan(0);
+    const s = choreograph(call);
+    const track = (id: string) => s.tracks.find((t) => t.actor.id === id)!;
+
+    expect(s.tracks).toHaveLength(29);
+    for (const t of s.tracks) {
+      expect(t.poses).toHaveLength(s.ticks);
+      for (let i = 1; i < t.poses.length; i++) {
+        const [a, b] = [t.poses[i - 1]!, t.poses[i]!];
+        const speed = Math.hypot(b.x - a.x, b.y - a.y) * 60;
+        expect(speed, `${t.actor.id} at tick ${i}`).toBeLessThan(10.5);
+      }
+      if (t.actor.kind === 'player')
+        for (const p of t.poses) {
+          const frames = STATES[p.state as StateName]?.frames(BUILDS[t.actor.build]);
+          expect(frames, `${t.actor.id} ${p.state}`).toBeDefined();
+          expect(p.frame).toBeLessThan(frames!.length);
+        }
+    }
+
+    const tackle = beatOf(call, 'tackle');
+    if (tackle) {
+      const at = sample(s, tickOf(tackle.t)).ball;
+      expect(at.holder, 'someone is tackled').not.toBeNull();
+      expect(at.x).toBeCloseTo(tackle.at[0], 1);
+      expect(at.y).toBeCloseTo(tackle.at[1], 1);
+      const p = track(tackle.by[0]!).poses[tickOf(tackle.t)]!;
+      expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1])).toBeLessThan(1.2);
+    }
+    const handoff = beatOf(call, 'handoff');
+    if (handoff) {
+      expect(s.ball[tickOf(handoff.t) - 1]!.holder).toBe('QB');
+      expect(s.ball[tickOf(handoff.t)]!.holder).toBe(handoff.to);
+    }
+    const pass = beatOf(call, 'throw');
+    const caught = beatOf(call, 'catch') ?? beatOf(call, 'interception');
+    if (pass && caught) {
+      const arrive = s.events.find((e) => e.kind === 'catch' || e.kind === 'interception')!;
+      expect(s.ball[arrive.tick]!.holder).toBe(caught.by);
+      const p = track(caught.by).poses[arrive.tick]!;
+      expect(Math.hypot(p.x - pass.at[0], p.y - pass.at[1])).toBeLessThan(0.05);
+    }
+    const sack = beatOf(call, 'sack');
+    if (sack) {
+      const p = track('QB').poses[tickOf(sack.t)]!;
+      expect([p.x, p.y]).toEqual([sack.at[0], sack.at[1]]);
+    }
+  });
+});

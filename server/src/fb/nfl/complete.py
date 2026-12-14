@@ -856,8 +856,10 @@ def complete(p: PartialCall, styles: Styles, seed: str) -> Completed:
                 if k == "touchdown":
                     x = -float(yardline) - 1.0
                 y_end = end_y(catch[1], abs(air - x), k)
+                # The choreographer never sends the intended receiver after the ball.
+                chasers = [s for s in o_slots if s != target]
                 beats.append(
-                    finish(by[0], catch, t_arrive, x, y_end, k, slots_named(end), [], o_slots)
+                    finish(by[0], catch, t_arrive, x, y_end, k, slots_named(end), [], chasers)
                 )
                 mark_end(x_known)
             elif caught:

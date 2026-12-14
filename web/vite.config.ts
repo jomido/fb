@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite-plus';
 
-const GENERATED = ['src/net/schema.ts', 'src/gfx/fonts/m*.ts'];
+const GENERATED = ['src/net/schema.ts', 'src/gfx/fonts/m*.ts', 'src/plays/completed.json'];
 
 export default defineConfig({
   server: {

@@ -9,6 +9,7 @@
     "check": "vp run -r check",
     "gen:api": "vp run -r gen:api",
     "gen:fonts": "vp run web#gen:fonts",
+    "gen:plays": "vp run server#gen:plays",
     "verify": "vp run -r check && vp run -r test",
     "cli:install": "uv tool install --editable ./server --force"
   },

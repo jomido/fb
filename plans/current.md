@@ -18,7 +18,8 @@ milestone 2, the server side. Suggested order:
    `weight` (lb); a re-select fills them on old entries.
 4. ~~Evidence~~ done (`server/src/fb/nfl/evidence.py`, shapes in `call.py`).
    ~~Team tendencies~~ done (`tendencies.py`). ~~Completion~~ done
-   (`complete.py`). Next: hash chaining and duration, then the PlayCall in
+   (`complete.py`). ~~Contract test~~ done (`contract.py`,
+   `web/src/plays/contract.test.ts`). Next: hash chaining and duration, then the PlayCall in
    the timeline (and `Alignment` needs a player ref, below). The completion must produce what `web/src/plays/call.ts`
    describes, so the wire shape mirrors those types.
 
@@ -39,6 +40,9 @@ Polish noted, not done:
   than recorded, most by under a second).
 - 6 in 3,000 real plays have a nickel or corner in man coverage reach the
   tackle at 10.8-11.6 yd/s (the test limit is 10.5).
+- After an interception the intended receiver keeps standing where his
+  route ended (`choreo.ts` skips him); completion never picks him to tackle,
+  but a record that names him can't be drawn yet.
 - After a sack or tackle, the tackler stays on his feet; the QB is down
   only briefly before getting up.
 - Defense in the incompletion: the pass defender runs straight to the ball.
@@ -209,6 +213,8 @@ for a deep bomb).
       for pre-2016 (`tendencies.py`, `teamstyle`, `era.json`; 2026-12-13)
 - [x] Completion: seeded, in the real decision order, constrained by the
       outcome (`complete.py`, `formations.py`; 2026-12-13, Jon to look)
+- [x] Contract test: completed real calls drawn by the real choreographer;
+      stale when completion changes (`contract.py`, `vp run gen:plays`; 2026-12-13)
 - [ ] Hash chaining pre-2022; duration rules; rebuild the timeline when the
       plan sets a play's length
 - [ ] PlayCall in the timeline (`wire.py`; `vp run gen:api`)
@@ -354,3 +360,16 @@ for a deep bomb).
   - **Facts paths** are finer than the lab reads (`situation.down`,
     `beats.tackle.at.0` for a spot known only downfield): the lab's marks
     need updating when it shows real plays (dev endpoint item).
+- 2026-12-13: **Contract test.** `server/src/fb/nfl/contract.json` holds 119
+  real partial calls, one of each beat sequence in each era (2012 pbp only,
+  2019 personnel groups, 2023 positions) plus every shape that once broke
+  the drawing (second QB as target, 4 linemen, 4 TEs, impossible throw
+  time, deep sack, throwaway, pick six, thin front, sneak); people renamed
+  `p1..`, play ids replaced by a description. `contract.py` completes them
+  with fixed seeds into `web/src/plays/completed.json` (a call a line);
+  `test_contract.py` fails when it is stale (`vp run gen:plays`), and
+  `contract.test.ts` draws each through `choreograph`: problems, 29 tracks,
+  speed under 10.5, drawn frames, tackle spot and tackler, handoff, catch,
+  sack. It found one bug at once: an interception with no tackler on record
+  had the intended receiver filled in, and the choreographer never sends
+  him after the ball; fixed in `complete.py`.

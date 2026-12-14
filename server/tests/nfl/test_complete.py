@@ -124,6 +124,20 @@ def test_a_sack_an_interception_and_a_scramble() -> None:
     assert isinstance(out, OutOfBounds) and out.at[1] < -26
 
 
+def test_nobody_named_chases_an_interception_but_the_intended_receiver_never_does() -> None:
+    # The choreographer leaves the target where his route ended: he can't make the tackle.
+    for seed in ("a", "b", "c", "d", "e"):
+        picked = partial(
+            beat("throw", who=["z"], at=Spot(x=7, lane="right")),
+            beat("interception", who=["cb2"]),
+            beat("tackle", at=Spot(x=-6, lane="right")),
+            players=ALL_22, dropback=True,
+        )  # fmt: skip
+        call = done(picked, seed=seed)
+        tackle = next(b for b in call.beats if isinstance(b, Tackle))
+        assert tackle.by and slot_of(picked, "z", seed) not in tackle.by
+
+
 def test_kneel_spike_and_fouls() -> None:
     kneel = done(partial(beat("kneel", at=Spot(x=-1)), concept="kneel"))
     assert kneel.offense.formation == "victory" and kneel.beats[0].kind == "kneel"
