@@ -245,6 +245,18 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     assert moments(done(picked)) == [("pick", slot_of(picked, "fs"))]
 
 
+def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:
+    def dives(call: PlayCall) -> list[str]:
+        return [f.by for f in call.feats if isinstance(f, Moment) and f.kind == "dive"]
+
+    score = [RUN.beats[0], beat("touchdown", who=[], at=Spot(x=2, lane="right"))]
+    sneak = RUN.model_copy(update={"beats": score, "yardline": 98, "length": None})
+    assert dives(done(sneak)) == [slot_of(sneak, "rb")]
+    far = sneak.model_copy(update={"yardline": 95})
+    assert dives(done(far)) == []  # from 5 yd he runs it in
+    assert dives(done(RUN)) == []
+
+
 def test_out_of_the_pocket_he_rolls_out_toward_the_throw_and_escapes_pressure() -> None:
     inside = done(PASS).qb
     assert inside is not None and inside.out is None

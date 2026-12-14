@@ -234,7 +234,8 @@ export const spotAt = (from: Point, legs: readonly Leg[], t0: number, t: number)
 const STIFF_REACH = 10;
 /** He leaves his job this many ticks before that to meet the carrier. */
 const STIFF_GO = 50;
-/** A pursuer's pace is set afresh this often, ticks: his share of the carrier's as it is. */
+/** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
+const DIVE_LEAD = 18;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
 const FALL_AWAY = 0.8;
 
@@ -1002,6 +1003,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           )
         : along(carrier.at, [...via, end.at], carrier.from, endTick, { ball: true });
     };
+    const dives = (id: string): boolean =>
+      (call.feats ?? []).some((f) => f.kind === 'dive' && f.by === id);
     const finish = (plan: Plan, build: BuildName): void => {
       if (!end || endTick === null || !('at' in end)) return;
       if (end.kind === 'tackle' || end.kind === 'sack') {
@@ -1029,6 +1032,18 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           ball: true,
         });
         plan.legs.push({ end: ticks });
+      } else if (end.kind === 'touchdown' && dives(plan.actor.id)) {
+        // Over the top: he leaves his feet DIVE_LEAD ticks out, lands across the line on
+        // the touchdown, lies there with the ball held out, then gets up to celebrate.
+        const flat = endTick + 24;
+        const up = flat + 16 + durationOf('getUp', build);
+        plan.acts.push(
+          { from: endTick - DIVE_LEAD, to: flat, state: 'diveOver', since: endTick - DIVE_LEAD },
+          { from: flat, to: flat + 16, state: 'down' },
+          { from: flat + 16, to: up, state: 'getUp' },
+          { from: up, to: ticks, state: 'celebrate' },
+        );
+        plan.legs.push({ end: ticks, ball: true });
       } else if (end.kind === 'touchdown') {
         plan.legs.push({ end: endTick + 30, to: add(end.at, [3, 0]), ball: true });
         plan.legs.push({ end: ticks });
@@ -2084,6 +2099,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ball,
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (f.kind === 'dive') {
+        if (endTick === null) return [];
+        const span = { from: endTick - DIVE_LEAD + 6, to: endTick };
+        return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
+      }
       if (f.kind === 'escape') {
         if (release === null) return [];
         const span = { from: release, to: release + 6 };

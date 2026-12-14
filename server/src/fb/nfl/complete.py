@@ -95,6 +95,7 @@ ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
 ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
 ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
 ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
+DIVE_IN = 2  # yards: a touchdown run from this close is punched in with a dive
 DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
@@ -1088,6 +1089,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             via = [((start[0] + x) / 2, (start[1] + y) / 2)]
         beats.append(finish(carrier, start, start_t, x, y, k, tacklers, via, d_slots))
         mark_end(x_known)
+        if k == "touchdown" and 100 - yardline <= DIVE_IN:
+            feats.append(Moment(kind="dive", by=carrier))
         if x >= PANCAKE_RUN:
             pancake(hole_y, beats[-1], x >= PANCAKE_STAR)
     else:

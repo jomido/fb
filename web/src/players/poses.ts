@@ -1412,6 +1412,36 @@ const SECOND = {
       ];
     },
   },
+  diveOver: {
+    title: 'diving over the goal line (the ball reached out ahead)',
+    loop: false,
+    frames: (b) => [
+      {
+        figure: { ...crouch(b), lean: 2.5, head: [5, 0], height: 20, ...holdingBall(b) },
+        ticks: 6,
+      },
+      {
+        figure: {
+          ...prone(b, { height: 10, air: 8 }),
+          right: { elbow: [7.5, 4], hand: [11, 2], high: true },
+          left: { elbow: [7.5, -4], hand: [11, -2], high: true },
+          ball: [11.5, 0],
+          ballHigh: true,
+        },
+        ticks: 12,
+      },
+      {
+        figure: {
+          ...prone(b),
+          right: { elbow: [7, 5], hand: [10, 2.8], high: true },
+          left: { elbow: [7, -5], hand: [10, -2.8], high: true },
+          ball: [11.5, 0],
+          ballHigh: false,
+        },
+        ticks: 24,
+      },
+    ],
+  },
 } satisfies Record<string, State>;
 
 export const STATES: Readonly<Record<StateName, State>> = { ...FIRST, ...SECOND };

@@ -341,7 +341,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
       diving breakup, a leaping interception, a shoestring tackle, a
-      swim or spin past a blocker, ~~escaping the pocket~~, a dive or reach
+      swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
       over the goal line, a lead block in space
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
@@ -945,3 +945,15 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   set, and the rusher's run to the set spot plus 0.6 s for beating his man
   fits before it; a hit is not an escape. A rollout without it is drawn
   as before. 2023: 834 escapes (was 1388).
+- 2026-12-14: the dive over the goal line. A touchdown run from 2 yd or
+  less is a `Moment` dive (complete.py DIVE_IN), so nothing is invented.
+  New pose diveOver (crouch, flight with the ball held out, laid out on
+  it); choreo.ts starts it 18 ticks before the touchdown (DIVE_LEAD), so
+  he leaves his feet short of the line and lands over it, lies there,
+  gets up and celebrates in place. Star PUNCHED IN at the landing: the
+  record says nothing of the defenders, so the label claims only the score
+  (Jon: in run-dive the lane is clear, so no OVER THE TOP). Later: when a
+  call has a dive, author the nearest defenders closing on the goal line
+  at his crossing, so he dives into traffic (a fill, like the stiff arm).
+  2023: 215 dives, clean 94.8% unchanged. Lab: run-dive. Build v23.
+  Also removed a stale doc line left from the reverted pursue pacing.

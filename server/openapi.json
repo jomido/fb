@@ -1133,7 +1133,7 @@
         "type": "object"
       },
       "Moment": {
-        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\ndiving breakup (a contested ball he broke up), a pick, or an escape (a throw out of the\npocket under pressure).",
+        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\ndiving breakup (a contested ball he broke up), a pick, an escape (a throw out of the\npocket under pressure), or a dive (a touchdown run punched in from the goal line).",
         "properties": {
           "by": {
             "title": "By",
@@ -1145,7 +1145,8 @@
               "divingCatch",
               "breakup",
               "pick",
-              "escape"
+              "escape",
+              "dive"
             ],
             "title": "Kind",
             "type": "string"
@@ -1759,6 +1760,7 @@
                 "mapping": {
                   "breakup": "#/components/schemas/Moment",
                   "burst": "#/components/schemas/Burst",
+                  "dive": "#/components/schemas/Moment",
                   "divingCatch": "#/components/schemas/Moment",
                   "escape": "#/components/schemas/Moment",
                   "hit": "#/components/schemas/Knockdown",

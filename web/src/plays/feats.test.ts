@@ -252,3 +252,21 @@ describe('out of the pocket', () => {
     expect(s.ball[f.from + 2]!.holder).toBeNull(); // the ball is away from there
   });
 });
+
+describe('a dive over the goal line', () => {
+  it('leaves his feet before the line, lands in the end zone with the ball, then celebrates', () => {
+    const call = EXAMPLES.find((e) => e.id === 'run-dive')!;
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'dive')!;
+    expect(f.label).toBe('PUNCHED IN');
+    const rb = s.tracks.find((x) => x.actor.id === 'RB')!.poses;
+    const td = SET + Math.round(2.2 * 60);
+    expect(rb[td - 17]!.state).toBe('diveOver');
+    expect(rb[td - 17]!.x).toBeLessThan(1); // off his feet short of the line, at x 1
+    expect(rb[td + 10]!.state).toBe('diveOver');
+    expect(rb[td + 10]!.x).toBeGreaterThan(1);
+    expect(s.ball[td + 10]!.holder).toBe('RB');
+    expect(rb.at(-1)!.state).toBe('celebrate');
+    expect(f.to).toBe(td);
+  });
+});

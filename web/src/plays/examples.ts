@@ -256,6 +256,27 @@ export const EXAMPLES: readonly PlayCall[] = [
   ),
   runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
   runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),
+  call('run-dive', 'Goal to go from the 1: punched in with a dive', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    yardline: 99,
+    distance: 1,
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      { kind: 'touchdown', t: 2.2, at: [2, 0.6], via: [[-1, 0.6]] },
+    ],
+    feats: [{ kind: 'dive', by: 'RB' }],
+    facts: ['beats.touchdown.at'],
+  }),
   call('run-loss', 'Stuffed in the backfield, -2', {
     formation: 'singleback',
     front: 'nickel',
