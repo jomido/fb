@@ -74,6 +74,8 @@ export type FlagThrow = {
 /** A feat of heroism under way from `from` to `to` (ticks): plays/call.ts `Feat`. */
 export type FeatSpan = {
   readonly kind: 'burst';
+  /** Its name over the star when it ends (plays/feats.ts `featLabel`). */
+  readonly label: string;
   readonly by: string;
   readonly from: number;
   readonly to: number;

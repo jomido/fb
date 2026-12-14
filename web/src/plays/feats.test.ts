@@ -4,7 +4,7 @@ import type { PlayCall } from './call';
 import { problems } from './call';
 import { BURST_GAIN, BURST_MAX, SET, choreograph, paced } from './choreo';
 import { EXAMPLES } from './examples';
-import { WIND, windPixmap, windTicks } from './feats';
+import { FEAT_SHOW, POP, STARS, labelPixmap, starAt, WIND, windPixmap, windTicks } from './feats';
 
 const PATH = [
   [10, 0],
@@ -81,5 +81,36 @@ describe('a burst', () => {
     const ahead = (me.x - c1.x) * (c1.x - c0.x) + (me.y - c1.y) * (c1.y - c0.y);
     expect(ahead, 'behind him as the burst starts').toBeLessThan(0);
     expect(s.feats).toContainEqual(expect.objectContaining({ by: burst.by, kind: 'burst' }));
+  });
+});
+
+describe('the star', () => {
+  it('pops up when the feat ends, pulses, and goes', () => {
+    expect(starAt(100, 99)).toBeNull();
+    expect(starAt(100, 100)).toEqual({ frame: 0, rise: 0 });
+    expect(starAt(100, 100 + POP / 2)!.rise).toBeGreaterThan(0.5); // quick out, eased in
+    const frames = new Set(
+      Array.from({ length: FEAT_SHOW - POP }, (_, i) => starAt(100, 100 + POP + i)!.frame),
+    );
+    expect(frames).toEqual(new Set([0, 1]));
+    expect(starAt(100, 100 + FEAT_SHOW)).toBeNull();
+    expect(STARS[0].width).toBe(STARS[1].width);
+  });
+
+  it('names the feat: gold capitals on a shadow, trimmed to the ink', () => {
+    const p = labelPixmap('CHASE-DOWN');
+    expect(p.height).toBe(8); // capitals 7, shadow 1
+    expect(p.pixels.slice(0, p.width).some((c) => c !== null)).toBe(true);
+    expect(new Set(p.pixels.filter((c) => c !== null)).size).toBe(2);
+  });
+
+  it('a chase-down is named so, a breakaway so', () => {
+    const run = choreograph(EXAMPLES.find((e) => e.id === 'run-down')!);
+    expect(run.feats.map((f) => f.label)).toEqual(['CHASE-DOWN']);
+    const breakaway = choreograph({
+      ...EXAMPLES.find((e) => e.id === 'run-down')!,
+      feats: [{ kind: 'burst', by: 'RB', start: 2, end: 3 }],
+    });
+    expect(breakaway.feats.map((f) => f.label)).toEqual(['BREAKAWAY']);
   });
 });

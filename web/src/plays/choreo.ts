@@ -60,6 +60,7 @@ import {
   type Track,
 } from './strip';
 import { separate } from './crowd';
+import { featLabel } from './feats';
 
 /** Art px per yard, for stride timing. */
 const PX = 16;
@@ -1833,6 +1834,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     flags: thrown,
     feats: (call.feats ?? []).map((f) => ({
       kind: f.kind,
+      label: featLabel(
+        f.kind,
+        call.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by),
+      ),
       by: f.by,
       from: tickOf(f.start),
       to: tickOf(f.end),

@@ -6,10 +6,16 @@
  *   bursts and a moment after: two lines either side of his track at 16 px
  *   per yard, one at the far levels. They trail his own last positions, so
  *   they bend with him.
+ * - **The star:** when a feat ends, a gold star pops up over the man who made
+ *   it and pulses (gold, then pale), with the feat's name above it in m5x7
+ *   capitals, gold on an ink shadow; for FEAT_SHOW ticks. It rides with him.
  */
 
+import { m5x7 } from '../gfx/fonts';
 import { ramp } from '../gfx/palette';
-import type { Pixmap } from '../gfx/pixmap';
+import { type Pixmap, parsePixmap } from '../gfx/pixmap';
+import { layoutText } from '../gfx/text';
+import { OUTLINE } from '../players/kit';
 
 type Point = readonly [x: number, y: number];
 
@@ -61,4 +67,73 @@ export const windPixmap = (
       }
     }
   return { pixmap: { width: w, height: h, pixels }, x: x0, y: y0 };
+};
+
+/** How long the star and its name stay, ticks from the end of the feat. */
+export const FEAT_SHOW = 120;
+/** It pops up over this many ticks, then pulses every PULSE: gold, then pale. */
+export const POP = 8;
+const PULSE = 12;
+
+/** A feat's name over the star: a burst that makes the tackle runs the carrier down. */
+export const featLabel = (kind: 'burst', chase: boolean): string =>
+  kind === 'burst' && chase ? 'CHASE-DOWN' : 'BREAKAWAY';
+
+const STAR_ROWS = [
+  '.....o.....',
+  '....owo....',
+  '...owyyo...',
+  'oooowyyoooo',
+  'owwyyyyyydo',
+  '.oyyyyyydo.',
+  '..oyyyyyo..',
+  '.oyyyoyydo.',
+  '.oyyo.oydo.',
+  '.ooo...ooo.',
+];
+
+/** The star's two frames: gold, and pale at the top of each pulse. */
+export const STARS = [
+  parsePixmap(STAR_ROWS, {
+    o: OUTLINE,
+    w: ramp('olive', 4),
+    y: ramp('flame', 4),
+    d: ramp('flame', 3),
+  }),
+  parsePixmap(STAR_ROWS, {
+    o: OUTLINE,
+    w: ramp('ash', 4),
+    y: ramp('olive', 4),
+    d: ramp('flame', 4),
+  }),
+] as const;
+
+/**
+ * The star at `tick` for a feat that ends at `to`: which frame, and how far up it has popped
+ * (0 to 1); null when it is not showing.
+ */
+export const starAt = (to: number, tick: number): { frame: 0 | 1; rise: number } | null => {
+  const since = tick - to;
+  if (since < 0 || since >= FEAT_SHOW) return null;
+  const rise = since >= POP ? 1 : 1 - (1 - since / POP) ** 2;
+  return { frame: since >= POP && Math.floor((since - POP) / PULSE) % 2 === 1 ? 1 : 0, rise };
+};
+
+/** A feat's name: gold capitals on an ink shadow one pixel down and right, trimmed to the ink. */
+export const labelPixmap = (text: string): Pixmap => {
+  const mask = layoutText(m5x7, text);
+  const rows = Array.from({ length: mask.height }, (_, y) => y).filter((y) =>
+    mask.bits.subarray(y * mask.width, (y + 1) * mask.width).some((b) => b === 1),
+  );
+  const [top, bottom] = [rows[0] ?? 0, rows.at(-1) ?? 0];
+  const [w, h] = [mask.width + 1, bottom - top + 2];
+  const pixels: (number | null)[] = Array.from({ length: w * h }, () => null);
+  const ink = (x: number, y: number): boolean => mask.bits[(y + top) * mask.width + x] === 1;
+  for (let y = 0; y <= bottom - top; y++)
+    for (let x = 0; x < mask.width; x++)
+      if (ink(x, y)) {
+        pixels[(y + 1) * w + x + 1] ??= OUTLINE;
+        pixels[y * w + x] = ramp('flame', 4);
+      }
+  return { width: w, height: h, pixels };
 };

@@ -325,7 +325,10 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
         (2026-12-14: `Burst` feat, `choreo.paced`, plays/feats.ts; v15)
   - [x] B2 the chase-down: a tackler from behind bursts to make the tackle
         (2026-12-14: build v16; hidden in a crowd until the chasers note)
-- [ ] The star and the label over the player when a feat ends
+- [x] The star and the label over the player when a feat ends
+      (2026-12-14: plays/feats.ts; bursts only, the feats there are)
+- [ ] Pancakes and hits as feats, so they get the star when they make
+      the play (a pancake on a run of 20 yd or more, a sack's hit)
 - [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
       diving breakup, a leaping interception, a shoestring tackle, a
@@ -851,3 +854,10 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   fb audit counts feats: 2023 has 4338 chase-downs and 1714 carrier
   bursts in 37742 drawn downs (94.6% clean, unchanged); 6 in the
   contract. Build v17.
+- 2026-12-14: the star. When a feat ends, an 11x10 gold star (ink
+  outline, lit top left) pops up over the man who made it in 8 ticks,
+  eased, then pulses gold and pale every 12; once up, its name sits above
+  it in m5x7 capitals, gold on an ink shadow (pixel-art.md 8). 2 s in all,
+  riding with him, on top of everything, at every level (5, 7 and 15 px
+  over his middle). FeatSpan.label: CHASE-DOWN for a burst that makes the
+  tackle, else BREAKAWAY. Client only: no build change.

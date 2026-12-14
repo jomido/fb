@@ -53,6 +53,34 @@ describe('a down as seen', () => {
       }
   });
 
+  it('pops a star and the name of the feat over him once it ends, above him and nowhere else', () => {
+    const down = view('run-down', false);
+    const plain = createDownView({
+      call: EXAMPLES.find((c) => c.id === 'run-down')!,
+      strip: { ...down.strip, feats: [] },
+      size: SIZE,
+      kits: 'test',
+      kitOf: (unit, skin) =>
+        kitFor(
+          TEAM_COLOURS[unit === 'offense' ? 'MON' : 'CAP']!,
+          unit === 'offense' ? 'home' : 'away',
+          skin,
+        ),
+    });
+    const [f] = down.strip.feats;
+    const t = f!.to + 30;
+    for (const zoom of ZOOMS) {
+      const p = sample(down.strip, t).actors.find((a) => a.track.actor.id === f!.by)!.pose;
+      const [, y] = down.screenAt(zoom, t, p.x, p.y);
+      const a = Uint32Array.from(down.frameAt(zoom, t).pixels);
+      const b = plain.frameAt(zoom, t).pixels;
+      const rows = new Set<number>();
+      a.forEach((c, i) => c !== b[i] && rows.add(Math.floor(i / SIZE[0])));
+      expect(rows.size, `at ${zoom}`).toBeGreaterThan(10);
+      expect(Math.max(...rows), `at ${zoom}`).toBeLessThan(y);
+    }
+  });
+
   it('turns facings half round', () => {
     expect(FACINGS.map(turned)).toEqual(['W', 'SW', 'S', 'SE', 'E', 'NE', 'N', 'NW']);
   });

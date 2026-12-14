@@ -15,7 +15,8 @@
  * - **Possession:** whoever has the ball is circled by it, under everyone,
  *   and wears a gold halo just under his drawing; the halo is returned so a
  *   shell can glow it (players/possession.ts).
- * - **Feats:** a man bursting trails wind lines (plays/feats.ts).
+ * - **Feats:** a man bursting trails wind lines; when a feat ends, a star
+ *   pops up over him with its name, on top of everything (plays/feats.ts).
  * - **Flags:** a flag in flight trails a streak at every level, is a small
  *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
  * - **Direction:** a call sees the field from its offense, going right. A
@@ -53,7 +54,7 @@ import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
 import { choreograph } from './choreo';
-import { WIND_AFTER, windPixmap, windTicks } from './feats';
+import { STARS, WIND_AFTER, labelPixmap, starAt, windPixmap, windTicks } from './feats';
 import { flagMarker, streakPixmap, streakPoints, thrower } from './flag';
 import { type ActionStrip, sample } from './strip';
 
@@ -189,6 +190,20 @@ const flagLit = (zoom: number): Placed['lit'] & { anchor: number } => {
   return lit;
 };
 const pointerLits = new Map<string, Placed['lit']>();
+const starLits = STARS.map((pixmap) => ({ pixmap, shadow: [] }));
+const labelLits = new Map<string, Placed['lit']>();
+const labelLit = (text: string): Placed['lit'] => {
+  let lit = labelLits.get(text);
+  if (!lit) {
+    lit = { pixmap: labelPixmap(text), shadow: [] };
+    labelLits.set(text, lit);
+  }
+  return lit;
+};
+/** How far over a man's middle the star's foot pops, px, by level: clear of his drawing. */
+const STAR_LIFT: Record<Zoom, number> = { 5: 5, 8: 7, 16: 15 };
+/** Px between the star's top and its name. */
+const LABEL_GAP = 2;
 
 type Level = {
   toPx: (x: number, y: number) => [number, number];
@@ -298,6 +313,30 @@ export const createDownView = (o: DownViewOptions): DownView => {
     return out;
   };
 
+  /** The star and name over whoever has just made a feat (plays/feats.ts), on top. */
+  const starsAt = (now: Now, zoom: Zoom, toPx: Level['toPx'], gx: number, gy: number) => {
+    const out: Placed[] = [];
+    for (const f of strip.feats) {
+      const star = starAt(f.to, now.tick);
+      const man = star && now.actors.find(({ track }) => track.actor.id === f.by);
+      if (!star || !man) continue;
+      const [x, y] = toPx(man.pose.x, man.pose.y);
+      const lit = starLits[star.frame]!;
+      const foot = y - gy - Math.round(STAR_LIFT[zoom] * star.rise);
+      const top = foot - lit.pixmap.height;
+      out.push({ lit, anchor: 0, x: x - gx - (lit.pixmap.width >> 1), y: top });
+      if (star.rise < 1) continue;
+      const label = labelLit(f.label);
+      out.push({
+        lit: label,
+        anchor: 0,
+        x: x - gx - (label.pixmap.width >> 1),
+        y: top - LABEL_GAP - label.pixmap.height,
+      });
+    }
+    return out;
+  };
+
   /** The closest level, 16 px per yard: the players drawn whole. */
   const spritesAt = (now: Now, { toPx, cam }: Level): Placed[] => {
     const [gx, gy] = cam[now.tick]!;
@@ -375,6 +414,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       ...ringAt(now, 16, toPx, gx, gy),
       ...placed,
       ...extra,
+      ...starsAt(now, 16, toPx, gx, gy),
     ];
   };
 
@@ -436,6 +476,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       const lit = flagLit(zoom);
       out.push({ lit, anchor: lit.anchor, x: x - gx, y: y - gy, depth: Infinity });
     }
+    out.push(...starsAt(now, zoom, toPx, gx, gy).map((p) => ({ ...p, depth: Infinity })));
     return out;
   };
 
