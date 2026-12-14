@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { BUILDS, STATES, type StateName } from '../players/poses';
 import { type PlayCall, beatOf, problems } from './call';
 import { SET, choreograph } from './choreo';
-import { sample } from './strip';
+import { idleStretches, sample } from './strip';
 
 // Calls the server completed from real plays (server/src/fb/nfl/contract.py), one of each
 // shape it has met. Generated: `vp run gen:plays` from the root; the server's test fails
@@ -19,6 +19,8 @@ const COMPLETED = JSON.parse(
 ) as Completed[];
 
 const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
+/** The longest anyone may stand idle while the ball is live, ticks. */
+const IDLE_MAX = 120;
 const cases = COMPLETED.map((c) => [c.call.id, c] as const);
 
 describe('calls the server completed', () => {
@@ -68,6 +70,12 @@ describe('calls the server completed', () => {
         }
     }
     expect(wrong.slice(0, 5)).toEqual([]);
+
+    // Everyone has something to do until the whistle (victory formation may stand).
+    const idle = [...idleStretches(s)].filter(
+      ([id, ticks]) => ticks > IDLE_MAX && call.assignments[id]?.kind !== 'stay',
+    );
+    expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
 
     const tackle = beatOf(call, 'tackle');
     if (tackle) {

@@ -81,6 +81,8 @@ HASH = evidence.HASH
 HZ = 60
 WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
+WEAVE_PACE = 0.7  # a carrier with time to spare runs at this share of his carrying speed...
+WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
 LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
 PLAY_ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
@@ -200,6 +202,25 @@ def lane_band(lane: str | None, hash_: float) -> tuple[float, float]:
     if lane == "middle":
         return (-5.0, 5.0)
     return (-(room(-1, hash_) - 2), room(1, hash_) - 2)
+
+
+def weave(start: Point, end: Point, length: float, lo: float, hi: float) -> list[Point]:
+    """Waypoints from `start` to `end` (exclusive) zigzagging so the path is
+    about `length` yards: cuts and cutbacks, each across no more than
+    `WEAVE_WIDTH`, inside `lo`..`hi` across the field."""
+    d = dist(start, end)
+    k = max(2, round(length / 7))
+    seg, along_ = length / k, d / k
+    a = min(WEAVE_WIDTH, 0.5 * math.sqrt(max(0.0, seg * seg - along_ * along_)))
+    u = ((end[0] - start[0]) / d, (end[1] - start[1]) / d) if d > 0.5 else (1.0, 0.0)
+    n = (-u[1], u[0])
+    out: list[Point] = []
+    for i in range(1, k):
+        side = 1 if i % 2 else -1
+        x = start[0] + u[0] * d * i / k + n[0] * a * side
+        y = start[1] + u[1] * d * i / k + n[1] * a * side
+        out.append(r2((x, clamp(y, lo, hi))))
+    return out
 
 
 def sideline(side: int, hash_: float) -> float:
@@ -575,6 +596,14 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 )
         else:
             t *= rng.uniform(1.0, 1.12)
+        # Time to spare (the record's length, or a tackler still coming): he cuts and
+        # weaves at a runner's pace, woven into his last stretch, and never crawls.
+        pace = SPEED.get(pos_of[carrier], 7.0) * CARRY * WEAVE_PACE
+        spare = (t - start_t) * pace - run
+        if spare > max(1.5, run * 0.15):
+            lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
+            last = via[-1] if via else start
+            via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
         return end_beat(kind_, t, at, by, via)
 
     def posted(s: str) -> Point:
@@ -617,8 +646,16 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             for x in o_slots
             if x not in jobs and (pos_of[x] in ("T", "G", "C", "TE") or x in backs_o)
         ]
-        for s, on in pair_up(blockers, front + linebackers, at_of).items():
+        paired = pair_up(blockers, front + linebackers, at_of)
+        # The rest climb to the second level: a linebacker left free (he reads the run, so
+        # he meets the block; a safety in his zone would not).
+        spare = [x for x in blockers if x not in paired]
+        free = [x for x in linebackers if x not in paired.values()]
+        paired |= pair_up(spare, free, at_of, reach=10.0)
+        for s, on in paired.items():
             jobs[s] = Block(on=on, drive=(1.0, lean))
+        for s in blockers:  # no one left to block: lead up the field
+            jobs.setdefault(s, Block(drive=(4.0, lean * 4)))
         for s in receivers_o:
             jobs.setdefault(s, Route(path=[(5.0, 0.0)]))
 

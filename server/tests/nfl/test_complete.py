@@ -23,7 +23,7 @@ from fb.nfl.call import (
     Touchdown,
     problems,
 )
-from fb.nfl.complete import Styles, complete, length, pair_up
+from fb.nfl.complete import Styles, complete, length, pair_up, path_length
 from fb.nfl.formations import defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
@@ -222,3 +222,19 @@ def test_blocks_pair_one_to_one_and_never_cross() -> None:
     ys = [at[d][1] for _, d in ordered]
     assert ys == sorted(ys), "a crossed pair"
     assert pairs["LT"] == "DE1" and pairs["RT"] == "DE2"
+
+
+def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
+    # Six yards in a record of nine seconds: he cuts back and forth, at a runner's pace.
+    slow = partial(
+        beat("handoff", who=["rb"]),
+        beat("tackle", who=["mlb"], at=Spot(x=6, lane="middle")),
+        players=ALL_22, dropback=False, length=9.0,
+    )  # fmt: skip
+    call = done(slow)
+    handoff = next(b for b in call.beats if isinstance(b, Handoff))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert tackle.via and tackle.at[0] == 6
+    run = path_length([handoff.at, *tackle.via, tackle.at])
+    assert run / (tackle.t - handoff.t) > 4.0  # yards a second
+    assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)

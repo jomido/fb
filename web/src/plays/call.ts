@@ -190,3 +190,15 @@ export const problems = (call: PlayCall): string[] => {
   if (timed.some((t, i) => i > 0 && t < timed[i - 1]!)) out.push('beats are out of order');
   return out;
 };
+
+/**
+ * How much of a path the record gives: a fact covers its own path and
+ * everything under it ('fact'); a fact under the path covers some of it
+ * ('part': a spot known downfield, `beats.tackle.at.0`); else 'fill'.
+ */
+export const provenance = (facts: readonly string[], path: string): 'fact' | 'part' | 'fill' =>
+  facts.some((f) => path === f || path.startsWith(`${f}.`))
+    ? 'fact'
+    : facts.some((f) => f.startsWith(`${path}.`))
+      ? 'part'
+      : 'fill';

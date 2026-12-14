@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { OFFICIAL_BUILD, OFFICIAL_STATES, type OfficialStateName } from '../players/officials';
 import { BUILDS, STATES, type StateName } from '../players/poses';
-import { beatOf, problems } from './call';
+import { beatOf, problems, provenance } from './call';
 import { SET, choreograph } from './choreo';
 import { EXAMPLES } from './examples';
 import type { ActionStrip, Track } from './strip';
-import { sample } from './strip';
+import { idleStretches, sample } from './strip';
 
 const strips = new Map<string, ActionStrip>(EXAMPLES.map((c) => [c.id, choreograph(c)]));
 const stripOf = (id: string): ActionStrip => strips.get(id)!;
@@ -72,6 +72,13 @@ describe('strips', () => {
           const speed = Math.hypot(b.x - a.x, b.y - a.y) * 60;
           expect(speed, `${id}: ${t.actor.id} at tick ${i}`).toBeLessThan(10.5);
         }
+  });
+
+  it('give everyone something to do until the whistle', () => {
+    for (const c of EXAMPLES)
+      for (const [id, ticks] of idleStretches(stripOf(c.id)))
+        if (c.assignments[id]?.kind !== 'stay')
+          expect(ticks, `${c.id}: ${id} stands idle`).toBeLessThanOrEqual(120);
   });
 
   it('draw the ball in the hands of whoever holds it while the ball is live', () => {
@@ -165,5 +172,17 @@ describe('the beats are where and when the record says', () => {
           for (const p of t.poses)
             expect(Math.abs(p.y + c.situation.hash), `${c.id} ${t.actor.id}`).toBeLessThan(26.7);
     }
+  });
+});
+
+describe('provenance', () => {
+  const facts = ['situation.down', 'beats.tackle.at.0', 'offense'];
+  it('a fact covers its path and everything under it; one beneath covers part', () => {
+    expect(provenance(facts, 'situation.down')).toBe('fact');
+    expect(provenance(facts, 'offense.personnel')).toBe('fact');
+    expect(provenance(facts, 'beats.tackle.at')).toBe('part');
+    expect(provenance(facts, 'situation')).toBe('part');
+    expect(provenance(facts, 'situation.hash')).toBe('fill');
+    expect(provenance(facts, 'situation.down2')).toBe('fill');
   });
 });

@@ -34,6 +34,7 @@ from fb.models import Health, SaveIn, SaveOut
 from fb.nfl import durable
 from fb.nfl import sessions as live_sessions
 from fb.nfl.api import nfl_router
+from fb.nfl.lab_api import lab_router
 from fb.saves import to_out, valid_slot
 
 Clock = Callable[[], datetime]
@@ -126,6 +127,7 @@ def create_app(
             live_sessions.leave_all(live.held, socket)
 
     app.include_router(nfl_router(session, live))
+    app.include_router(lab_router(settings.dev))
     app.openapi = lambda: openapi_with_messages(app)
     return app
 

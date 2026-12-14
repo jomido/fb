@@ -673,6 +673,57 @@
         "title": "Kneel",
         "type": "object"
       },
+      "LabCompleteIn": {
+        "description": "Dev only (lab_api.py): a partial call to complete, and the seed.",
+        "properties": {
+          "partial": {
+            "$ref": "#/components/schemas/PartialCall"
+          },
+          "seed": {
+            "default": "lab",
+            "title": "Seed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "partial"
+        ],
+        "title": "LabCompleteIn",
+        "type": "object"
+      },
+      "LabCompleted": {
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/PlayCall"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "people": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "People",
+            "type": "object"
+          }
+        },
+        "required": [
+          "call",
+          "length",
+          "notes",
+          "people"
+        ],
+        "title": "LabCompleted",
+        "type": "object"
+      },
       "Leave": {
         "properties": {
           "session": {
@@ -690,6 +741,161 @@
           "session"
         ],
         "title": "Leave",
+        "type": "object"
+      },
+      "Look": {
+        "description": "What the charting saw before and at the snap (participation, FTN).",
+        "properties": {
+          "backfield": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfield"
+          },
+          "blitzers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blitzers"
+          },
+          "box": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Box"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "defense_personnel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defense Personnel"
+          },
+          "formation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "under center",
+                  "shotgun",
+                  "pistol"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formation"
+          },
+          "linemen": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linemen"
+          },
+          "man": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Man"
+          },
+          "motion": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion"
+          },
+          "no_huddle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Huddle"
+          },
+          "offense_personnel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offense Personnel"
+          },
+          "rushers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rushers"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set"
+          }
+        },
+        "title": "Look",
         "type": "object"
       },
       "Man": {
@@ -806,6 +1012,347 @@
           "at"
         ],
         "title": "OutOfBounds",
+        "type": "object"
+      },
+      "PartialBeat": {
+        "description": "A beat the record shows. `who` is the person (or people) the call.ts\nbeat names in `to` or `by`; everything unset is for completion.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Spot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dead": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead"
+          },
+          "foul": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foul"
+          },
+          "kind": {
+            "enum": [
+              "handoff",
+              "throw",
+              "catch",
+              "incomplete",
+              "interception",
+              "scramble",
+              "sack",
+              "kneel",
+              "spike",
+              "tackle",
+              "outOfBounds",
+              "touchdown",
+              "foul"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T"
+          },
+          "who": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Who",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PartialBeat",
+        "type": "object"
+      },
+      "PartialCall": {
+        "description": "One down as the record has it: the facts, and nothing else.",
+        "properties": {
+          "beats": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PartialBeat"
+            },
+            "title": "Beats",
+            "type": "array"
+          },
+          "concept": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "contested": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contested"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance"
+          },
+          "down": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down"
+          },
+          "drop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop"
+          },
+          "dropback": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dropback"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "enum": [
+                  "end",
+                  "tackle",
+                  "guard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "hash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "look": {
+            "$ref": "#/components/schemas/Look",
+            "default": {}
+          },
+          "out_of_pocket": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Pocket"
+          },
+          "players": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PartialPlayer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "pressure": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure"
+          },
+          "qb_hit": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Qb Hit",
+            "type": "array"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "throwaway": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Throwaway"
+          },
+          "wiped": {
+            "default": false,
+            "title": "Wiped",
+            "type": "boolean"
+          },
+          "yardline": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yardline"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PartialCall",
+        "type": "object"
+      },
+      "PartialPlayer": {
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "person": {
+            "title": "Person",
+            "type": "string"
+          },
+          "pos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pos"
+          },
+          "unit": {
+            "enum": [
+              "offense",
+              "defense"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "person",
+          "unit"
+        ],
+        "title": "PartialPlayer",
         "type": "object"
       },
       "Ping": {
@@ -1807,6 +2354,51 @@
         "title": "Spike",
         "type": "object"
       },
+      "Spot": {
+        "description": "Where something happened, as far as the record says.",
+        "properties": {
+          "lane": {
+            "anyOf": [
+              {
+                "enum": [
+                  "left",
+                  "middle",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lane"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "title": "Spot",
+        "type": "object"
+      },
       "Stay": {
         "properties": {
           "kind": {
@@ -2132,6 +2724,66 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/lab/complete": {
+      "post": {
+        "operationId": "complete_one_api_lab_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabCompleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabCompleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete One"
+      }
+    },
+    "/api/lab/partials": {
+      "get": {
+        "operationId": "partials_api_lab_partials_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PartialCall"
+                  },
+                  "title": "Response Partials Api Lab Partials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Partials"
       }
     },
     "/api/saves": {

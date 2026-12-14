@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from fb.nfl.call import PlayCall
+from fb.nfl.call import PartialCall, PlayCall
 
 Side = Literal["home", "away"]
 Stage = Literal["regular", "playoff", "championship"]
@@ -86,3 +86,17 @@ class SessionOut(BaseModel):
     plays_total: int
     emitted: int
     ended: bool
+
+
+class LabCompleteIn(BaseModel):
+    """Dev only (lab_api.py): a partial call to complete, and the seed."""
+
+    partial: PartialCall
+    seed: str = "lab"
+
+
+class LabCompleted(BaseModel):
+    call: PlayCall
+    length: float  # seconds from the snap to the whistle
+    notes: list[str]  # facts the drawing could not meet exactly
+    people: dict[str, str]  # slot -> the partial's person, for those it names

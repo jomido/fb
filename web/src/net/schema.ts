@@ -35,6 +35,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lab/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete One */
+        post: operations["complete_one_api_lab_complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/partials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Partials */
+        get: operations["partials_api_lab_partials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/saves": {
         parameters: {
             query?: never;
@@ -397,6 +431,30 @@ export interface components {
             /** T */
             t: number;
         };
+        /**
+         * LabCompleteIn
+         * @description Dev only (lab_api.py): a partial call to complete, and the seed.
+         */
+        LabCompleteIn: {
+            partial: components["schemas"]["PartialCall"];
+            /**
+             * Seed
+             * @default lab
+             */
+            seed: string;
+        };
+        /** LabCompleted */
+        LabCompleted: {
+            call: components["schemas"]["PlayCall"];
+            /** Length */
+            length: number;
+            /** Notes */
+            notes: string[];
+            /** People */
+            people: {
+                [key: string]: string;
+            };
+        };
         /** Leave */
         Leave: {
             /** Session */
@@ -406,6 +464,38 @@ export interface components {
              * @enum {string}
              */
             type: "leave";
+        };
+        /**
+         * Look
+         * @description What the charting saw before and at the snap (participation, FTN).
+         */
+        Look: {
+            /** Backfield */
+            backfield?: number | null;
+            /** Blitzers */
+            blitzers?: number | null;
+            /** Box */
+            box?: number | null;
+            /** Coverage */
+            coverage?: string | null;
+            /** Defense Personnel */
+            defense_personnel?: string | null;
+            /** Formation */
+            formation?: ("under center" | "shotgun" | "pistol") | null;
+            /** Linemen */
+            linemen?: number | null;
+            /** Man */
+            man?: boolean | null;
+            /** Motion */
+            motion?: boolean | null;
+            /** No Huddle */
+            no_huddle?: boolean | null;
+            /** Offense Personnel */
+            offense_personnel?: string | null;
+            /** Rushers */
+            rushers?: number | null;
+            /** Set */
+            set?: string | null;
         };
         /** Man */
         Man: {
@@ -456,6 +546,104 @@ export interface components {
                 number,
                 number
             ][] | null;
+        };
+        /**
+         * PartialBeat
+         * @description A beat the record shows. `who` is the person (or people) the call.ts
+         *     beat names in `to` or `by`; everything unset is for completion.
+         */
+        PartialBeat: {
+            at?: components["schemas"]["Spot"] | null;
+            /** Dead */
+            dead?: boolean | null;
+            /** Foul */
+            foul?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "foul";
+            /** T */
+            t?: number | null;
+            /**
+             * Who
+             * @default []
+             */
+            who: string[];
+        };
+        /**
+         * PartialCall
+         * @description One down as the record has it: the facts, and nothing else.
+         */
+        PartialCall: {
+            /**
+             * Beats
+             * @default []
+             */
+            beats: components["schemas"]["PartialBeat"][];
+            /** Concept */
+            concept?: string | null;
+            /** Contested */
+            contested?: boolean | null;
+            /** Distance */
+            distance?: number | null;
+            /** Down */
+            down?: number | null;
+            /** Drop */
+            drop?: boolean | null;
+            /** Dropback */
+            dropback?: boolean | null;
+            /** Gap */
+            gap?: ("end" | "tackle" | "guard") | null;
+            /** Hash */
+            hash?: number | null;
+            /** Id */
+            id: string;
+            /** Length */
+            length?: number | null;
+            /** @default {} */
+            look: components["schemas"]["Look"];
+            /** Out Of Pocket */
+            out_of_pocket?: boolean | null;
+            /**
+             * Players
+             * @default []
+             */
+            players: components["schemas"]["PartialPlayer"][];
+            /** Pressure */
+            pressure?: boolean | null;
+            /**
+             * Qb Hit
+             * @default []
+             */
+            qb_hit: string[];
+            /** Route */
+            route?: string | null;
+            /** Throwaway */
+            throwaway?: boolean | null;
+            /**
+             * Wiped
+             * @default false
+             */
+            wiped: boolean;
+            /** Yardline */
+            yardline?: number | null;
+        };
+        /** PartialPlayer */
+        PartialPlayer: {
+            /** Height */
+            height?: number | null;
+            /** Person */
+            person: string;
+            /** Pos */
+            pos?: string | null;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "offense" | "defense";
+            /** Weight */
+            weight?: number | null;
         };
         /** Ping */
         Ping: {
@@ -797,6 +985,18 @@ export interface components {
             /** T */
             t: number;
         };
+        /**
+         * Spot
+         * @description Where something happened, as far as the record says.
+         */
+        Spot: {
+            /** Lane */
+            lane?: ("left" | "middle" | "right") | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+        };
         /** Stay */
         Stay: {
             /**
@@ -955,6 +1155,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    complete_one_api_lab_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabCompleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCompleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    partials_api_lab_partials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartialCall"][];
                 };
             };
         };

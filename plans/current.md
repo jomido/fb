@@ -21,8 +21,9 @@ milestone 2, the server side. Suggested order:
    (`complete.py`). ~~Contract test~~ done (`contract.py`,
    `web/src/plays/contract.test.ts`). ~~Hash chaining and duration~~ done
    (`plan.py`, build v4). ~~The PlayCall in the timeline~~ done
-   (`PlayOut.call`, `Alignment.player`). Next: the dev-only endpoint, so
-   the lab can draw real plays.
+   (`PlayOut.call`, `Alignment.player`). ~~Dev-only endpoint~~ done
+   (`lab_api.py`; the lab's Downs page draws the contract's real plays).
+   Next: FTN credit, then the audit measure.
 
 Code map for the client side:
 - `web/src/plays/`: `call.ts` (the PlayCall), `formations.ts`,
@@ -35,15 +36,14 @@ Code map for the client side:
 Polish noted, not done:
 - A designed QB run (sneak, keeper) has no carrier in the choreographer;
   completion draws it as a quick scramble. Add a `keep` beat on the client.
-- The choreographer's defenders keep to their jobs until the ball changes
-  hands; real ones break on the throw. Breaking at the throw would let
-  completion meet the record's play lengths (20% of 2023 plays end later
-  than recorded, most by under a second).
-- 6 in 3,000 real plays have a nickel or corner in man coverage reach the
-  tackle at 10.8-11.6 yd/s (the test limit is 10.5).
-- After an interception the intended receiver keeps standing where his
-  route ended (`choreo.ts` skips him); completion never picks him to tackle,
-  but a record that names him can't be drawn yet.
+- Completion still times tackles as if defenders kept to their jobs until
+  the ball changes hands; the choreographer now breaks the rest on the
+  throw. Timing tacklers from the throw would let completion meet more of
+  the record's play lengths (20% of 2023 plays end later than recorded).
+- In 3,000 real plays, 3 have someone over 10.5 yd/s and 8 someone idle
+  over 2 s (safeties and the QB pinned at a sideline, a rusher on a long
+  sack); a record that names the intended receiver as the tackler after an
+  interception still has him a long way off.
 - After a sack or tackle, the tackler stays on his feet; the QB is down
   only briefly before getting up.
 - Defense in the incompletion: the pass defender runs straight to the ball.
@@ -219,7 +219,7 @@ for a deep bomb).
 - [x] Hash chaining pre-2022; duration rules; rebuild the timeline when the
       plan sets a play's length (`plan.py`, `build.plans`, v4; 2026-12-13)
 - [x] PlayCall in the timeline (`wire.py`; `vp run gen:api`; 2026-12-13)
-- [ ] Dev-only endpoint: post a partial PlayCall, get it back completed
+- [x] Dev-only endpoint: post a partial PlayCall, get it back completed (`lab_api.py`; 2026-12-13)
 - [ ] FTN credit in `ui/help.ts` and the README
 - [ ] `fb audit`-style measure: how many plays complete cleanly per season
 
@@ -417,3 +417,53 @@ for a deep bomb).
     KB to 44 KB) for 140 calls. Sent whole on `join`: fine for now; trim
     (drop `facts` and `title` off the wire, or send calls with their play
     moment only) if joins feel slow.
+- 2026-12-13: **Dev-only endpoint.** `lab_api.py`: `GET /api/lab/partials`
+  (the contract's 119 real partial calls) and `POST /api/lab/complete`
+  (`LabCompleteIn` to `LabCompleted`: the call, its length, notes, and slot
+  to person). Off unless `Settings.dev` (FB_DEV=1, which the server's `vp
+  run dev` now sets): a 404 otherwise. They stay in the OpenAPI document
+  so the web has their types. The lab's Downs page has a real plays menu
+  and a seed row; it completes the pick live, so a change to
+  `complete.py` shows on reload, and lists completion's notes.
+  - **Fact marks** follow completion's finer paths: `provenance` (in
+    `call.ts`, tested) says fact, part (a fact beneath, such as
+    `beats.tackle.at.0`, a spot known only downfield) or fill; the summary
+    marks each field (`situation.down`, `offense.personnel`...) and part in
+    red.
+  - openapi-fetch's response types turn tuples into arrays, so a `Point`
+    no longer fits `call.ts`; the lab fetches these two with plain `fetch`
+    typed by the schema.
+  - Checked in a second stack (ports 8123 and 5199, scratch DB) with
+    headless Chrome: 119 plays listed, a 2019 jet sweep drawn with seed 2.
+- 2026-12-13: **Every player's story runs to the whistle** (Jon, on the
+  2023 sack: an open man the QB never threw to, two defenders standing
+  near). Measured over the contract's 119 plays and the hand-written ones:
+  zone defenders stood still a mean 2.8 s, 385 of 553 for a second or
+  more; receivers stopped at the end of their routes (on a sack they even
+  stalk-blocked, as on a run); the interceptor's teammates stood through
+  12 s returns; the QB stood after every throw. 642 stretches over 1.5 s.
+  Now, in `choreo.ts`:
+  - receivers work open after the route (a step back, then across and
+    back), then go with the carrier or toward the ball; the target works
+    open too when the ball comes late;
+  - zone defenders drop, then lean toward a receiver (every receiver gets
+    the nearest free defender first, `zoneMarks`), within 5 yd of the spot
+    (2 yd for the tackler, whose tackle completion timed from the spot);
+  - everyone but the tackler and the man on the target breaks on the
+    throw; the pass defender shadows the target, then breaks to the ball;
+  - followers keep to a point that moves with the carrier (`convoy`:
+    blockers ahead, the QB behind), pursuers jockey a few yards off him,
+    tacklers chase then close; after an interception everyone chases or
+    escorts, the target too; a man defender whose man stays in to block
+    drops into a short zone; unblocked rushers arrive as the ball leaves;
+    the QB climbs and slides in the pocket;
+  - a designed QB run is played as a run; a decided bout takes at least 24
+    ticks to part; `simulate` no longer double-steps into a follow leg.
+  In completion: a carrier with time to spare weaves (`weave`, at 70% of
+  his carrying pace) instead of crawling to the spot; spare run blockers
+  take a free linebacker, else lead up the field. build v6.
+  - **A rule now:** `strip.idleStretches`; no player but victory formation
+    stands idle over 2 s while the ball is live, in the contract test and
+    the hand-written plays. The 2023 sack: every receiver has a defender
+    within 1.2 to 3.7 yd throughout, nobody idle over 0.6 s. Over 3,000
+    fresh real plays: 8 idle over 2 s, 3 over 10.5 yd/s (was 6).

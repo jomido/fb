@@ -9,7 +9,7 @@
 - **Render.** `renderSystem.update` runs last in a step and records the trail; `render(alpha)` draws pixel-snapped between steps.
 - **Network.** Sockets never touch the world. They push `NetEvent`s into an `Inbox`, and `netSystem` drains it at the top of a step. Wire types come from `net/schema.ts` (generated: `vp run gen:api`).
 - **Live games.** `live/state.ts` reduces server messages; the client never holds future moments and counts the clock down itself (`tick`). Help text is data in `ui/help.ts`: list any new key there.
-- **Lab.** `lab.html` + `src/lab/` is a dev-only page for judging art (`/lab.html` under `vp dev`); the build takes only `index.html`. Pages by `?page=`: logos (`src/teams/`, rules in `docs/art/pixel-art.md` section 10), the overhead field (`src/field/`), players (`src/players/`, section 12), and downs: a hand-written PlayCall choreographed into an ActionStrip and played back (`src/plays/`, `plans/current.md`).
+- **Lab.** `lab.html` + `src/lab/` is a dev-only page for judging art (`/lab.html` under `vp dev`); the build takes only `index.html`. Pages by `?page=`: logos (`src/teams/`, rules in `docs/art/pixel-art.md` section 10), the overhead field (`src/field/`), players (`src/players/`, section 12), and downs: a hand-written PlayCall, or a real one the server completes (dev-only `/api/lab/*`, needs FB_DEV=1, which `vp run dev` sets), choreographed into an ActionStrip and played back (`src/plays/`, `plans/current.md`).
 
 ## Gotchas
 
