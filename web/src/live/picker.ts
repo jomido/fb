@@ -21,7 +21,7 @@ export const createPicker = (games: readonly Game[]): Picker => ({
   games,
   index: 0,
   speed: 0,
-  trim: false,
+  trim: true,
 });
 
 /** Up and down wrap round the list. */
@@ -36,12 +36,12 @@ export const stepSpeed = (p: Picker, delta: number): Picker => ({
 
 export const toggleTrim = (p: Picker): Picker => ({ ...p, trim: !p.trim });
 
-/** '?game=<ref>&speed=8&trim' for the game under the cursor, or null with no games. */
+/** '?game=<ref>&speed=8&trim=0' for the game under the cursor, or null with no games. */
 export const startSearch = (p: Picker): string | null => {
   const game = p.games[p.index];
   if (!game) return null;
   const speed = SPEEDS[p.speed]!;
-  return `?game=${encodeURIComponent(game.ref)}${speed === 1 ? '' : `&speed=${speed}`}${p.trim ? '&trim' : ''}`;
+  return `?game=${encodeURIComponent(game.ref)}${speed === 1 ? '' : `&speed=${speed}`}${p.trim ? '' : '&trim=0'}`;
 };
 
 const STAGE: Record<Game['stage'], string> = {
@@ -61,4 +61,4 @@ export const windowStart = (index: number, count: number, rows: number): number 
   Math.max(0, Math.min(index - Math.floor(rows / 2), count - rows));
 
 export const paceLine = (p: Picker): string =>
-  `left/right  pace x${SPEEDS[p.speed]}      T  dead time ${p.trim ? 'cut' : 'kept'}`;
+  `left/right  pace x${SPEEDS[p.speed]}      T  down time ${p.trim ? 'short' : 'in full'}`;

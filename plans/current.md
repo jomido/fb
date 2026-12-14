@@ -268,16 +268,29 @@ waits for a Pixi filter (its own slice).
       draws it into a Pixi texture behind the HUD, on the session's
       speed; keys minus and plus zoom (help lists them); HUD reflowed
       (2026-12-14)
-- [ ] Jon's look at the live game: S3 covers the three items below,
-      seen in still frames only so far
-- [ ] Draw each play from its strip at 16 px per yard, with the camera
+- [x] Jon's look at the live game (2026-12-14: snaps were dropped,
+      fixed; downs the field cannot draw are marked by a celebration)
+- [x] Draw each play from its strip at 16 px per yard, with the camera
       on the ball (fitting every player when it can) and pointers for
-      players out of sight (the Downs page does both)
-- [ ] Markers at 5 and 8 px per yard follow the same strip
-- [ ] The strip runs on the timeline's live span, then the whistle
-- [ ] Between downs and in breaks: what the field shows (to judge with
-      Jon once S3 runs)
-- [ ] The carrier's glow as a Pixi filter
+      players out of sight (the Downs page does both) (2026-12-14)
+- [x] Markers at 5 and 8 px per yard follow the same strip (2026-12-14)
+- [x] The strip runs on the timeline's live span, then the whistle
+      (2026-12-14: measured on 2019_18_MIN_NO, every drawn down's whistle
+      lands with its text; a no-play foul's text lands at its snap)
+- [ ] Between downs and in breaks (Jon, 2026-12-14): down time is shown
+      for what it is, and shortened by kind in the session (not the
+      build); the clock is stopped through every cut, so it stays true.
+  - [x] D1 every stop is one period of down time with a kind (stated
+        break, else the stop's reason; a guessed TV break names only an
+        unknown stop), sent as `downtime` start and end; each session
+        cuts each period to 10 s (`pacing.DOWNTIME_MAX`) out of its
+        middle, keeping the second before the snap; short by default,
+        T for full length; the HUD names it (2026-12-14)
+  - [ ] D2 a clear label over the field for the down time under way
+  - [ ] D3 players walk off the pile and mill around the new spot
+  - [ ] D4 the max holds in real seconds at x2, x4... (scaled by speed,
+        remapped on a speed change)
+- [x] The carrier's glow in the game (2026-12-14: a sprite, not a filter)
 
 ### Later
 
@@ -673,3 +686,15 @@ waits for a Pixi filter (its own slice).
   good). Its known types are now a Record over the schema's, and a test
   checks every type in openapi.json parses. Watched live over CDP in a
   second stack: runs play, the fumble celebrates.
+- 2026-12-14: the carrier's glow in the live game. gfx/glow.ts holds the
+  glow the lab drew (pure: RGBA at a scale, the breath); field.ts lays it
+  on an added sprite whose texture is at the stage's whole-number scale,
+  so it lands on device pixels as the lab's does. Simpler than a filter,
+  and the same look. Seen live in a second stack.
+- 2026-12-14: D1, down time by kind. build v11: `downtime_of` names each
+  stop; DowntimeMoment and the `downtime` message replace breaks on the
+  wire (the timeline keeps `breaks`). pacing.shorten replaces trim_map's
+  40 s cap. 2019_18_MIN_NO at 10 s a stop: 80 min, from 197.
+  A build in an older shape no longer reads (its `break` moments): the
+  server crashed at start resuming a session on one. reads.readable now
+  skips it (the session is gone; the game needs `fb build --all`).

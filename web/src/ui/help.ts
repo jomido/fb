@@ -28,7 +28,7 @@ export const PICKER_HELP: readonly HelpSection[] = [
     lines: [
       { keys: 'up / down   W / S', does: 'choose a game' },
       { keys: 'left / right   A / D', does: 'pace: x1 to x64' },
-      { keys: 'T', does: 'cut dead time (stoppages over 40s)' },
+      { keys: 'T', does: 'play down time in full (else each stop is cut to 10s)' },
       { keys: 'enter / space / click', does: 'watch it' },
       TOGGLE,
     ],

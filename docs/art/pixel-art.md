@@ -23,7 +23,7 @@ Baseline reference: Mopan, _How to Make Real Pixel Art Games with AI_ (Dec 2026)
 
 **Exceptions, by name** (each with its reason):
 
-- **The ball carrier's glow** (Jon, 2026-12-13): whoever has the ball is enshrined in a 1 px gold halo (art, palette, alpha 0 or 1) under a soft glow at device resolution that breathes once a second. The glow breaks Alpha and Avoid on purpose: who has the ball must never be missed. Nothing else glows. `players/possession.ts` (halo), `lab/compose.ts` `createGlow` (glow; a Pixi filter in the game).
+- **The ball carrier's glow** (Jon, 2026-12-13): whoever has the ball is enshrined in a 1 px gold halo (art, palette, alpha 0 or 1) under a soft glow at device resolution that breathes once a second. The glow breaks Alpha and Avoid on purpose: who has the ball must never be missed. Nothing else glows. `players/possession.ts` (halo), `gfx/glow.ts` (glow, worked out per halo drawing; the lab lays it on a canvas, the game's `ecs/systems/field.ts` on a sprite at the stage's scale).
 - **The zoom cut's dither is screen-anchored** (2026-12-13): it belongs to the cut between two drawings of the world, not to anything in it, so it does not crawl with anything. `gfx/dither.ts`.
 
 ## Projections

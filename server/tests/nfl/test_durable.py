@@ -56,7 +56,9 @@ def test_a_restart_plays_through_the_downtime(engine: Engine) -> None:
     selected(engine)
     wall = Wall()
     with server(engine, wall) as c:
-        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 2}).json()["id"]
+        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 2, "trim": False}).json()[
+            "id"
+        ]
         wall.at = 10.0  # game-second 20 at 2x: the start and the kickoff
         wait_for(c, sid, emitted=2)
     with Session(engine) as db:
@@ -76,7 +78,9 @@ def test_a_speed_change_keeps_the_position_across_a_restart(engine: Engine) -> N
     selected(engine)
     wall = Wall()
     with server(engine, wall) as c:
-        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 2}).json()["id"]
+        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 2, "trim": False}).json()[
+            "id"
+        ]
         wall.at = 10.0
         wait_for(c, sid, emitted=2)
         assert c.patch(f"/api/sessions/{sid}", json={"speed": 8}).json()["speed"] == 8
@@ -91,7 +95,9 @@ def test_an_ended_session_can_still_be_joined_after_a_restart(engine: Engine) ->
     selected(engine)
     wall = Wall()
     with server(engine, wall) as c:
-        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 64}).json()["id"]
+        sid = c.post("/api/sessions", json={"game": "ref123", "speed": 64, "trim": False}).json()[
+            "id"
+        ]
         wall.at = END / 64 + 1
         wait_for(c, sid, emitted=PLAYS, ended=True)
     wall.at += 1000
@@ -108,7 +114,7 @@ def test_watchers_coming_and_going_change_nothing(engine: Engine) -> None:
     selected(engine)
     wall = Wall()
     with server(engine, wall) as c:
-        sid = c.post("/api/sessions", json={"game": "ref123"}).json()["id"]
+        sid = c.post("/api/sessions", json={"game": "ref123", "trim": False}).json()["id"]
         for _ in range(3):
             with c.websocket_connect("/api/ws") as ws:
                 ws.receive_json()
@@ -122,3 +128,24 @@ def test_watchers_coming_and_going_change_nothing(engine: Engine) -> None:
 def test_unknown_session(engine: Engine) -> None:
     with server(engine, Wall()) as c:
         assert c.get("/api/sessions/nope").status_code == 404
+
+
+def test_a_session_on_a_build_in_an_older_shape_is_skipped_not_fatal(engine: Engine) -> None:
+    from sqlmodel import select
+
+    from fb.nfl.models import BuiltGame
+
+    selected(engine)
+    wall = Wall()
+    with server(engine, wall) as c:
+        sid = c.post("/api/sessions", json={"game": "ref123"}).json()["id"]
+    with Session(engine) as db:  # the build, as an older version wrote it
+        row = db.exec(select(BuiltGame)).one()
+        old = dict(row.timeline)
+        old["moments"] = [*old["moments"], {"kind": "break", "at": 0, "brk": "tv"}]
+        row.timeline = old
+        db.add(row)
+        db.commit()
+    with server(engine, wall) as c:  # starts, and says the session is gone
+        assert c.get(f"/api/sessions/{sid}").status_code == 404
+        assert c.post("/api/sessions", json={"game": "ref123"}).status_code == 404

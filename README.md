@@ -53,7 +53,7 @@ change the method (`server/src/fb/nfl/build.py`, bump `VERSION`), then `fb build
 and every command migrates it to head first.
 
 Watch one live: with `vp run dev` up, open `http://localhost:5173` and pick a game (up/down, left/right
-for pace, T to cut dead time, Enter; `?` or the corner button lists every key). That starts a session at `?session=<id>`, which anyone can open to
+for pace, T to play down time in full (each stop is cut to 10 s otherwise), Enter; `?` or the corner button lists every key). That starts a session at `?session=<id>`, which anyone can open to
 join it; `fb selected` also prints each game's direct `?game=<ref>` link.
 A session's position depends only on when it started and its speed, so the server plays through its own
 downtime; it only ever sends what has happened, and every join gets the whole game so far.

@@ -85,7 +85,7 @@ class DownOut(BaseModel):
 class SessionIn(BaseModel):
     game: str  # a GameOut.ref
     speed: float = 1.0
-    trim: bool = False
+    trim: bool = True  # down time shortened (pacing.shorten); False plays it in full
 
 
 class SessionPatch(BaseModel):

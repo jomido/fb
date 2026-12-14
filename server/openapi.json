@@ -132,100 +132,6 @@
         "title": "Block",
         "type": "object"
       },
-      "BreakEvent": {
-        "properties": {
-          "kind": {
-            "enum": [
-              "halftime",
-              "quarter",
-              "timeout",
-              "two_minute_warning",
-              "review",
-              "injury",
-              "suspension",
-              "tv"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "session": {
-            "title": "Session",
-            "type": "string"
-          },
-          "side": {
-            "anyOf": [
-              {
-                "enum": [
-                  "home",
-                  "away"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Side"
-          },
-          "started": {
-            "title": "Started",
-            "type": "boolean"
-          },
-          "type": {
-            "const": "break",
-            "default": "break",
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "session",
-          "kind",
-          "started"
-        ],
-        "title": "BreakEvent",
-        "type": "object"
-      },
-      "BreakState": {
-        "properties": {
-          "kind": {
-            "enum": [
-              "halftime",
-              "quarter",
-              "timeout",
-              "two_minute_warning",
-              "review",
-              "injury",
-              "suspension",
-              "tv"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "side": {
-            "anyOf": [
-              {
-                "enum": [
-                  "home",
-                  "away"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Side"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "BreakState",
-        "type": "object"
-      },
       "Catch": {
         "properties": {
           "by": {
@@ -416,6 +322,117 @@
           "live"
         ],
         "title": "DownOut",
+        "type": "object"
+      },
+      "DowntimeEvent": {
+        "description": "Down time starting or ending (timeline.Downtime): `key:start`, `key:end`.",
+        "properties": {
+          "key": {
+            "enum": [
+              "incomplete-pass",
+              "out-of-bounds",
+              "score",
+              "change-of-possession",
+              "penalty",
+              "spike",
+              "timeout",
+              "review",
+              "injury",
+              "two-minute-warning",
+              "end-of-quarter",
+              "halftime",
+              "tv-break",
+              "suspension",
+              "clock-reset",
+              "unknown"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Side"
+          },
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          },
+          "type": {
+            "const": "downtime",
+            "default": "downtime",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "key",
+          "started"
+        ],
+        "title": "DowntimeEvent",
+        "type": "object"
+      },
+      "DowntimeState": {
+        "properties": {
+          "key": {
+            "enum": [
+              "incomplete-pass",
+              "out-of-bounds",
+              "score",
+              "change-of-possession",
+              "penalty",
+              "spike",
+              "timeout",
+              "review",
+              "injury",
+              "two-minute-warning",
+              "end-of-quarter",
+              "halftime",
+              "tv-break",
+              "suspension",
+              "clock-reset",
+              "unknown"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Side"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "DowntimeState",
         "type": "object"
       },
       "Drop": {
@@ -2135,8 +2152,8 @@
       "ServerMessage": {
         "discriminator": {
           "mapping": {
-            "break": "#/components/schemas/BreakEvent",
             "clock": "#/components/schemas/ClockEvent",
+            "downtime": "#/components/schemas/DowntimeEvent",
             "error": "#/components/schemas/ErrorMessage",
             "hello": "#/components/schemas/Hello",
             "play": "#/components/schemas/PlayEvent",
@@ -2172,7 +2189,7 @@
             "$ref": "#/components/schemas/ClockEvent"
           },
           {
-            "$ref": "#/components/schemas/BreakEvent"
+            "$ref": "#/components/schemas/DowntimeEvent"
           },
           {
             "$ref": "#/components/schemas/SpeedChanged"
@@ -2216,7 +2233,7 @@
             "type": "number"
           },
           "trim": {
-            "default": false,
+            "default": true,
             "title": "Trim",
             "type": "boolean"
           }
@@ -2230,17 +2247,6 @@
       "SessionJoined": {
         "description": "The whole game so far, never a moment ahead: sent on every join, so a\nclient that fell behind (a reconnect) is simply refreshed in full.",
         "properties": {
-          "brk": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BreakState"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
           "clock": {
             "anyOf": [
               {
@@ -2256,6 +2262,17 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/DownOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "downtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DowntimeState"
               },
               {
                 "type": "null"

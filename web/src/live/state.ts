@@ -15,7 +15,7 @@ type Schemas = components['schemas'];
 export type Team = Schemas['TeamOut'];
 export type Play = Schemas['PlayOut'];
 export type GameClock = Schemas['ClockState'];
-export type BreakNow = Schemas['BreakState'];
+export type DowntimeNow = Schemas['DowntimeState'];
 export type DownOut = Schemas['DownOut'];
 
 /** The down on the field: as the server sent it, and how long ago (session seconds). */
@@ -38,8 +38,8 @@ export type LiveState = {
   /** The game clock as of now: the server says when it starts and stops; it
    * counts down here in between (`tick`). */
   readonly clock: GameClock | null;
-  /** A break under way (halftime, a timeout...), or null. */
-  readonly brk: BreakNow | null;
+  /** Down time under way (a timeout, halftime, an incomplete pass...), or null. */
+  readonly downtime: DowntimeNow | null;
   readonly homeTimeouts: number | null;
   readonly awayTimeouts: number | null;
   readonly speed: number;
@@ -65,7 +65,7 @@ export const EMPTY: LiveState = {
   awayScore: 0,
   last: null,
   clock: null,
-  brk: null,
+  downtime: null,
   homeTimeouts: null,
   awayTimeouts: null,
   speed: 1,
@@ -109,7 +109,7 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
         speed: session.speed,
         ended: session.ended,
         clock: message.clock ?? null,
-        brk: message.brk ?? null,
+        downtime: message.downtime ?? null,
         down: message.down ? { out: message.down, age: 0 } : null,
         drawn: drawnOf(message.down) ?? drawnOf(message.drawn),
       };
@@ -130,10 +130,11 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
       const { qtr, clock, running } = message;
       return { ...state, clock: { qtr, clock, running } };
     }
-    case 'break': {
+    case 'downtime': {
       if (message.session !== state.session) return state;
-      if (message.started) return { ...state, brk: { kind: message.kind, side: message.side } };
-      return state.brk?.kind === message.kind ? { ...state, brk: null } : state;
+      const { key, side } = message;
+      if (message.started) return { ...state, downtime: { key, side } };
+      return state.downtime?.key === key ? { ...state, downtime: null } : state;
     }
     case 'speed':
       return message.session === state.session ? { ...state, speed: message.speed } : state;
@@ -142,7 +143,7 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
         ? {
             ...state,
             ended: true,
-            brk: null,
+            downtime: null,
             clock: state.clock && { ...state.clock, running: false },
           }
         : state;
@@ -225,29 +226,45 @@ export const situationLine = (s: LiveState): string => {
   return parts.join('  ');
 };
 
-/** 'Halftime', 'Timeout DRV', 'Two-minute warning'... or '' with no break on. */
-export const breakLine = (s: LiveState): string => {
-  const b = s.brk;
-  if (!b || s.ended) return '';
-  switch (b.kind) {
-    case 'halftime':
-      return 'Halftime';
-    case 'quarter':
-      return s.clock ? `End of ${quarterText(s.clock.qtr)}` : 'End of quarter';
+/** What the down time under way is: 'Incomplete pass', 'Timeout DRV', 'Halftime'... or ''. */
+export const downtimeLine = (s: LiveState): string => {
+  const d = s.downtime;
+  if (!d || s.ended) return '';
+  switch (d.key) {
+    case 'incomplete-pass':
+      return 'Incomplete pass';
+    case 'out-of-bounds':
+      return 'Out of bounds';
+    case 'score':
+      return 'Score';
+    case 'change-of-possession':
+      return 'Change of possession';
+    case 'penalty':
+      return 'Penalty';
+    case 'spike':
+      return 'Spike';
     case 'timeout': {
-      const team = b.side === 'home' ? s.home : b.side === 'away' ? s.away : null;
+      const team = d.side === 'home' ? s.home : d.side === 'away' ? s.away : null;
       return team ? `Timeout ${team.abbr}` : "Officials' timeout";
     }
-    case 'two_minute_warning':
-      return 'Two-minute warning';
     case 'review':
       return 'Under review';
     case 'injury':
       return 'Injury timeout';
+    case 'two-minute-warning':
+      return 'Two-minute warning';
+    case 'end-of-quarter':
+      return s.clock ? `End of ${quarterText(s.clock.qtr)}` : 'End of quarter';
+    case 'halftime':
+      return 'Halftime';
+    case 'tv-break':
+      return 'TV break';
     case 'suspension':
       return 'Weather delay';
-    case 'tv':
-      return 'TV break';
+    case 'clock-reset':
+      return 'Clock reset';
+    case 'unknown':
+      return 'Clock stopped';
   }
 };
 

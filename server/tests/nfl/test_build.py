@@ -6,10 +6,9 @@ from typing import Any
 import pytest
 
 from fb.nfl import build, capture, transform
-from fb.nfl.build import trim_map
 from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import Franchise, Play
-from fb.nfl.timeline import BreakMoment, ClockMoment, PlayMoment, Timeline
+from fb.nfl.timeline import ClockMoment, DowntimeMoment, PlayMoment, Timeline
 from tests.nfl.fixtures import GAME, T0, iso, pbp_rows, schedule_row, timeline
 
 Row = dict[str, Any]
@@ -93,12 +92,13 @@ def test_stop_reasons() -> None:
     }  # fmt: skip
 
 
-def test_moments_are_ordered_and_breaks_frame_the_clock() -> None:
+def test_moments_are_ordered_and_down_time_frames_the_clock() -> None:
     moments = timeline().moments
     assert [m.at for m in moments] == sorted(m.at for m in moments)
     at_256 = [m for m in moments if m.at == 256]
     assert isinstance(at_256[0], ClockMoment) and not at_256[0].running
-    assert isinstance(at_256[-1], BreakMoment) and at_256[-1].started
+    assert isinstance(at_256[-1], DowntimeMoment) and at_256[-1].started
+    assert (at_256[-1].key, at_256[-1].side) == ("timeout", "home")
     plays = [m.play for m in moments if isinstance(m, PlayMoment)]
     assert plays == list(range(len(timeline().plays)))
 
@@ -165,11 +165,34 @@ def test_the_clock_cannot_beat_real_time() -> None:
         build.gap(a, b, warn=False)
 
 
-def test_trim_cuts_long_stops_to_the_cap() -> None:
-    cut = trim_map([(10, 100), (200, 230), (300, 400)], 40)
-    assert [cut(t) for t in (0, 10, 50, 100, 120, 230, 300, 340, 400, 410)] == [
-        0, 10, 50, 50, 70, 180, 250, 290, 290, 300,
-    ]  # fmt: skip
+def test_each_stop_is_one_period_of_down_time_named_for_what_it_was() -> None:
+    t = timeline()
+    assert [(d.start, d.end) for d in t.downtime] == [(s.start, s.end) for s in t.stops]
+    keys = [(d.key, d.side) for d in t.downtime]
+    assert ("timeout", "home") in keys and ("timeout", "away") in keys
+    assert {k for k, _ in keys} >= {
+        "change-of-possession", "score", "incomplete-pass", "penalty", "end-of-quarter",
+        "two-minute-warning", "halftime",
+    }  # fmt: skip
+
+
+def test_a_stated_break_names_its_stop_and_a_guessed_tv_break_only_an_unknown_one() -> None:
+    from fb.nfl.timeline import Break, Stop
+
+    stops = [
+        Stop(qtr=1, start=0, end=100, reason="score"),
+        Stop(qtr=1, start=200, end=300, reason="unknown"),
+        Stop(qtr=1, start=400, end=450, reason="timeout", side="away"),
+        Stop(qtr=2, start=500, end=600, reason="foul"),
+    ]
+    breaks = [
+        Break(kind="tv", start=0, end=100, inferred=True),
+        Break(kind="tv", start=200, end=300, inferred=True),
+        Break(kind="timeout", start=400, end=450, side="away"),
+        Break(kind="review", start=520, end=580),
+    ]
+    got = [(d.key, d.side) for d in build.downtime_of(stops, breaks)]
+    assert got == [("score", None), ("tv-break", None), ("timeout", "away"), ("review", None)]
 
 
 def test_a_timeout_after_an_in_bounds_play_owns_the_stop() -> None:

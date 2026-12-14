@@ -29,6 +29,7 @@ import { EXAMPLES } from '../plays/examples';
 import { HZ } from '../plays/strip';
 import { type Halo, ZOOMS, type Zoom, createDownView } from '../plays/view';
 import { TEAM_COLOURS } from '../teams/colours';
+import { breathAt } from '../gfx/glow';
 import { createGlow, createScreen } from './compose';
 import { ART, css, el, link } from './dom';
 
@@ -249,7 +250,7 @@ const drawDowns = (
     screen.put();
     // The glow breathes once a second, on the strip's ticks; in a cut, the nearer level's.
     const at = cut && p < 0.5 ? cut.from : zoom;
-    glow.draw(glows.get(at) ?? null, 0.5 + 0.5 * Math.sin((tick / HZ) * Math.PI * 2));
+    glow.draw(glows.get(at) ?? null, breathAt(tick));
   };
   const zoomTo = (next: Zoom): void => {
     if (next === zoom) return;

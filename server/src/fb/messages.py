@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from fb.nfl.timeline import BreakKind
+from fb.nfl.timeline import DowntimeKind
 from fb.nfl.wire import DownOut, PlayerOut, PlayOut, SessionOut, Side
 
 
@@ -35,8 +35,8 @@ class ClockState(BaseModel):
     running: bool
 
 
-class BreakState(BaseModel):
-    kind: BreakKind
+class DowntimeState(BaseModel):
+    key: DowntimeKind
     side: Side | None = None
 
 
@@ -49,7 +49,7 @@ class SessionJoined(BaseModel):
     roster: list[PlayerOut]
     plays: list[PlayOut]
     clock: ClockState | None = None
-    brk: BreakState | None = None  # a break under way
+    downtime: DowntimeState | None = None  # down time under way
     down: DownOut | None = None  # the latest down sent: under way, or its end held
     drawn: DownOut | None = None  # when `down` has no call, the latest down that has
 
@@ -64,10 +64,12 @@ class ClockEvent(BaseModel):
     running: bool
 
 
-class BreakEvent(BaseModel):
-    type: Literal["break"] = "break"
+class DowntimeEvent(BaseModel):
+    """Down time starting or ending (timeline.Downtime): `key:start`, `key:end`."""
+
+    type: Literal["downtime"] = "downtime"
     session: str
-    kind: BreakKind
+    key: DowntimeKind
     side: Side | None = None
     started: bool
 
@@ -125,7 +127,7 @@ ServerMessage = Annotated[
     | PlayEvent
     | SnapEvent
     | ClockEvent
-    | BreakEvent
+    | DowntimeEvent
     | SpeedChanged
     | SessionEnded
     | ErrorMessage,

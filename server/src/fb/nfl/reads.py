@@ -1,5 +1,6 @@
 """Imperative shell: load what clients and sessions need from the DB."""
 
+from pydantic import ValidationError
 from sqlmodel import Session, col, select
 
 from fb.nfl.live import game_out
@@ -41,9 +42,19 @@ def current_build(session: Session, ref: str) -> tuple[int, Timeline] | None:
     row = latest_build(session, game.game_id)
     if row is None or row.id is None:
         return None
-    return row.id, Timeline.model_validate(row.timeline)
+    timeline = readable(row)
+    return (row.id, timeline) if timeline else None
 
 
 def build_by_id(session: Session, built_id: int) -> Timeline | None:
     row = session.get(BuiltGame, built_id)
-    return Timeline.model_validate(row.timeline) if row else None
+    return readable(row) if row else None
+
+
+def readable(row: BuiltGame) -> Timeline | None:
+    """A build's timeline, or None when it was built in a shape this code no
+    longer reads (an older VERSION: `fb build --all` makes it current)."""
+    try:
+        return Timeline.model_validate(row.timeline)
+    except ValidationError:
+        return None

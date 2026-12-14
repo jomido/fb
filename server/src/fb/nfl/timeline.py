@@ -4,7 +4,13 @@ Every `at` is seconds of real broadcast time from the opening kickoff, at
 speed 1, untrimmed. The clock is a list of spans when it ran; between spans it
 was stopped, and each stop has a reason; a reset jumps it back while stopped.
 `moments` is what a session sends, in order: plays (at the whistle), clock
-starts, stops and resets, and breaks.
+starts, stops and resets, and down time starting and ending.
+
+**Down time** is every stretch with the clock stopped (a `Stop`), each one
+period of one kind (`DowntimeKind`): a break the record states (a timeout, a
+review...) names it, else the stop's own reason; an inferred TV break names
+only a stop whose reason is unknown. A session shortens each period
+(pacing.shorten); the build keeps them whole.
 """
 
 from typing import Annotated, Literal
@@ -21,6 +27,12 @@ StopReason = Literal[
 ]  # fmt: skip
 BreakKind = Literal[
     "halftime", "quarter", "timeout", "two_minute_warning", "review", "injury", "suspension", "tv",
+]  # fmt: skip
+
+DowntimeKind = Literal[
+    "incomplete-pass", "out-of-bounds", "score", "change-of-possession", "penalty", "spike",
+    "timeout", "review", "injury", "two-minute-warning", "end-of-quarter", "halftime",
+    "tv-break", "suspension", "clock-reset", "unknown",
 ]  # fmt: skip
 
 
@@ -86,15 +98,27 @@ class ClockMoment(BaseModel):
     running: bool
 
 
-class BreakMoment(BaseModel):
-    kind: Literal["break"] = "break"
+class Downtime(BaseModel):
+    """One stretch of down time: a stop, by what it was."""
+
+    key: DowntimeKind
+    start: float
+    end: float
+    qtr: int
+    side: Side | None = None  # who called it, for timeouts
+
+
+class DowntimeMoment(BaseModel):
+    kind: Literal["downtime"] = "downtime"
     at: float
-    brk: BreakKind
+    key: DowntimeKind
     side: Side | None = None
-    started: bool
+    started: bool  # its start, or its end
 
 
-Moment = Annotated[PlayMoment | SnapMoment | ClockMoment | BreakMoment, Field(discriminator="kind")]
+Moment = Annotated[
+    PlayMoment | SnapMoment | ClockMoment | DowntimeMoment, Field(discriminator="kind")
+]
 
 
 class Timeline(BaseModel):
@@ -107,5 +131,6 @@ class Timeline(BaseModel):
     resets: list[ClockReset] = []
     stops: list[Stop]
     breaks: list[Break]
+    downtime: list[Downtime] = []
     warnings: list[str]
     end: float  # the last moment

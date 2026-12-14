@@ -1,10 +1,18 @@
 """Sessions in fake time: position from real time alone, moments sent as they fall due."""
 
 import asyncio
+from itertools import pairwise
 
 import pytest
 
-from fb.messages import BreakEvent, ClockEvent, PlayEvent, ServerMessage, SessionEnded, SnapEvent
+from fb.messages import (
+    ClockEvent,
+    DowntimeEvent,
+    PlayEvent,
+    ServerMessage,
+    SessionEnded,
+    SnapEvent,
+)
 from fb.nfl import sessions
 from fb.nfl.build import SNAP_LEAD
 from fb.nfl.timeline import SnapMoment
@@ -54,7 +62,7 @@ def test_moments_go_out_on_time_then_the_session_ends() -> None:
     assert sent[:2] == [(round(6 / 64, 3), 1), (round(45 / 64, 3), 2)]
     assert isinstance(t.log[-1][1], SessionEnded) and s.ended
     kinds = {type(m) for _, m in t.log}
-    assert {ClockEvent, BreakEvent, PlayEvent, SnapEvent, SessionEnded} == kinds
+    assert {ClockEvent, DowntimeEvent, PlayEvent, SnapEvent, SessionEnded} == kinds
 
 
 def test_a_down_goes_out_before_its_snap_and_its_play_at_the_whistle() -> None:
@@ -97,11 +105,12 @@ def test_joined_reads_the_clock_and_any_break_now() -> None:
     assert [p.seq for p in early.plays] == [0, 1, 2]
     assert early.clock is not None
     assert (early.clock.clock, early.clock.running) == (880.0, True)
-    assert early.brk is None
+    assert early.downtime is None
 
     s = new(now=300.0)
     mid = sessions.joined(s, 300.0)  # the home timeout, 256-330
-    assert mid.brk is not None and (mid.brk.kind, mid.brk.side) == ("timeout", "home")
+    assert mid.downtime is not None
+    assert (mid.downtime.key, mid.downtime.side) == ("timeout", "home")
     assert mid.clock is not None and (mid.clock.clock, mid.clock.running) == (840.0, False)
     assert mid.plays[-1].kind == "timeout"
 
@@ -135,10 +144,27 @@ def test_speed_change_mid_run() -> None:
     assert plays(t.log)[:2] == [(6.0, 1), (26.25, 2)]
 
 
-def test_trim_cuts_long_stops() -> None:
-    trimmed = new(trim=True)
-    assert trimmed.ats[-1] < TIMELINE.end - 1000  # halftime alone gives back 740
-    assert trimmed.ats == sorted(trimmed.ats)
+def test_shortened_down_time_lasts_at_most_its_kinds_max() -> None:
+    from fb.nfl import pacing
+    from fb.nfl.timeline import ClockMoment, DowntimeMoment
+
+    s = new(trim=True)
+    assert s.ats == sorted(s.ats)
+    whole = sum(d.end - d.start for d in TIMELINE.downtime)
+    kept = sum(min(d.end - d.start, pacing.DOWNTIME_MAX[d.key]) for d in TIMELINE.downtime)
+    assert s.ats[-1] == pytest.approx(TIMELINE.end - whole + kept)
+    began: dict[str, float] = {}
+    for at, m in zip(s.ats, TIMELINE.moments, strict=True):
+        if isinstance(m, DowntimeMoment) and m.started:
+            began[m.key] = at
+        elif isinstance(m, DowntimeMoment):
+            assert at - began.pop(m.key) <= pacing.DOWNTIME_MAX[m.key] + 1e-9
+    # Nothing is cut while the clock runs: every span lasts as built.
+    clocks = [(at, m) for at, m in zip(s.ats, TIMELINE.moments, strict=True)
+              if isinstance(m, ClockMoment)]  # fmt: skip
+    for (a, m), (b, n) in pairwise(clocks):
+        if m.running and not n.running:
+            assert b - a == pytest.approx(n.at - m.at)
 
 
 def test_eviction_drops_oldest_ended() -> None:

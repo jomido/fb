@@ -1,6 +1,6 @@
 /**
  * What the bare URL shows: the selected games, up/down to choose, left/right
- * for pace, T to cut dead time, Enter to watch (or click a game), ? for help.
+ * for pace, T for down time in full, Enter to watch (or click a game), ? for help.
  * Starting a game is the shell's `start(search)`, which navigates.
  */
 

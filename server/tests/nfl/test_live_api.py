@@ -49,7 +49,9 @@ def test_unknown_game_and_session(live_client: TestClient) -> None:
 
 
 def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: Wall) -> None:
-    created = live_client.post("/api/sessions", json={"game": "ref123", "speed": 1}).json()
+    created = live_client.post(
+        "/api/sessions", json={"game": "ref123", "speed": 1, "trim": False}
+    ).json()
     sid = created["id"]
     plays = len(timeline().plays)
     assert created["plays_total"] == plays and created["game"]["ref"] == "ref123"
@@ -62,11 +64,19 @@ def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: W
         # At game-second 0: only the game start. The clock reads 15:00, stopped.
         assert [p["seq"] for p in joined["plays"]] == [0]
         assert joined["clock"] == {"qtr": 1, "clock": 900.0, "running": False}
-        assert joined["brk"] is None
+        # Down time before the kickoff: the join carries it.
+        assert joined["downtime"] == {"key": "change-of-possession", "side": None}
         assert len(joined["roster"]) >= 3
 
         wall.at = 50.0
-        kickoff, snap, start, run = (ws.receive_json() for _ in range(4))
+        got = [ws.receive_json() for _ in range(5)]
+        # The kickoff; the run goes out, down time ends at its snap, and the clock starts.
+        assert [m["type"] for m in got] == ["play", "snap", "downtime", "clock", "play"]
+        assert got[2] == {
+            "type": "downtime", "session": sid, "key": "change-of-possession", "side": None,
+            "started": False,
+        }  # fmt: skip
+        kickoff, snap, _, start, run = got
         assert kickoff["type"] == "play" and kickoff["play"]["kind"] == "kick_off"
         assert start == {"type": "clock", "session": sid, "qtr": 1, "clock": 900.0, "running": True}
         # The run goes out as it is snapped, with its call; its play lands at the whistle.
@@ -78,16 +88,16 @@ def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: W
 
         wall.at = timeline().end + 1
         at_start = sum(1 for m in timeline().moments if m.at == 0)
-        rest = len(timeline().moments) - at_start - 4
+        rest = len(timeline().moments) - at_start - 5
         seen = [ws.receive_json() for _ in range(rest + 1)]
         assert seen[-1] == {"type": "session_ended", "session": sid}
-        assert {m["type"] for m in seen} == {"play", "snap", "clock", "break", "session_ended"}
+        assert {m["type"] for m in seen} == {"play", "snap", "clock", "downtime", "session_ended"}
 
     assert live_client.get(f"/api/sessions/{sid}").json()["ended"] is True
 
 
 def test_speed_change_is_broadcast(live_client: TestClient) -> None:
-    sid = live_client.post("/api/sessions", json={"game": "ref123"}).json()["id"]
+    sid = live_client.post("/api/sessions", json={"game": "ref123", "trim": False}).json()["id"]
     with live_client.websocket_connect("/api/ws") as ws:
         ws.receive_json()
         ws.send_json({"type": "join", "session": sid})

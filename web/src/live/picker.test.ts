@@ -30,11 +30,12 @@ describe('picker', () => {
     expect(moveCursor(createPicker([]), 1).index).toBe(0);
   });
 
-  it('builds the start URL with pace and trim', () => {
+  it('builds the start URL with pace, down time short unless T', () => {
     let p = createPicker([game('a'), game('b c')]);
     expect(startSearch(p)).toBe('?game=a');
     p = toggleTrim(stepSpeed(stepSpeed(moveCursor(p, 1), 1), 1));
-    expect(startSearch(p)).toBe('?game=b%20c&speed=4&trim');
+    expect(startSearch(p)).toBe('?game=b%20c&speed=4&trim=0');
+    expect(paceLine(p)).toContain('down time in full');
     expect(stepSpeed(p, -10).speed).toBe(0);
     expect(stepSpeed(p, 99).speed).toBe(6);
     expect(paceLine(p)).toContain('x4');

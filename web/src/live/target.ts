@@ -10,7 +10,7 @@ export type Target =
   | { kind: 'session'; id: string }
   | { kind: 'game'; ref: string; speed: number; trim: boolean };
 
-/** Pure. Speed defaults to 1; `trim` is on when present and not '0'. */
+/** Pure. Speed defaults to 1; `trim` (down time shortened) is on unless `trim=0`. */
 export const parseTarget = (search: string): Target | null => {
   const q = new URLSearchParams(search);
   const id = q.get('session');
@@ -18,7 +18,7 @@ export const parseTarget = (search: string): Target | null => {
   const ref = q.get('game');
   if (!ref) return null;
   const speed = Number(q.get('speed') ?? '1');
-  const trim = q.has('trim') && q.get('trim') !== '0';
+  const trim = q.get('trim') !== '0';
   return { kind: 'game', ref, speed: Number.isFinite(speed) && speed > 0 ? speed : 1, trim };
 };
 

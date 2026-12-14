@@ -59,10 +59,12 @@ from fb.nfl.text import describe
 from fb.nfl.timeline import (
     Break,
     BreakKind,
-    BreakMoment,
     ClockMoment,
     ClockReset,
     ClockSpan,
+    Downtime,
+    DowntimeKind,
+    DowntimeMoment,
     Moment,
     PlayMoment,
     SnapMoment,
@@ -72,7 +74,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 10
+VERSION = 11
 
 # A down is sent this long before its snap: choreo.ts SET, the 45 ticks a strip
 # shows its players set before the ball moves.
@@ -542,21 +544,6 @@ def check_scores(game: CatalogGame, rows: Sequence[Placed]) -> list[tuple[int, i
     return out
 
 
-def trim_map(stops: Sequence[tuple[float, float]], cap: float) -> Callable[[float], float]:
-    """Broadcast time with every stop longer than `cap` cut to `cap` (dead-time trim)."""
-    long = sorted((s, e) for s, e in stops if e - s > cap)
-
-    def f(t: float) -> float:
-        cut = 0.0
-        for s, e in long:
-            if t <= s + cap:
-                break
-            cut += min(t, e) - (s + cap)
-        return t - cut
-
-    return f
-
-
 def build(
     game: CatalogGame,
     source: list[transform.Row],
@@ -628,7 +615,8 @@ def build(
         for i, r in enumerate(rows)
         if r.play.play_id in plans or (r.kind == "snap" and r.dur > 0)
     }
-    moments = moments_of(rows, spans, breaks, resets, calls)
+    downtime = downtime_of(stops, breaks)
+    moments = moments_of(rows, spans, downtime, resets, calls)
     return Built(
         Timeline(
             version=VERSION,
@@ -640,6 +628,7 @@ def build(
             resets=resets,
             stops=stops,
             breaks=breaks,
+            downtime=downtime,
             warnings=warnings,
             end=max((m.at for m in moments), default=0.0),
         ),
@@ -787,6 +776,55 @@ def clock(
     return spans, resets, stops, breaks, warnings
 
 
+# What a stated break makes its stop; an inferred TV break names only an unknown one.
+BREAK_DOWNTIME: dict[BreakKind, DowntimeKind] = {
+    "halftime": "halftime",
+    "quarter": "end-of-quarter",
+    "timeout": "timeout",
+    "two_minute_warning": "two-minute-warning",
+    "review": "review",
+    "injury": "injury",
+    "suspension": "suspension",
+    "tv": "tv-break",
+}
+# What a stop is by its reason, when no break names it.
+REASON_DOWNTIME: dict[StopReason, DowntimeKind] = {
+    "timeout": "timeout",
+    "foul": "penalty",
+    "score": "score",
+    "incomplete": "incomplete-pass",
+    "out_of_bounds": "out-of-bounds",
+    "change_of_possession": "change-of-possession",
+    "spike": "spike",
+    "review": "review",
+    "injury": "injury",
+    "two_minute_warning": "two-minute-warning",
+    "quarter_end": "end-of-quarter",
+    "halftime": "halftime",
+    "suspension": "suspension",
+    "clock_reset": "clock-reset",
+    "unknown": "unknown",
+}
+
+
+def downtime_of(stops: Sequence[Stop], breaks: Sequence[Break]) -> list[Downtime]:
+    """Each stop as one period of down time, named by the break the record
+    states inside it, else by its reason; an inferred TV break names a stop
+    only when its reason is unknown (a score is a fact, a commercial a guess)."""
+    out: list[Downtime] = []
+    for s in stops:
+        inside = [b for b in breaks if b.start < s.end and b.end > s.start]
+        stated = [b for b in inside if not b.inferred]
+        key = REASON_DOWNTIME[s.reason]
+        side = s.side
+        if stated:
+            key, side = BREAK_DOWNTIME[stated[0].kind], stated[0].side or side
+        elif inside and s.reason == "unknown":
+            key = BREAK_DOWNTIME[inside[0].kind]
+        out.append(Downtime(key=key, start=s.start, end=s.end, qtr=s.qtr, side=side))
+    return out
+
+
 def players(
     game: CatalogGame,
     parts: Sequence[PlayParticipant],
@@ -817,12 +855,13 @@ def players(
 def moments_of(
     rows: Sequence[Placed],
     spans: Sequence[ClockSpan],
-    breaks: Sequence[Break],
+    downtime: Sequence[Downtime],
     resets: Sequence[ClockReset] = (),
     calls: Mapping[int, PlayCall | None] | None = None,
 ) -> list[Moment]:
-    """What a session sends, in order. At one instant: breaks end, the clock
-    changes, plays land, downs are about to be snapped, then breaks start.
+    """What a session sends, in order. At one instant: down time ends, the
+    clock changes, plays land, downs are about to be snapped, then down time
+    starts.
     A down in `calls` (by row) is sent SNAP_LEAD before its snap, never before
     the play ahead of it lands; its call is None when it is not drawn."""
     ranked: list[tuple[float, float, Moment]] = []
@@ -861,9 +900,9 @@ def moments_of(
             )
         ranked.append((s.end, 1, ClockMoment(at=0, qtr=s.qtr, clock=s.clock_to, running=False)))
         last = s
-    for b in breaks:
-        ranked.append((b.start, 3, BreakMoment(at=0, brk=b.kind, side=b.side, started=True)))
-        ranked.append((b.end, 0, BreakMoment(at=0, brk=b.kind, side=b.side, started=False)))
+    for d in downtime:
+        ranked.append((d.start, 3, DowntimeMoment(at=0, key=d.key, side=d.side, started=True)))
+        ranked.append((d.end, 0, DowntimeMoment(at=0, key=d.key, side=d.side, started=False)))
     ranked.sort(key=lambda x: (x[0], x[1]))
     out: list[Moment] = []
     for at, _, m in ranked:

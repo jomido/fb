@@ -6,7 +6,7 @@ import {
   EMPTY,
   type LiveState,
   applyMessage,
-  breakLine,
+  downtimeLine,
   feedLines,
   scoreLine,
   situationLine,
@@ -96,7 +96,7 @@ export const liveSystem = (
           dots.rect(d.x, 0, 3, 2).fill(d.used ? DOT_COLORS.used : DOT_COLORS.left);
       });
       paint('situation', situationLine(state), situation.set);
-      paint('pause', breakLine(state), pause.set);
+      paint('pause', downtimeLine(state), pause.set);
       paint('feed', `${state.session}:${state.lastSeq}:${state.feed.length}`, () =>
         feed.set(feedLines(m5x7, state.feed, feedWidth, feedRows).join('\n')),
       );

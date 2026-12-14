@@ -198,41 +198,6 @@ export interface components {
              */
             on: string | null;
         };
-        /** BreakEvent */
-        BreakEvent: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "halftime" | "quarter" | "timeout" | "two_minute_warning" | "review" | "injury" | "suspension" | "tv";
-            /** Session */
-            session: string;
-            /**
-             * Side
-             * @default null
-             */
-            side: ("home" | "away") | null;
-            /** Started */
-            started: boolean;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "break";
-        };
-        /** BreakState */
-        BreakState: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "halftime" | "quarter" | "timeout" | "two_minute_warning" | "review" | "injury" | "suspension" | "tv";
-            /**
-             * Side
-             * @default null
-             */
-            side: ("home" | "away") | null;
-        };
         /** Catch */
         Catch: {
             /** By */
@@ -303,6 +268,44 @@ export interface components {
             qtr: number | null;
             /** Seq */
             seq: number;
+        };
+        /**
+         * DowntimeEvent
+         * @description Down time starting or ending (timeline.Downtime): `key:start`, `key:end`.
+         */
+        DowntimeEvent: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "incomplete-pass" | "out-of-bounds" | "score" | "change-of-possession" | "penalty" | "spike" | "timeout" | "review" | "injury" | "two-minute-warning" | "end-of-quarter" | "halftime" | "tv-break" | "suspension" | "clock-reset" | "unknown";
+            /** Session */
+            session: string;
+            /**
+             * Side
+             * @default null
+             */
+            side: ("home" | "away") | null;
+            /** Started */
+            started: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "downtime";
+        };
+        /** DowntimeState */
+        DowntimeState: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "incomplete-pass" | "out-of-bounds" | "score" | "change-of-possession" | "penalty" | "spike" | "timeout" | "review" | "injury" | "two-minute-warning" | "end-of-quarter" | "halftime" | "tv-break" | "suspension" | "clock-reset" | "unknown";
+            /**
+             * Side
+             * @default null
+             */
+            side: ("home" | "away") | null;
         };
         /** Drop */
         Drop: {
@@ -903,7 +906,7 @@ export interface components {
             /** T */
             t: number;
         };
-        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SnapEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["BreakEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
+        ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SnapEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["DowntimeEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */
         SessionEnded: {
             /** Session */
@@ -925,7 +928,7 @@ export interface components {
             speed: number;
             /**
              * Trim
-             * @default false
+             * @default true
              */
             trim: boolean;
         };
@@ -936,11 +939,11 @@ export interface components {
          */
         SessionJoined: {
             /** @default null */
-            brk: components["schemas"]["BreakState"] | null;
-            /** @default null */
             clock: components["schemas"]["ClockState"] | null;
             /** @default null */
             down: components["schemas"]["DownOut"] | null;
+            /** @default null */
+            downtime: components["schemas"]["DowntimeState"] | null;
             /** @default null */
             drawn: components["schemas"]["DownOut"] | null;
             /** Plays */

@@ -16,10 +16,10 @@ from fastapi import WebSocket
 
 from fb.hub import encode
 from fb.messages import (
-    BreakEvent,
-    BreakState,
     ClockEvent,
     ClockState,
+    DowntimeEvent,
+    DowntimeState,
     PlayEvent,
     ServerMessage,
     SessionEnded,
@@ -28,8 +28,14 @@ from fb.messages import (
     SpeedChanged,
 )
 from fb.nfl import pacing
-from fb.nfl.build import trim_map
-from fb.nfl.timeline import BreakMoment, ClockMoment, Moment, PlayMoment, SnapMoment, Timeline
+from fb.nfl.timeline import (
+    ClockMoment,
+    DowntimeMoment,
+    Moment,
+    PlayMoment,
+    SnapMoment,
+    Timeline,
+)
 from fb.nfl.wire import DownOut, SessionOut
 
 Clock = Callable[[], float]  # real time, in seconds (epoch)
@@ -46,10 +52,10 @@ class LiveSession:
     id: str
     built_id: int
     timeline: Timeline
-    ats: list[float]  # each moment's time in this session (trimmed, or as built)
+    ats: list[float]  # each moment's time in this session (shortened, or as built)
     snaps: dict[int, float]  # a snap moment's snap, by moment index, in session time
     speed: float
-    trim: bool
+    trim: bool  # down time shortened (pacing.shorten)
     origin: float  # real time at which game-second 0 happened, at the current speed
     emitted: int = 0  # moments sent
     ended: bool = False
@@ -63,10 +69,10 @@ class Sessions:
 
 
 def session_clock(timeline: Timeline, trim: bool) -> Callable[[float], float]:
-    """Game seconds to this session's seconds: the same, or with dead time trimmed."""
+    """Game seconds to this session's seconds: the same, or with down time shortened."""
     if not trim:
         return lambda t: t
-    return trim_map([(s.start, s.end) for s in timeline.stops], pacing.TRIM_GAP)
+    return pacing.shorten([(d.start, d.end, pacing.DOWNTIME_MAX[d.key]) for d in timeline.downtime])
 
 
 def session_times(timeline: Timeline, trim: bool) -> list[float]:
@@ -131,7 +137,7 @@ def session_out(s: LiveSession) -> SessionOut:
 
 
 def joined(s: LiveSession, now: float) -> SessionJoined:
-    """Everything so far: the plays, the clock as it reads now, any break under way."""
+    """Everything so far: the plays, the clock as it reads now, any down time under way."""
     moments = sent(s)
     plays = [s.timeline.plays[m.play] for m in moments if isinstance(m, PlayMoment)]
     clock: ClockState | None = None
@@ -142,10 +148,10 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
         if m.running:
             value = max(0.0, m.clock - (position_of(s, now) - s.ats[i]))
         clock = ClockState(qtr=m.qtr, clock=value, running=m.running)
-    brk: BreakState | None = None
+    downtime: DowntimeState | None = None
     for m in moments:
-        if isinstance(m, BreakMoment):
-            brk = BreakState(kind=m.brk, side=m.side) if m.started else None
+        if isinstance(m, DowntimeMoment):
+            downtime = DowntimeState(key=m.key, side=m.side) if m.started else None
     # The latest down sent, landed or not: the field holds its end until the next snap.
     snapped = [(i, m) for i, m in enumerate(moments) if isinstance(m, SnapMoment)]
     down = drawn = None
@@ -162,7 +168,7 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
         roster=s.timeline.roster,
         plays=plays,
         clock=clock,
-        brk=brk,
+        downtime=downtime,
         down=down,
         drawn=drawn,
     )
@@ -184,8 +190,8 @@ def message(s: LiveSession, i: int) -> ServerMessage:
             return SnapEvent(session=s.id, down=down_of(s, m, s.snaps[i] - s.ats[i]))
         case ClockMoment():
             return ClockEvent(session=s.id, qtr=m.qtr, clock=m.clock, running=m.running)
-        case BreakMoment():
-            return BreakEvent(session=s.id, kind=m.brk, side=m.side, started=m.started)
+        case DowntimeMoment():
+            return DowntimeEvent(session=s.id, key=m.key, side=m.side, started=m.started)
 
 
 def set_speed(s: LiveSession, speed: float, now: float) -> None:

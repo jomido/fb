@@ -6,13 +6,14 @@ import type { ServerMessage } from '../net/messages';
 import { SET } from '../plays/choreo';
 import {
   type DownOut,
+  type DowntimeNow,
   EMPTY,
   FEED_KEEP,
   type Play,
   applyMessage,
   downTick,
   goesLeft,
-  breakLine,
+  downtimeLine,
   clockText,
   downText,
   feedLines,
@@ -67,7 +68,7 @@ const joined = (plays: Play[], extra: Partial<ServerMessage> = {}): ServerMessag
   roster: [],
   plays,
   clock: null,
-  brk: null,
+  downtime: null,
   down: null,
   drawn: null,
   ...(extra as object),
@@ -171,8 +172,9 @@ describe('parseTarget', () => {
       kind: 'game',
       ref: 'g1',
       speed: 1,
-      trim: false,
+      trim: true,
     });
+    expect(parseTarget('?game=g1&trim=0')).toMatchObject({ trim: false });
     expect(parseTarget('')).toBeNull();
   });
 });
@@ -213,34 +215,36 @@ describe('the game clock', () => {
   });
 });
 
-describe('breaks', () => {
-  const on = (kind: 'timeout' | 'halftime', side: 'home' | 'away' | null = null) =>
+describe('down time', () => {
+  const on = (key: DowntimeNow['key'], side: 'home' | 'away' | null = null) =>
     applyMessage(applyMessage(EMPTY, joined([])), {
-      type: 'break',
+      type: 'downtime',
       session: 's1',
-      kind,
+      key,
       side,
       started: true,
     });
 
-  it('names the break', () => {
-    expect(breakLine(on('timeout', 'away'))).toBe('Timeout DRV');
-    expect(breakLine(on('halftime'))).toBe('Halftime');
-    expect(breakLine(applyMessage(EMPTY, joined([])))).toBe('');
+  it('names what it is', () => {
+    expect(downtimeLine(on('timeout', 'away'))).toBe('Timeout DRV');
+    expect(downtimeLine(on('timeout'))).toBe("Officials' timeout");
+    expect(downtimeLine(on('halftime'))).toBe('Halftime');
+    expect(downtimeLine(on('incomplete-pass'))).toBe('Incomplete pass');
+    expect(downtimeLine(applyMessage(EMPTY, joined([])))).toBe('');
   });
 
-  it('ends only the break that ends', () => {
+  it('ends only the down time that ends', () => {
     const s = on('halftime');
-    const other = { type: 'break', session: 's1', kind: 'timeout', side: null, started: false };
+    const other = { type: 'downtime', session: 's1', key: 'timeout', side: null, started: false };
     expect(applyMessage(s, other as ServerMessage)).toBe(s);
-    const done = applyMessage(s, { ...other, kind: 'halftime' } as ServerMessage);
-    expect(done.brk).toBeNull();
+    const done = applyMessage(s, { ...other, key: 'halftime' } as ServerMessage);
+    expect(done.downtime).toBeNull();
   });
 
   it('comes with a join, which replaces everything held', () => {
     let s = on('timeout', 'home');
-    s = applyMessage(s, joined([play(0)], { brk: { kind: 'halftime', side: null } }));
-    expect(breakLine(s)).toBe('Halftime');
+    s = applyMessage(s, joined([play(0)], { downtime: { key: 'halftime', side: null } }));
+    expect(downtimeLine(s)).toBe('Halftime');
     expect(s.feed).toEqual(['play 0']);
   });
 });

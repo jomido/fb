@@ -27,7 +27,7 @@ const KNOWN: Readonly<Record<ServerMessage['type'], true>> = {
   play: true,
   snap: true,
   clock: true,
-  break: true,
+  downtime: true,
   speed: true,
   session_ended: true,
   error: true,
