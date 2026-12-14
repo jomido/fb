@@ -20,7 +20,7 @@ import hashlib
 import itertools
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from fb.nfl import evidence, tendencies
@@ -81,6 +81,7 @@ HASH = evidence.HASH
 HZ = 60
 WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
+STEPS = [i / 10 for i in range(11)]  # how far along a job is bent toward the spot, in turn
 WEAVE_PACE = 0.7  # a carrier with time to spare runs at this share of his carrying speed...
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
@@ -573,21 +574,35 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         run = path_length([start, *via, at])
         t = start_t + run / (SPEED.get(pos_of[carrier], 7.0) * CARRY)
 
-        def ready(s: str) -> float:
-            """When this pursuer can be at the spot. The choreographer's pursuers
-            keep to their jobs until the ball changes hands, then chase."""
-            from_job = start_t + dist(posted(s), at) / (SPEED.get(pos_of[s], 7.0) * CLOSE)
+        def ready_from(s: str, post: Point) -> float:
+            """When this pursuer can be at the spot, his job having taken him to
+            `post`. The choreographer's pursuers keep to their jobs until the ball
+            changes hands, then chase."""
+            from_job = start_t + dist(post, at) / (SPEED.get(pos_of[s], 7.0) * CLOSE)
             shed = 0.9 if any(getattr(j, "on", None) == s for j in jobs.values()) else 0.0
             return max(reach(s, at, CLOSE), from_job) + shed + 0.25
+
+        def ready(s: str) -> float:
+            job = jobs.get(s)
+            # A man defender on the carrier shadows him to where he takes the ball.
+            on_him = isinstance(job, Man) and job.on == carrier
+            return ready_from(s, start if on_him else posted(s))
 
         by = known or (
             sorted(defenders, key=ready)[: 1 if x < 8 else 2] if kind_ == "tackle" else []
         )
+        timed_ = p.length is not None and not invented
+        want = (p.length or 0.0) - whistle_after(kind_)
+        if timed_ and t > want:  # the record has him quicker: flat out, as far as it takes
+            flat_out = start_t + run / (SPEED.get(pos_of[carrier], 7.0) * CLOSE)
+            t = max(want, flat_out)
+        for s in known if timed_ else []:
+            if ready(s) > max(t, want):
+                bring(s, at, start_t, lambda q, s=s: ready_from(s, q) <= max(t, want), carrier)
         for s in by:
             t = max(t, ready(s))
-        if p.length is not None and not invented:
-            want = p.length - whistle_after(kind_)
-            if want >= t:
+        if timed_:
+            if want >= t - 1 / HZ:  # within a tick is on time
                 t = want
                 facts.append(f"beats.{kind_}.t")
             else:
@@ -606,6 +621,64 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
         return end_beat(kind_, t, at, by, via)
 
+    def bring(s: str, at: Point, by_t: float, fits: Callable[[Point], bool], carrier: str) -> None:
+        """A tackler the record names, too far off to make its time: his job is
+        invented (coverage is never a fact past its shell), so bend it toward the
+        spot, no further than it takes to fit and no further than he (or his man)
+        can run by `by_t`, when the ball changes hands. A zone slides; a man
+        defender's man ends his route nearer; a rusher after a catch drops into a
+        short zone instead (a zone blitz), and when the record counts the
+        rushers, a coverage player rushes in his place."""
+        job, here = jobs.get(s), at_of[s]
+        speed = SPEED.get(pos_of[s], 7.0)
+        if isinstance(job, Rush):
+            if not isinstance(jobs.get(carrier), Route):
+                return  # a run or a scramble: the front is busy with the line
+            swap = None
+            if p.look.rushers is not None:
+                spare = [
+                    d for d in d_slots
+                    if isinstance(jobs.get(d), (Zone, Read)) and d not in (s, carrier)
+                ]  # fmt: skip
+                swap = min(spare, key=lambda d: at_of[d][0], default=None)
+                if swap is None:
+                    return
+            blockers = [o for o, j in jobs.items() if isinstance(j, Protect) and j.on == s]
+            for o in blockers:  # dropping, he is no longer blocked
+                jobs[o] = Protect()
+            start: Point = (max(4.0, here[0] + 3.0), here[1] * 0.6)
+            if not zone_slide(s, start, at, by_t, fits, speed):
+                for o in blockers:
+                    jobs[o] = Protect(on=s)
+                return
+            if swap is not None:
+                jobs[swap] = Rush()
+        elif isinstance(job, Zone):
+            zone_slide(s, job.at, at, by_t, fits, speed)
+        elif isinstance(job, Man) and isinstance(mark := jobs.get(job.on), Route) and mark.path:
+            if job.on == carrier:
+                return
+            base, end_ = at_of[job.on], posted(s)
+            pace = SPEED.get(pos_of[job.on], 7.0) * PACE
+            for f in STEPS[1:]:
+                q = (end_[0] + (at[0] - end_[0]) * f, end_[1] + (at[1] - end_[1]) * f)
+                if dist(base, q) <= pace * by_t and fits(q):
+                    jobs[job.on] = Route(path=[r2((q[0] - base[0], q[1] - base[1]))])
+                    return
+
+    def zone_slide(
+        s: str, start: Point, at: Point, by_t: float, fits: Callable[[Point], bool],
+        speed: float,
+    ) -> bool:  # fmt: skip
+        """Give `s` the first zone from `start` toward `at` that he can drop to
+        by `by_t` (choreo.ts drops at 0.75 of top speed) and that fits."""
+        for f in STEPS:
+            q = (max(0.5, start[0] + (at[0] - start[0]) * f), start[1] + (at[1] - start[1]) * f)
+            if dist(at_of[s], q) / (speed * 0.75) + 0.1 <= by_t and fits(q):
+                jobs[s] = Zone(at=r2(q))
+                return True
+        return False
+
     def posted(s: str) -> Point:
         """Where a player's job has taken him by the time the ball changes hands."""
         job, here = jobs.get(s), at_of[s]
@@ -618,8 +691,17 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if isinstance(job, Route) and job.path:
             return (here[0] + job.path[-1][0], here[1] + job.path[-1][1])
         if isinstance(job, Rush):
-            return (-3.0, here[1] * 0.5)
+            # On a run he steps into his block (choreo.ts); on a pass he gets upfield.
+            return (here[0] - 1.2, here[1]) if running() else (-3.0, here[1] * 0.5)
         return here
+
+    def running() -> bool:
+        """choreo.ts `running`: a handoff, or a designed QB run (an early scramble
+        with no throw)."""
+        early = any(isinstance(b, Scramble) and b.t < 1 for b in beats)
+        return any(isinstance(b, Handoff) for b in beats) or (
+            early and not any(isinstance(b, Throw) for b in beats)
+        )
 
     def end_kind() -> str:
         return end.kind if end else "tackle"
@@ -832,7 +914,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 t = max(t, reach(s, at, CLOSE) + 0.6)
             if p.length is not None:
                 want = p.length - whistle_after("sack")
-                if want >= t:
+                if want >= t - 1 / HZ:
                     t = want
                     facts.append("beats.sack.t")
                 else:

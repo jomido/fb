@@ -25,9 +25,9 @@ milestone 2, the server side. Suggested order:
    (`lab_api.py`; the lab's Downs page draws the contract's real plays).
    ~~FTN credit~~ done (help's Data section, README). ~~The audit
    measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
-   Milestone 2 is done but for the fill item under milestone 1. Next:
-   milestone 3, or first the 2023 timing gap the audit shows (13% of
-   drawn downs end later than the record; see the log).
+   Milestone 2 is done but for the fill item under milestone 1. The 2023
+   timing gap is mostly closed (94.6% clean; see the log). Next:
+   milestone 3.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -52,10 +52,11 @@ Code map for the client side:
 Polish noted, not done:
 - A designed QB run (sneak, keeper) has no carrier in the choreographer;
   completion draws it as a quick scramble. Add a `keep` beat on the client.
-- Completion still times tackles as if defenders kept to their jobs until
-  the ball changes hands; the choreographer now breaks the rest on the
-  throw. Timing tacklers from the throw would let completion meet more of
-  the record's play lengths (20% of 2023 plays end later than recorded).
+- 2023 downs that still end later than the record (4.8% of drawn, by
+  `fb audit`): scrambles (19% of them) and interceptions (25%) the most;
+  a tackler too far to bend toward the spot; a carrier the record has
+  faster than flat out (often bad `end_clock_time`); sacks (`bring`
+  doesn't touch them yet).
 - In 3,000 real plays, 3 have someone over 10.5 yd/s and 8 someone idle
   over 2 s (safeties and the QB pinned at a sideline, a rusher on a long
   sack); a record that names the intended receiver as the tackler after an
@@ -251,6 +252,8 @@ for a deep bomb).
       kick, fair catch, touchback, downed ball
 - [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
       fumble returns, safeties
+- [ ] Fumbles the offense keeps (recovered, or out of bounds): every
+      fumble is skipped today (`evidence._skip`)
 
 ## Progress log
 
@@ -562,3 +565,25 @@ for a deep bomb).
     because `formations.defense` capped each group: 16 drawn downs had 10
     defenders. Any count is laid out now (`wide_front`, LBs spread across
     12 yd); two goal-line downs joined the contract (121). build v7.
+- 2026-12-14: **The 2023 timing gap** (Jon). 12.9% of drawn 2023 downs ran
+  longer than the record; now 4.8%. Measured first: on catches (27% long)
+  the named tackler set the time 85% of the time, timed from a job that
+  ignored him (zone 288, man 96, rush 76 of 460). Coverage is invented, so
+  completion now bends it (`complete.bring`): a named tackler too far off
+  for the record's time gets his zone slid toward the spot, his man's
+  route ended nearer, or, as a rusher after a catch, a short zone (a zone
+  blitz; when the record counts the rushers, a coverage player rushes
+  for him); never further than it takes, nor than he can drop to by the
+  catch. A carrier the record has quicker runs flat out. Within a tick
+  counts as on time. And two places completion's model of the
+  choreographer was wrong: a man defender on the carrier is at the catch
+  (`posted` took the target's stem), and a rusher on a run steps 1.2 yd
+  into his block (it took 3 yd upfield).
+  - **choreo.ts:** a zone defender held at his leash, or with no receiver
+    to lean toward, shuffles 0.35 yd side to side every 2 s (`SHUFFLE`):
+    slid zones left tacklers standing at the leash. 0.6 crowded two plays.
+  - **Checked** by drawing 2,000 timed 2023 downs and 2,000 untimed 2019
+    downs through the contract's rules (a scratch copy of
+    `contract.test.ts`): 2023 13 failures before, 5 after, none new;
+    2019 8 and 8. Audit (build v8): 2023 94.6% clean (was 86.6%), 2019
+    99.6%, 2012 100%.

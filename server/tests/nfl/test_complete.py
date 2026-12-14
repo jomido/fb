@@ -9,6 +9,7 @@ from fb.nfl.call import (
     Foul,
     Handoff,
     Interception,
+    Lane,
     Look,
     OutOfBounds,
     PartialBeat,
@@ -252,3 +253,45 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     run = path_length([handoff.at, *tackle.via, tackle.at])
     assert run / (tackle.t - handoff.t) > 4.0  # yards a second
     assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)
+
+
+# Meeting the record's time ---------------------------------------------------------------
+
+
+def quick_catch(tackler: str, length: float, lane: Lane = "left", **look: Any) -> PartialCall:
+    """A short completion over in `length` s, tackled by `tackler` two yards on."""
+    return partial(
+        beat("throw", t=2.0, who=["z"], at=Spot(x=6, lane=lane)),
+        beat("catch", who=["z"]),
+        beat("tackle", who=[tackler], at=Spot(x=8, lane=lane)),
+        players=ALL_22, dropback=True, length=length, look=Look(**look),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("seed", ["a", "b", "c", "d"])
+def test_a_named_tackler_is_brought_near_enough_to_make_the_records_time(seed: str) -> None:
+    out = complete(quick_catch("fs", 3.4, coverage="cover 3", man=False), Styles(), seed)
+    assert out.notes == []
+    assert "beats.tackle.t" in out.call.facts
+    assert length(out.call) == pytest.approx(3.4, abs=0.02)
+    slot = next(b for b in out.call.beats if isinstance(b, Tackle)).by[0]
+    job = out.call.assignments[slot]
+    assert job.kind == "zone" and job.at[0] < 16  # rolled down from the deep third
+
+
+@pytest.mark.parametrize("seed", ["a", "b", "c", "d"])
+def test_a_rusher_who_tackles_after_a_catch_drops_and_another_rushes_for_him(seed: str) -> None:
+    p = quick_catch("de1", 3.4, "middle", rushers=4, coverage="cover 3", man=False)
+    out = complete(p, Styles(), seed)
+    assert problems(out.call) == [] and out.notes == []
+    slot = next(b for b in out.call.beats if isinstance(b, Tackle)).by[0]
+    jobs = out.call.assignments
+    assert jobs[slot].kind == "zone"
+    assert sum(j.kind == "rush" for j in jobs.values()) == 4  # the record's count
+    assert not any(getattr(j, "on", None) == slot for j in jobs.values())  # unblocked
+
+
+def test_a_tackler_too_far_to_make_it_is_left_and_noted() -> None:
+    # The far end, across the field from a catch at the sideline: no drop gets him there.
+    out = complete(quick_catch("de1", 2.9, rushers=4), Styles(), "d")
+    assert any("the record has it over" in n for n in out.notes)

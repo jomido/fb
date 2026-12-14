@@ -77,6 +77,16 @@ const ZONE_LEASH = 5;
 const BRACKET = 3;
 /** A zone defender who makes the tackle strays less: his tackle was timed from the spot. */
 const TACKLER_LEASH = 2;
+/**
+ * A zone defender held at his leash, or with no receiver to lean toward, keeps his feet
+ * moving: a read step side to side, this far either way (yards), once every `SHUFFLE_TICKS`.
+ */
+const SHUFFLE = 0.35;
+const SHUFFLE_TICKS = 120;
+const shuffle = (p: Point, t: number): Point => [
+  p[0],
+  p[1] + SHUFFLE * Math.sin((2 * Math.PI * t) / SHUFFLE_TICKS),
+];
 
 /** Top speeds by position, yards per second. */
 const SPEED: Readonly<Record<string, number>> = {
@@ -651,18 +661,18 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      */
     const leaning = (plan: Plan, spot: Point, leash = ZONE_LEASH): At => {
       const mark = zoneMark(spot, plan.actor.id);
-      if (!mark) return () => spot;
+      if (!mark) return (t) => shuffle(spot, t);
       const rec = ref(plan, mark);
       return (t) => {
         const r = rec(t);
-        if (!r) return spot;
+        if (!r) return shuffle(spot, t);
         // A spare brackets: he keeps BRACKET off the receiver, on his own spot's side.
         const toSpot = sub(spot, r);
         const off = spares.has(plan.actor.id) && Math.hypot(toSpot[0], toSpot[1]) > 0.1;
         const at = off ? add(r, scale(unit(toSpot), BRACKET)) : add(r, [1.2, 0]);
         const want = sub(at, spot);
         const d = Math.hypot(want[0], want[1]);
-        return add(spot, d > leash ? scale(want, leash / d) : want);
+        return d > leash ? shuffle(add(spot, scale(want, leash / d)), t) : add(spot, want);
       };
     };
     /**
