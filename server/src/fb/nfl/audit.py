@@ -7,7 +7,7 @@ in the method rise to the top.
 It also counts how each real down is drawn (`Downs`): clean (completion met
 every fact the record holds), noted (drawn, but completion could not meet a
 fact exactly), failed (completion raised: the down is not drawn), or skipped
-(a kick, a try, a fumble, a lateral: not drawn yet). A game that fails to
+(a kick, a try, a fumble, a lateral: not drawn yet); and the feats drawn. A game that fails to
 build still has its downs counted, planned in the source's order rather than
 the order of play, which only moves the chained hash.
 """
@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from fb.nfl import build, capture, evidence, transform
-from fb.nfl.call import problems
+from fb.nfl.call import Tackle, problems
 from fb.nfl.models import CatalogGame, Franchise, RosterEntry
 from fb.nfl.plan import Planned
 from fb.nfl.tendencies import Counts
@@ -33,6 +33,7 @@ class Downs:
     skipped: Counter[str] = field(default_factory=Counter)  # by reason
     notes: Counter[str] = field(default_factory=Counter)  # by kind, once per down
     errors: Counter[str] = field(default_factory=Counter)  # by kind
+    feats: Counter[str] = field(default_factory=Counter)  # drawn feats, by what they are
 
     @property
     def drawn(self) -> int:
@@ -85,6 +86,12 @@ def count_downs(
             downs.failed += 1
             downs.errors[kind(errors.get(int(p.id), "not planned"))] += 1
             continue
+        call = planned.done.call
+        tacklers = {s for b in call.beats if isinstance(b, Tackle) for s in b.by}
+        downs.feats.update(
+            f"{f.kind}: chase-down" if f.by in tacklers else f"{f.kind}: carrier"
+            for f in call.feats
+        )
         found = set(map(kind, planned.done.notes)) | {
             f"cannot be drawn: {kind(x)}" for x in problems(planned.done.call)
         }

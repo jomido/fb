@@ -199,6 +199,14 @@ const along = (
   });
 };
 
+/** A chaser who may not tackle runs at this share of the carrier's pace, by his slot. */
+const CHASE_SHARE: readonly [number, number] = [0.8, 0.95];
+/** A man's share of the carrier's pace when chasing (CHASE_SHARE), fixed by his slot. */
+const shareOf = (slot: string): number => {
+  let h = 17;
+  for (const ch of slot) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return CHASE_SHARE[0] + ((h % 101) / 100) * (CHASE_SHARE[1] - CHASE_SHARE[0]);
+};
 /** A chase-down tackler trails the carrier by this, yards, until his burst (complete.py). */
 const CHASE_TRAIL = 2;
 /** How much quicker than the rest of his run a man is in a burst (a feat). */
@@ -728,7 +736,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             const p = at(t);
             return p ? [p[0] + ahead * dir, inField(p[1] + side)] : null;
           },
-          speed,
+          // Never quicker than the carrier: a teammate keeps his own share of his pace.
+          speed: Math.min(speed, (carrierPace ?? speed) * shareOf(plan.actor.id)),
           near: 0.3,
         },
         face: 'travel',
@@ -737,7 +746,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     /** After an interception: the defense goes with the ball, ahead and around the carrier. */
     const escort = (plan: Plan, spread: number): void => {
       const top = topOf(plan.actor.id);
-      const leg = convoy(plan, 3, (spread - 1.2) * 2.5, top * 0.9);
+      const leg = convoy(plan, 5, (spread - 1.2) * 3, top * 0.9);
       if (leg) plan.legs.push(leg);
     };
     /**
@@ -857,25 +866,43 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      * A pursuer who is not the tackler: after the carrier, then jockeying for an angle a few
      * yards off him (his side of the carrier, swinging), never parked beside him.
      */
+    /** The carrier's average pace on his run, yd/s (null with no run). */
+    const carrierPace = ((): number | null => {
+      if (!carrier || !end || !('at' in end) || endTick === null) return null;
+      const via = 'via' in end && end.via ? end.via : [];
+      const pts = [carrier.at, ...via, end.at];
+      const len = pts.slice(1).reduce((acc, p, i) => acc + dist(pts[i]!, p), 0);
+      return (len / Math.max(1, endTick - carrier.from)) * HZ;
+    })();
+    /**
+     * A chaser who is not the record's tackler: he may not catch the carrier, so he runs at
+     * no more than his own share (CHASE_SHARE, by his slot) of the carrier's pace, after a
+     * point behind or beside him (never in front), `spread` further out the more there are.
+     * Behind, he keeps his distance or falls away; coming from in front, he whiffs as the
+     * carrier goes by, then trails.
+     */
     const pursue = (plan: Plan, until: number, spread: number): void => {
       if (!carrier) return;
-      const top = topOf(plan.actor.id);
-      const at = ref(plan, carrier.id, 15);
-      const me = alignOf(plan.actor.id).at;
-      const toward = end && 'at' in end ? end.at : carrier.at;
-      const base = Math.atan2(me[1] - toward[1], me[0] - toward[0]);
-      const r = 2.2 + spread;
-      const phase = (me[1] * 7) % 6;
+      const id = plan.actor.id;
+      const top = topOf(id);
+      const now = ref(plan, carrier.id);
+      const before = ref(plan, carrier.id, -6);
+      const r = 2.5 + spread;
+      const phase = (alignOf(id).at[1] * 7) % 6;
+      const side = shareOf(id) > (CHASE_SHARE[0] + CHASE_SHARE[1]) / 2 ? 1 : -1;
       plan.legs.push({
         end: until,
         follow: {
           at: (t) => {
-            const p = at(t);
+            const [p, q] = [now(t), before(t)];
             if (!p) return null;
-            const a = base + 0.8 * Math.sin(t * 0.035 + phase);
+            const d = q ? sub(p, q) : ([0, 0] as Point);
+            const back = Math.hypot(d[0], d[1]) < 0.05 ? Math.PI : Math.atan2(-d[1], -d[0]);
+            // Behind him, swung out to one side and back again: never more than 70 degrees.
+            const a = back + side * (0.5 + 0.7 * Math.sin(t * 0.03 + phase));
             return [p[0] + r * Math.cos(a), inField(p[1] + r * Math.sin(a))];
           },
-          speed: top,
+          speed: Math.min(top, (carrierPace ?? top) * shareOf(id)),
           near: 0.3,
         },
         face: 'travel',
@@ -1548,10 +1575,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           plan.legs.push({ end: ticks });
           continue;
         }
-        plan.legs.push({
-          end: endTick ?? whistle,
-          follow: { at: ref(plan, carrier.id, 15), speed: topOf(a.slot), near: 1.6 },
-        });
+        pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
         plan.legs.push({ end: ticks });
       }
     }

@@ -297,7 +297,13 @@ def downs_report(d: Downs) -> list[str]:
         f"{d.clean} clean ({pct(d.clean, d.drawn)} of drawn)",
         f"  {d.noted} noted, {d.failed} failed, {sum(d.skipped.values())} skipped",
     ]
-    for title, counts in (("skipped", d.skipped), ("notes", d.notes), ("failed", d.errors)):
+    sections = (
+        ("skipped", d.skipped),
+        ("notes", d.notes),
+        ("failed", d.errors),
+        ("feats", d.feats),
+    )
+    for title, counts in sections:
         if counts:
             out.append(f"{title}:")
             out += [f"  {n:5d}  {k}" for k, n in counts.most_common(8)]

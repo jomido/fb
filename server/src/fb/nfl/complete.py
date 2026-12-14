@@ -81,8 +81,8 @@ HOLD_FROM = 0.9  # a hold comes once the blocks are on
 PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
 BURST_RUN = 20.0  # a carrier's run this long has a burst in it (a feat)
 BURST_AFTER = 1.25  # seconds: a burst needs a run at least twice this long
-CHASE_RUN = 15.0  # a tackle ending a run this long may be a chase-down (a feat)...
-CHASE_SHARE = 0.5  # ...by a tackler the carrier passed: he waited less than this far along it
+CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat)...
+CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
 CHASE_MAX = 10.0  # yd/s: closing faster than this is not a chase he can make (choreo BURST_MAX)
@@ -674,9 +674,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             # A run-down breakaway never bursts himself: no one could close on that.
             way = math.copysign(1.0, at[0] - start[0])
             pace = path_length([start, *via, at]) / (t - start_t)  # woven, if he weaves
-            # Passed by the carrier: he waited less than halfway along, short of the spot.
-            post = posted(chaser)[0]
-            behind = (post - start[0]) * way < run * CHASE_SHARE and (at[0] - post) * way >= 3
+            # Passed by the carrier: he waited CHASE_BEHIND or more short of the spot.
+            behind = (at[0] - posted(chaser)[0]) * way >= CHASE_BEHIND
 
             closes = (CHASE_TRAIL + pace * CHASE_BURST) / CHASE_BURST <= CHASE_MAX
             if behind and closes and speed_of[chaser] >= pace:

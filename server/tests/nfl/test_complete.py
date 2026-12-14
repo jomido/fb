@@ -144,6 +144,19 @@ def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts()
     assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
 
 
+def test_a_short_run_past_a_linebacker_is_run_down_but_not_one_a_safety_meets() -> None:
+    def run_to(x: float, tackler: str) -> PlayCall:
+        return done(partial(
+            beat("handoff", who=["rb"]), beat("tackle", who=[tackler], at=Spot(x=x, lane="right")),
+            players=ALL_22, dropback=False, gap="tackle", length=4.0,
+        ))  # fmt: skip
+
+    [burst] = run_to(9, "mlb").feats
+    assert burst.by == slot_of(RUN, "mlb")
+    assert run_to(9, "fs").feats == []  # he waited downfield: he meets the runner
+    assert run_to(4, "mlb").feats == []  # too short a run to be a chase
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))

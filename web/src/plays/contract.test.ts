@@ -21,6 +21,8 @@ const COMPLETED = JSON.parse(
 const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
 /** The longest anyone may stand idle while the ball is live, ticks. */
 const IDLE_MAX = 120;
+/** The longest a chaser who is not the tackler may stay within 2.5 yd of a running carrier, ticks. */
+const GLUED_MAX = 120;
 /** The longest two teammates may brush within 0.7 yd while the ball is live, ticks. */
 const CROWD_MAX = 15;
 const cases = COMPLETED.map((c) => [c.call.id, c] as const);
@@ -79,6 +81,32 @@ describe('calls the server completed', () => {
       ([id, ticks]) => ticks > IDLE_MAX && call.assignments[id]?.kind !== 'stay',
     );
     expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
+
+    // Nobody but a tackler stays on a running carrier: whoever catches him would tackle him.
+    const holder = s.ball.map((b) => b.holder).findLast((h) => h !== null);
+    const from = holder ? s.ball.findIndex((b) => b.holder === holder) : -1;
+    const run = s.tracks.find((t) => t.actor.id === holder);
+    const tacklers = call.beats.flatMap((b) => (b.kind === 'tackle' ? b.by : []));
+    if (run && run.actor.kind === 'player' && from >= 0) {
+      const team = run.actor.team;
+      const ran = (i: number) => run.poses[i]!;
+      const far = Math.hypot(ran(s.whistle).x - ran(from).x, ran(s.whistle).y - ran(from).y);
+      const glued: string[] = [];
+      for (const t of far >= 10 ? s.tracks : []) {
+        if (t.actor.kind !== 'player' || t.actor.team === team) continue;
+        if (tacklers.includes(t.actor.id)) continue;
+        let near = 0;
+        for (let i = from + 30; i < s.whistle; i++) {
+          const [p, c] = [t.poses[i]!, ran(i)];
+          near = Math.hypot(p.x - c.x, p.y - c.y) < 2.5 ? near + 1 : 0;
+          if (near > GLUED_MAX) {
+            glued.push(`${t.actor.id} on ${holder}`);
+            break;
+          }
+        }
+      }
+      expect(glued).toEqual([]);
+    }
 
     // Teammates keep their own space (crowd.ts); a brush in passing is all.
     const crowded = [...crowding(s, 0.7)].filter(([, ticks]) => ticks > CROWD_MAX);

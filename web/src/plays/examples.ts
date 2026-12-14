@@ -10,7 +10,7 @@
  * of a second early).
  */
 
-import type { Alignment, Assignment, Beat, PlayCall, Point } from './call';
+import type { Alignment, Assignment, Beat, Feat, PlayCall, Point } from './call';
 import { speedOf } from './choreo';
 import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
 
@@ -36,6 +36,7 @@ const call = (
     concept: string;
     jobs: Jobs;
     beats: readonly Beat[];
+    feats?: readonly Feat[];
     qb?: { set: Point; t: number };
     facts?: readonly string[];
     hash?: number;
@@ -72,6 +73,7 @@ const call = (
     assignments: o.jobs,
     beats: o.beats,
     facts: o.facts ?? [],
+    ...(o.feats ? { feats: o.feats } : {}),
   };
 };
 
@@ -208,6 +210,35 @@ export const EXAMPLES: readonly PlayCall[] = [
         ],
       },
     ],
+    facts: ['beats.tackle.at', 'beats.tackle.by'],
+  }),
+  call('run-down', 'Inside zone, 26 yards: run down from behind by the free safety', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      {
+        kind: 'tackle',
+        t: 5.6,
+        by: ['FS'],
+        at: [26, 4],
+        via: [
+          [-1, 1.8],
+          [1.5, 2.4],
+          [12, 6],
+        ],
+      },
+    ],
+    feats: [{ kind: 'burst', by: 'FS', start: 4.6, end: 5.6 }],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   }),
   call('run-loss', 'Stuffed in the backfield, -2', {

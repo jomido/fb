@@ -333,7 +333,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       over the goal line, a lead block in space
 - [ ] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare
-- [ ] Chasers who catch a carrier they may not tackle (Jon, 2026-12-14).
+- [x] Chasers who catch a carrier they may not tackle (Jon, 2026-12-14).
       Lab: `real=2023 throw interception touchdown foul`: the interceptor
       runs 73 yd in about 10 s (~7 yd/s, the record's time), and the RB
       (8.97), QB and TE (7.3 to 7.5) catch him and run beside him, within
@@ -344,6 +344,8 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       trips and falls. Also: a pursuer the carrier outruns on paper should
       lose ground, and one who can't tackle should take a losing angle
       rather than sit on him.
+- [ ] The stiff arm: a chaser who does catch the carrier is stiff-armed
+      and trips and falls (Jon's idea in the chasers note); a feat.
 
 ### Later
 
@@ -833,3 +835,19 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   scramble tackle); in a handoff fixture, safeties passed by a 22 or 25 yd
   run. In that scramble (19 yd in 5.5 s) all 22 end up round the QB, so the
   chase-down is lost in the crowd: the chasers note is what hides it.
+- 2026-12-14: the chasers note. choreo.ts: a pursuer who may not tackle
+  runs at a share of the carrier's average pace (0.8 to 0.95, his own by
+  slot, never past his top), to a point behind or beside him (at most 70
+  degrees off his line), so he falls away; the offense after an
+  interception pursues the same way; a convoy is capped the same, and the
+  escort runs 5 yd off. Pick-six: the returner alone, everyone strung out
+  behind. contract.test.ts guards it: no opponent but a tackler within
+  2.5 yd of a carrier on a 10 yd run for more than 120 ticks (worst now
+  112). Lab example run-down: an inside zone the FS runs down from behind.
+- 2026-12-14: chase-downs are common (Jon: they happen all the time).
+  complete.finish: a tackle ending a run of 6 yd or more, by a tackler who
+  waited 3 yd or more short of the spot, quick enough and able to close:
+  the chase-down burst (no longer only past halfway on 15 yd runs).
+  fb audit counts feats: 2023 has 4338 chase-downs and 1714 carrier
+  bursts in 37742 drawn downs (94.6% clean, unchanged); 6 in the
+  contract. Build v17.
