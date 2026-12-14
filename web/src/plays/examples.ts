@@ -193,6 +193,63 @@ const runDown = (id: string, title: string, by: 'stiffArm' | 'spin' | 'juke'): P
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   });
 
+/** The out route broken up by the corner: standing, or laid out for it. */
+const brokenUp = (kind: 'breakup' | 'divingBreakup'): PlayCall =>
+  call(
+    kind === 'breakup' ? 'pass-incomplete' : 'pass-dive-breakup',
+    kind === 'breakup' ? 'Out route, broken up' : 'Out route, the corner laid out to break it up',
+    {
+      formation: 'shotgun',
+      front: 'nickel',
+      coverage: 'cover 2 man',
+      concept: 'dropback',
+      qb: { set: [-6, 0], t: 0.8 },
+      jobs: {
+        ...PROTECT,
+        ...ROUTES,
+        Z: { kind: 'route', path: [[10, 0]] },
+        QB: { kind: 'qb' },
+        ...COVER_2_MAN,
+      },
+      beats: [
+        { kind: 'throw', t: 1.9, to: 'Z', flight: 'touch', at: [12, 20] },
+        { kind: 'incomplete', defended: 'CB2', lands: [13.5, 22] },
+      ],
+      feats: [{ kind, by: 'CB2' }],
+      facts: ['beats.throw.to', 'beats.incomplete.defended'],
+    },
+  );
+
+/** Picked off by the free safety: in stride, or up over the receiver for it. */
+const pickedOff = (kind: 'pick' | 'leapingPick'): PlayCall =>
+  call(
+    kind === 'pick' ? 'pass-interception' : 'pass-leaping-pick',
+    kind === 'pick'
+      ? 'Picked off by the free safety'
+      : 'Picked off by the free safety, up over the receiver',
+    {
+      formation: 'singleback',
+      front: 'nickel',
+      coverage: 'cover 2 man',
+      concept: 'dropback',
+      qb: { set: [-7, 0], t: 1.2 },
+      jobs: {
+        ...PROTECT,
+        ...ROUTES,
+        SL: { kind: 'route', path: [[8, 0]] },
+        QB: { kind: 'qb' },
+        ...COVER_2_MAN,
+      },
+      beats: [
+        { kind: 'throw', t: 2.2, to: 'SL', flight: 'touch', at: [16, -4] },
+        { kind: 'interception', by: 'FS' },
+        { kind: 'tackle', t: 4.9, by: ['TE'], at: [6, 3], via: [[12, -2]] },
+      ],
+      feats: [{ kind, by: 'FS' }],
+      facts: ['beats.interception.by', 'beats.tackle.by'],
+    },
+  );
+
 export const EXAMPLES: readonly PlayCall[] = [
   call('run-inside', 'Inside zone right, 6 yards', {
     formation: 'singleback',
@@ -358,47 +415,8 @@ export const EXAMPLES: readonly PlayCall[] = [
     feats: [{ kind: 'leapingCatch', by: 'X' }],
     facts: ['beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
   }),
-  call('pass-incomplete', 'Out route, broken up', {
-    formation: 'shotgun',
-    front: 'nickel',
-    coverage: 'cover 2 man',
-    concept: 'dropback',
-    qb: { set: [-6, 0], t: 0.8 },
-    jobs: {
-      ...PROTECT,
-      ...ROUTES,
-      Z: { kind: 'route', path: [[10, 0]] },
-      QB: { kind: 'qb' },
-      ...COVER_2_MAN,
-    },
-    beats: [
-      { kind: 'throw', t: 1.9, to: 'Z', flight: 'touch', at: [12, 20] },
-      { kind: 'incomplete', defended: 'CB2', lands: [13.5, 22] },
-    ],
-    feats: [{ kind: 'breakup', by: 'CB2' }],
-    facts: ['beats.throw.to', 'beats.incomplete.defended'],
-  }),
-  call('pass-interception', 'Picked off by the free safety', {
-    formation: 'singleback',
-    front: 'nickel',
-    coverage: 'cover 2 man',
-    concept: 'dropback',
-    qb: { set: [-7, 0], t: 1.2 },
-    jobs: {
-      ...PROTECT,
-      ...ROUTES,
-      SL: { kind: 'route', path: [[8, 0]] },
-      QB: { kind: 'qb' },
-      ...COVER_2_MAN,
-    },
-    beats: [
-      { kind: 'throw', t: 2.2, to: 'SL', flight: 'touch', at: [16, -4] },
-      { kind: 'interception', by: 'FS' },
-      { kind: 'tackle', t: 4.9, by: ['TE'], at: [6, 3], via: [[12, -2]] },
-    ],
-    feats: [{ kind: 'pick', by: 'FS' }],
-    facts: ['beats.interception.by', 'beats.tackle.by'],
-  }),
+  ...(['breakup', 'divingBreakup'] as const).map((kind) => brokenUp(kind)),
+  ...(['pick', 'leapingPick'] as const).map((kind) => pickedOff(kind)),
   call('pass-hit', 'Hit as he throws: post down the middle, 21 yards', {
     formation: 'singleback',
     front: 'nickel',

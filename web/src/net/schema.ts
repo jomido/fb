@@ -612,8 +612,9 @@ export interface components {
          * Moment
          * @description A feat the record names, at a beat the call already has: `by` makes a leaping catch
          *     (a contested ball), a diving catch (a created reception, down where he caught it), a
-         *     diving breakup (a contested ball he broke up), a pick, an escape (a throw out of the
-         *     pocket under pressure), or a dive (a touchdown run punched in from the goal line).
+         *     breakup (a contested ball he broke up; laid out for it, a divingBreakup, is a fill), a
+         *     pick (a leapingPick on a contested ball), an escape (a throw out of the pocket under
+         *     pressure), or a dive (a touchdown run punched in from the goal line).
          */
         Moment: {
             /** By */
@@ -622,7 +623,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "breakup" | "dive" | "divingCatch" | "escape" | "leapingCatch" | "pick";
+            kind: "breakup" | "dive" | "divingBreakup" | "divingCatch" | "escape" | "leapingCatch" | "leapingPick" | "pick";
         };
         /** Offense */
         Offense: {

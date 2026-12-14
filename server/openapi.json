@@ -1133,7 +1133,7 @@
         "type": "object"
       },
       "Moment": {
-        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\ndiving breakup (a contested ball he broke up), a pick, an escape (a throw out of the\npocket under pressure), or a dive (a touchdown run punched in from the goal line).",
+        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\nbreakup (a contested ball he broke up; laid out for it, a divingBreakup, is a fill), a\npick (a leapingPick on a contested ball), an escape (a throw out of the pocket under\npressure), or a dive (a touchdown run punched in from the goal line).",
         "properties": {
           "by": {
             "title": "By",
@@ -1144,7 +1144,9 @@
               "leapingCatch",
               "divingCatch",
               "breakup",
+              "divingBreakup",
               "pick",
+              "leapingPick",
               "escape",
               "dive"
             ],
@@ -1761,11 +1763,13 @@
                   "breakup": "#/components/schemas/Moment",
                   "burst": "#/components/schemas/Burst",
                   "dive": "#/components/schemas/Moment",
+                  "divingBreakup": "#/components/schemas/Moment",
                   "divingCatch": "#/components/schemas/Moment",
                   "escape": "#/components/schemas/Moment",
                   "hit": "#/components/schemas/Knockdown",
                   "juke": "#/components/schemas/Evasion",
                   "leapingCatch": "#/components/schemas/Moment",
+                  "leapingPick": "#/components/schemas/Moment",
                   "pancake": "#/components/schemas/Knockdown",
                   "pick": "#/components/schemas/Moment",
                   "sack": "#/components/schemas/Knockdown",

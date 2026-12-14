@@ -340,13 +340,14 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       edge, or hold the camera a beat?)
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, hurdle, ~~cut (juke)~~, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
-      diving breakup, a leaping interception, a shoestring tackle, a
+      ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
       over the goal line, a lead block in space
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
       Named by none: stiff arms, broken tackles, spins, hurdles; so fills)
-- [ ] A diving breakup pose (the breakup is starred, drawn with batDown)
+- [x] A diving breakup pose (the breakup is starred, drawn with batDown)
+      (2026-12-14: diveBat; build v24)
 - [x] Chasers who catch a carrier they may not tackle (Jon, 2026-12-14).
       Lab: `real=2023 throw interception touchdown foul`: the interceptor
       runs 73 yd in about 10 s (~7 yd/s, the record's time), and the RB
@@ -957,3 +958,11 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   at his crossing, so he dives into traffic (a fill, like the stiff arm).
   2023: 215 dives, clean 94.8% unchanged. Lab: run-dive. Build v23.
   Also removed a stale doc line left from the reverted pursue pacing.
+- 2026-12-14: the defender on the ball. A pick on a contested ball (FTN) is
+  a `Moment` leapingPick: the interceptor goes up for it (jumpCatch), star
+  LEAPING PICK. A starred breakup is laid out for on 40% (DIVE_BREAKUP, a
+  fill; the record names the breakup, not how): `Moment` divingBreakup, new
+  pose diveBat (off his feet 14 ticks before the ball, the near hand flung
+  at it), down beyond the spot till the whistle, then up; star DIVING
+  BREAKUP. 2023: 65 leaping picks (of 435), 408 diving breakups (of 995);
+  clean 94.8% unchanged. Lab: pass-dive-breakup, pass-leaping-pick. v24.

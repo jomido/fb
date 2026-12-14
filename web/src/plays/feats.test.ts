@@ -270,3 +270,24 @@ describe('a dive over the goal line', () => {
     expect(f.to).toBe(td);
   });
 });
+
+describe('the defender on the ball', () => {
+  const run = (id: string, kind: string) => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === id)!);
+    const f = s.feats.find((x) => x.kind === kind)!;
+    return { s, f, poses: s.tracks.find((x) => x.actor.id === f.by)!.poses };
+  };
+  it('lays out to break it up: off his feet as it comes, down till the whistle, then up', () => {
+    const { s, f, poses } = run('pass-dive-breakup', 'divingBreakup');
+    expect(f.label).toBe('DIVING BREAKUP');
+    expect(poses[f.from - 2]!.state).toBe('diveBat'); // f.from is the ball's arrival
+    expect(poses[s.whistle]!.state).toBe('down');
+    expect(poses.some((p) => p.state === 'getUp')).toBe(true);
+  });
+  it('goes up over the receiver for a leaping pick, then runs it back', () => {
+    const { f, poses } = run('pass-leaping-pick', 'leapingPick');
+    expect(f.label).toBe('LEAPING PICK');
+    expect(poses[f.from]!.state).toBe('jumpCatch');
+    expect(run('pass-interception', 'pick').poses[f.from]!.state).not.toBe('jumpCatch');
+  });
+});

@@ -234,6 +234,8 @@ export const spotAt = (from: Point, legs: readonly Leg[], t0: number, t: number)
 const STIFF_REACH = 10;
 /** He leaves his job this many ticks before that to meet the carrier. */
 const STIFF_GO = 50;
+/** A diving breakup leaves his feet this many ticks before the ball: crouch, then swat. */
+const DIVE_BAT = 14;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
 const DIVE_LEAD = 18;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
@@ -1452,11 +1454,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       }
       if (picked && a.slot === picked.by) {
         plan.legs.push(...along(a.at, [pass!.at], s + 4, arrive!));
-        const reach = arrive! - ballMoment('catch', a.build, true);
+        // Up over the receiver for it, on a contested ball.
+        const leaps = (call.feats ?? []).some((f) => f.kind === 'leapingPick' && f.by === a.slot);
+        const pose = leaps ? 'jumpCatch' : 'catch';
+        const reach = arrive! - ballMoment(pose, a.build, true);
         plan.acts.push({
           from: reach,
-          to: reach + durationOf('catch', a.build),
-          state: 'catch',
+          to: reach + durationOf(pose, a.build),
+          state: pose,
           since: reach,
         });
         plan.legs.push(...carrierLegs());
@@ -1482,6 +1487,20 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         });
         const batAt = add(pass.at, [0.8, -0.6 * sign(a.at[1])]);
         plan.legs.push({ end: arrive, follow: { at: () => batAt, speed: top, near: 0 } });
+        if ((call.feats ?? []).some((f) => f.kind === 'divingBreakup' && f.by === a.slot)) {
+          // Laid out for it: off his feet a moment before, the hand there as it comes, and
+          // down beyond, where he stays till the whistle.
+          const leave = arrive - DIVE_BAT;
+          const laid = leave + durationOf('diveBat', a.build);
+          plan.legs.push({ end: arrive + 8, to: add(batAt, [-1.2, 0]) });
+          plan.legs.push({ end: ticks });
+          plan.acts.push(
+            { from: leave, to: laid, state: 'diveBat', since: leave },
+            { from: laid, to: whistle + 50, state: 'down' },
+            { from: whistle + 50, to: whistle + 50 + durationOf('getUp', a.build), state: 'getUp' },
+          );
+          continue;
+        }
         plan.acts.push({
           from: bat,
           to: bat + durationOf('batDown', a.build),
@@ -2113,7 +2132,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         f.kind === 'leapingCatch' ||
         f.kind === 'divingCatch' ||
         f.kind === 'breakup' ||
-        f.kind === 'pick'
+        f.kind === 'divingBreakup' ||
+        f.kind === 'pick' ||
+        f.kind === 'leapingPick'
       ) {
         if (arrive === null) return [];
         const span = { from: arrive, to: arrive + 6 };

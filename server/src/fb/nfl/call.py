@@ -245,10 +245,14 @@ class Evasion(BaseModel):
 class Moment(BaseModel):
     """A feat the record names, at a beat the call already has: `by` makes a leaping catch
     (a contested ball), a diving catch (a created reception, down where he caught it), a
-    diving breakup (a contested ball he broke up), a pick, an escape (a throw out of the
-    pocket under pressure), or a dive (a touchdown run punched in from the goal line)."""
+    breakup (a contested ball he broke up; laid out for it, a divingBreakup, is a fill), a
+    pick (a leapingPick on a contested ball), an escape (a throw out of the pocket under
+    pressure), or a dive (a touchdown run punched in from the goal line)."""
 
-    kind: Literal["leapingCatch", "divingCatch", "breakup", "pick", "escape", "dive"]
+    kind: Literal[
+        "leapingCatch", "divingCatch", "breakup", "divingBreakup", "pick", "leapingPick",
+        "escape", "dive",
+    ]  # fmt: skip
     by: str
 
 

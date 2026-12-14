@@ -161,11 +161,20 @@ export type Evasion = {
 
 /**
  * A feat the record names, at a beat the call already has: `by` makes a leaping catch, a
- * diving catch (down where he caught it), a diving breakup, a pick, an escape (a throw out
- * of the pocket under pressure), or a dive (a touchdown run punched in from the goal line).
+ * diving catch (down where he caught it), a breakup (laid out for it, a divingBreakup, is a
+ * fill), a pick (a leapingPick on a contested ball), an escape (a throw out of the pocket
+ * under pressure), or a dive (a touchdown run punched in from the goal line).
  */
 export type Moment = {
-  readonly kind: 'leapingCatch' | 'divingCatch' | 'breakup' | 'pick' | 'escape' | 'dive';
+  readonly kind:
+    | 'leapingCatch'
+    | 'divingCatch'
+    | 'breakup'
+    | 'divingBreakup'
+    | 'pick'
+    | 'leapingPick'
+    | 'escape'
+    | 'dive';
   readonly by: string;
 };
 

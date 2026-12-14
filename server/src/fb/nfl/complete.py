@@ -95,6 +95,7 @@ ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
 ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
 ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
 ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
+DIVE_BREAKUP = 0.4  # the share of starred breakups made laid out (a fill)
 DIVE_IN = 2  # yards: a touchdown run from this close is punched in with a dive
 DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
@@ -1252,7 +1253,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 y_end = end_y(catch[1], abs(air - x), k)
                 # The choreographer never sends the intended receiver after the ball.
                 chasers = [s for s in o_slots if s != target]
-                feats.append(Moment(kind="pick", by=by[0]))
+                feats.append(Moment(kind="leapingPick" if p.contested else "pick", by=by[0]))
                 beats.append(
                     finish(by[0], catch, t_arrive, x, y_end, k, slots_named(end), [], chasers)
                 )
@@ -1278,7 +1279,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 by_d = slots_named(defended) if defended and not invented else []
                 beats.append(Incomplete(defended=by_d[0] if by_d else None, lands=r2(lands)))
                 if by_d and p.contested:
-                    feats.append(Moment(kind="breakup", by=by_d[0]))
+                    # The record names the breakup; laid out for it is a fill.
+                    dives = rng.random() < DIVE_BREAKUP
+                    feats.append(Moment(kind="divingBreakup" if dives else "breakup", by=by_d[0]))
                 fact("beats.incomplete.defended", by_d or None)
     if foul and not presnap:
         by = foul_slot(foul.foul or "foul", slots_named(foul))

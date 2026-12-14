@@ -235,7 +235,10 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     broke = PASS.model_copy(update={"beats": broken})
     assert moments(done(broke)) == []  # broken up, but not on a contested ball
     cb2 = slot_of(broke, "cb2")
-    assert moments(done(broke.model_copy(update={"contested": True}))) == [("breakup", cb2)]
+    contested = broke.model_copy(update={"contested": True})
+    assert moments(done(contested)) == [("divingBreakup", cb2)]
+    kinds = {moments(done(contested, f"game:{n}"))[0][0] for n in range(20)}
+    assert kinds == {"breakup", "divingBreakup"}  # laid out for some: a fill
     picked = partial(
         beat("throw", who=["x"], at=Spot(x=20, lane="right")),
         beat("interception", who=["fs"]),
@@ -243,6 +246,8 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
         players=ALL_22, dropback=True,
     )  # fmt: skip
     assert moments(done(picked)) == [("pick", slot_of(picked, "fs"))]
+    up = picked.model_copy(update={"contested": True})
+    assert moments(done(up)) == [("leapingPick", slot_of(picked, "fs"))]
 
 
 def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:

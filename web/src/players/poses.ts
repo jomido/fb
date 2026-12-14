@@ -1240,6 +1240,23 @@ const SECOND = {
       { figure: crouch(b), ticks: 10 },
     ],
   },
+  diveBat: {
+    title: 'diving to break up a pass',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...crouch(b), lean: 2.5, head: [5, 0], height: 20 }, ticks: 6 },
+      {
+        figure: {
+          ...prone(b, { height: 10, air: 8 }),
+          // The near hand flung out ahead to knock it away, the other trailing.
+          right: { elbow: [8, 3.5], hand: [12.5, 4], high: true },
+          left: { elbow: [4, -5], hand: [6.5, -6], high: true },
+        },
+        ticks: 10,
+      },
+      { figure: prone(b, { reach: true }), ticks: 20 },
+    ],
+  },
   celebrate: {
     title: 'celebrating',
     loop: true,
