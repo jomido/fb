@@ -227,7 +227,8 @@ for a deep bomb).
 ### 3. Live games
 
 - [ ] Draw each play from its strip at 16 px per yard, with the camera
-      following the ball
+      on the ball (fitting every player when it can) and pointers for
+      players out of sight (the Downs page does both)
 - [ ] Markers at 5 and 8 px per yard follow the same strip
 - [ ] The strip runs on the timeline's live span, then the whistle
 
@@ -490,4 +491,18 @@ for a deep bomb).
   7 with a longer one (all a back by the QB or C, or two pursuers).
   - **Camera, open:** Jon wants the camera to frame every player. At 16
     px per yard the screen shows 22.5 yd across the field of 53.3, and
-    receivers line up 32 yd apart; see the question to Jon.
+    receivers line up 32 yd apart. Jon keeps the sprite set and the
+    sideline view, and tries a bigger frame first in the lab.
+- 2026-12-13: **960x540 on trial** (Downs page only, `frame=960`). The
+  camera centres on the ball (the QB until he throws), moving off it only
+  as far as takes every player in, and only when they all fit (Jon: the
+  middle of all the players drifted 2.5 yd off the QB at 640x360). Over the contract's 118 snapped plays,
+  all 22 are in frame at the snap: 640x360 2, 960x540 118; for the whole
+  play: 2 and 62; of live time: 27% and 86%. The game's frame
+  (`core/frame.ts`, docs/art/pixel-art.md) is unchanged until Jon judges
+  it.
+- 2026-12-13: **640x360 stays, with pointers** (Jon). A player out of
+  sight (his middle 8 px past the edge) is a pointer on the frame's edge,
+  level with him: a 7 px triangle in his jersey, outlined in ink, one
+  drawing per direction (`ui/offscreen.ts`; the Downs page draws them).
+  The `frame=960` choice stays on the Downs page for comparison.

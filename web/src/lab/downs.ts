@@ -2,8 +2,11 @@
  * Lab page (?page=downs): one down at a time, drawn from its ActionStrip
  * (src/plays/, plans/current.md). Pick a hand-written call; the
  * choreographer bakes it once, and the page only reads the strip, so it can
- * play, pause, step and scrub. A 640x360 camera follows the ball at 16 px
- * per yard; the offense (team, home kit) goes left to right against the
+ * play, pause, step and scrub. A 640x360 camera (or 960x540, on trial:
+ * `frame=960`) centres on the ball, moving off it only to take in every
+ * player when they all fit, at 16 px per yard; a player beyond the frame
+ * is a pointer on its edge in his jersey (ui/offscreen.ts). The offense
+ * (team, home kit) goes left to right against the
  * opponent (away kit), with the seven officials.
  *
  * Real plays: with the server in dev (`vp run dev` sets FB_DEV=1), the
@@ -17,7 +20,6 @@
  * the events so far.
  */
 
-import { GAME_HEIGHT, GAME_WIDTH } from '../core/frame';
 import { drawField, fieldGeometry, midY, yardX } from '../field/field';
 import { ramp } from '../gfx/palette';
 import type { components } from '../net/schema';
@@ -40,12 +42,21 @@ import { choreograph } from '../plays/choreo';
 import { EXAMPLES } from '../plays/examples';
 import { type ActionStrip, HZ, sample } from '../plays/strip';
 import { TEAM_COLOURS } from '../teams/colours';
+import { type Direction, drawPointer, pointers } from '../ui/offscreen';
 import { type Placed, createCamera } from './compose';
 import { ART, css, el, link } from './dom';
 
 const YARD = 16;
 const SCALES = [2, 3, 4];
 const SEEDS = [1, 2, 3, 4, 5, 6];
+/**
+ * The frame, by its width: the game's 640x360, or 960x540 on trial (Jon, 2026-12-13), which
+ * shows 33.75 yd across the field at 16 px per yard, so a whole formation fits.
+ */
+const FRAMES: Readonly<Record<number, readonly [number, number]>> = {
+  640: [640, 360],
+  960: [960, 540],
+};
 
 type Options = {
   play: string;
@@ -55,11 +66,14 @@ type Options = {
   team: string;
   opponent: string;
   scale: number;
+  /** The frame's width: a key of FRAMES. */
+  frame: number;
   tick?: number;
 };
 
 export const downsHref = (o: Options): string =>
   `?page=downs&play=${o.play}&team=${o.team}&opponent=${o.opponent}&scale=${o.scale}` +
+  (o.frame !== 640 ? `&frame=${o.frame}` : '') +
   (o.real ? `&real=${encodeURIComponent(o.real)}&seed=${o.seed}` : '');
 
 export const downsOptions = (params: URLSearchParams): Options => {
@@ -68,11 +82,13 @@ export const downsOptions = (params: URLSearchParams): Options => {
   const opponent = (params.get('opponent') ?? '').toUpperCase();
   const play = params.get('play') ?? '';
   const scale = Number(params.get('scale'));
+  const frame = Number(params.get('frame'));
   return {
     play: EXAMPLES.some((c) => c.id === play) ? play : EXAMPLES[0]!.id,
     team: teams.includes(team) ? team : 'MON',
     opponent: teams.includes(opponent) ? opponent : 'CAP',
     scale: SCALES.includes(scale) ? scale : 2,
+    frame: frame in FRAMES ? frame : 640,
     seed: Math.max(1, Number.parseInt(params.get('seed') ?? '', 10) || 1),
     ...(params.get('real') ? { real: params.get('real')! } : {}),
     ...(params.has('tick') ? { tick: Math.max(0, Number(params.get('tick')) || 0) } : {}),
@@ -91,25 +107,42 @@ const ballLit = (key: BallKey): ReturnType<typeof ballSprite> => {
   return lit;
 };
 
-/** The camera's top left on the field, per tick: eased toward the ball, ahead of it, inside the field. */
+/** Px kept around the outermost players when the camera fits them all: half a sprite. */
+const FIT_MARGIN = 16;
+
+/**
+ * The camera's top left on the field, per tick: on the ball (the QB until he lets it go),
+ * moved off it only as far as takes every player in, and only when they all fit. So the
+ * play is centred where it happens, and nobody is cut off who need not be. Eased; inside
+ * the field.
+ */
 const cameraPath = (
   strip: ActionStrip,
   toPx: (x: number, y: number) => [number, number],
+  [w, h]: readonly [number, number],
   width: number,
   height: number,
 ): [number, number][] => {
-  const clamp = (v: number, hi: number): number => Math.max(0, Math.min(hi, v));
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+  /** The top left along one axis: centred on `ball`, shifted to fit `lo..hi` if it can. */
+  const axis = (ball: number, lo: number, hi: number, size: number): number => {
+    const [least, most] = [hi + FIT_MARGIN - size, lo - FIT_MARGIN];
+    return least <= most ? clamp(ball - size / 2, least, most) : ball - size / 2;
+  };
+  const players = strip.tracks.filter((t) => t.actor.kind === 'player');
   const out: [number, number][] = [];
   let cam: [number, number] | null = null;
-  for (const b of strip.ball) {
-    const [px, py] = toPx(b.x, b.y);
-    const want: [number, number] = [px - GAME_WIDTH / 2 + 60, py - GAME_HEIGHT / 2];
+  strip.ball.forEach((b, t) => {
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of players) {
+      const [px, py] = toPx(p.poses[t]!.x, p.poses[t]!.y);
+      [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
+    }
+    const [bx, by] = toPx(b.x, b.y);
+    const want: [number, number] = [axis(bx, x0, x1, w), axis(by, y0, y1, h)];
     cam = cam ? [cam[0] + (want[0] - cam[0]) * 0.06, cam[1] + (want[1] - cam[1]) * 0.06] : want;
-    out.push([
-      Math.round(clamp(cam[0], width - GAME_WIDTH)),
-      Math.round(clamp(cam[1], height - GAME_HEIGHT)),
-    ]);
-  }
+    out.push([Math.round(clamp(cam[0], 0, width - w)), Math.round(clamp(cam[1], 0, height - h))]);
+  });
   return out;
 };
 
@@ -216,8 +249,9 @@ const drawDowns = (
     Math.round(los + x * YARD),
     Math.round(midY(g) + (call.situation.hash + y) * YARD),
   ];
-  const cam = cameraPath(strip, toPx, ground.width, ground.height);
-  const camera = createCamera(ground, GAME_WIDTH, GAME_HEIGHT, o.scale);
+  const size = FRAMES[o.frame]!;
+  const cam = cameraPath(strip, toPx, size, ground.width, ground.height);
+  const camera = createCamera(ground, size[0], size[1], o.scale);
   const kits = new Map<string, ReturnType<typeof kitFor>>();
   const kitOf = (team: 'offense' | 'defense', skin: number): ReturnType<typeof kitFor> => {
     const key = `${team}/${skin}`;
@@ -228,6 +262,19 @@ const drawDowns = (
       kits.set(key, kit);
     }
     return kit;
+  };
+
+  const xy = ([x, y]: [number, number]): { x: number; y: number } => ({ x, y });
+  const pointerLits = new Map<string, Placed['lit']>();
+  const pointerOf = (direction: Direction, team: 'offense' | 'defense'): Placed['lit'] => {
+    const key = `${direction}/${team}`;
+    let lit = pointerLits.get(key);
+    if (!lit) {
+      const { jersey } = kitOf(team, 0);
+      lit = { pixmap: drawPointer(direction, ramp(jersey.ramp, jersey.step)), shadow: [] };
+      pointerLits.set(key, lit);
+    }
+    return lit;
   };
 
   const draw = (tick: number): void => {
@@ -297,11 +344,20 @@ const drawDowns = (
         y: y - gy,
       });
     }
-    camera.draw(gx, gy, [...placed, ...extra]);
+    // Players beyond the frame: a pointer on its edge in his jersey (ui/offscreen.ts).
+    const off = pointers(
+      now.actors.flatMap(({ track, pose }) =>
+        track.actor.kind === 'player'
+          ? [{ ...xy(toPx(pose.x, pose.y)), of: track.actor.team }]
+          : [],
+      ),
+      { x: gx, y: gy, w: size[0], h: size[1] },
+    ).map((p) => ({ lit: pointerOf(p.direction, p.of), anchor: 0, x: p.x, y: p.y }));
+    camera.draw(gx, gy, [...placed, ...extra, ...off]);
   };
 
   // ---- controls ----
-  const slider = el('input', { width: `${(GAME_WIDTH * o.scale) / devicePixelRatio}px` });
+  const slider = el('input', { width: `${(size[0] * o.scale) / devicePixelRatio}px` });
   slider.type = 'range';
   slider.min = '0';
   slider.max = String(strip.ticks - 1);
@@ -423,6 +479,9 @@ const drawDowns = (
       downsHref({ ...o, opponent: String(opponent) }),
     ),
     choose('scale', SCALES, o.scale, (scale) => downsHref({ ...o, scale: Number(scale) })),
+    choose('frame', Object.keys(FRAMES).map(Number), o.frame, (frame) =>
+      downsHref({ ...o, frame: Number(frame) }),
+    ),
     el('h2', { fontSize: '15px', margin: '16px 0 6px' }, call.title),
     art,
     slider,
