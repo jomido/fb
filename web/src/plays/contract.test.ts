@@ -44,20 +44,23 @@ describe('calls the server completed', () => {
     const track = (id: string) => s.tracks.find((t) => t.actor.id === id)!;
 
     expect(s.tracks).toHaveLength(29);
+    // Gathered, then asserted once: an expect per pose is most of the run time.
+    const wrong: string[] = [];
     for (const t of s.tracks) {
-      expect(t.poses).toHaveLength(s.ticks);
+      if (t.poses.length !== s.ticks) wrong.push(`${t.actor.id} has ${t.poses.length} poses`);
       for (let i = 1; i < t.poses.length; i++) {
         const [a, b] = [t.poses[i - 1]!, t.poses[i]!];
         const speed = Math.hypot(b.x - a.x, b.y - a.y) * 60;
-        expect(speed, `${t.actor.id} at tick ${i}`).toBeLessThan(10.5);
+        if (speed >= 10.5) wrong.push(`${t.actor.id} at ${speed.toFixed(1)} yd/s on tick ${i}`);
       }
       if (t.actor.kind === 'player')
         for (const p of t.poses) {
           const frames = STATES[p.state as StateName]?.frames(BUILDS[t.actor.build]);
-          expect(frames, `${t.actor.id} ${p.state}`).toBeDefined();
-          expect(p.frame).toBeLessThan(frames!.length);
+          if (!frames || p.frame >= frames.length)
+            wrong.push(`${t.actor.id} ${p.state} frame ${p.frame} is not drawn`);
         }
     }
+    expect(wrong.slice(0, 5)).toEqual([]);
 
     const tackle = beatOf(call, 'tackle');
     if (tackle) {
