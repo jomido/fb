@@ -68,20 +68,33 @@ class Sessions:
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
 
-def session_clock(timeline: Timeline, trim: bool) -> Callable[[float], float]:
+def _periods(timeline: Timeline, speed: float) -> list[tuple[float, float, float]]:
+    """Each period of down time with the most it keeps, in game seconds: its
+    kind's real-second max at this speed."""
+    return [(d.start, d.end, pacing.DOWNTIME_MAX[d.key] * speed) for d in timeline.downtime]
+
+
+def session_clock(timeline: Timeline, trim: bool, speed: float) -> Callable[[float], float]:
     """Game seconds to this session's seconds: the same, or with down time shortened."""
     if not trim:
         return lambda t: t
-    return pacing.shorten([(d.start, d.end, pacing.DOWNTIME_MAX[d.key]) for d in timeline.downtime])
+    return pacing.shorten(_periods(timeline, speed))
 
 
-def session_times(timeline: Timeline, trim: bool) -> list[float]:
-    cut = session_clock(timeline, trim)
+def game_clock(timeline: Timeline, trim: bool, speed: float) -> Callable[[float], float]:
+    """This session's seconds back to game seconds (`session_clock` undone)."""
+    if not trim:
+        return lambda t: t
+    return pacing.lengthen(_periods(timeline, speed))
+
+
+def session_times(timeline: Timeline, trim: bool, speed: float = 1.0) -> list[float]:
+    cut = session_clock(timeline, trim, speed)
     return [cut(m.at) for m in timeline.moments]
 
 
-def snap_times(timeline: Timeline, trim: bool) -> dict[int, float]:
-    cut = session_clock(timeline, trim)
+def snap_times(timeline: Timeline, trim: bool, speed: float = 1.0) -> dict[int, float]:
+    cut = session_clock(timeline, trim, speed)
     return {i: cut(m.snap) for i, m in enumerate(timeline.moments) if isinstance(m, SnapMoment)}
 
 
@@ -96,13 +109,14 @@ def new_session(
 ) -> LiveSession:
     """A session that started (game-second 0) at `origin`, caught up to `now`
     without sending anything: nobody can have been watching what it skipped."""
+    speed = pacing.clamp_speed(speed)
     s = LiveSession(
         id=sid,
         built_id=built_id,
         timeline=timeline,
-        ats=session_times(timeline, trim),
-        snaps=snap_times(timeline, trim),
-        speed=pacing.clamp_speed(speed),
+        ats=session_times(timeline, trim, speed),
+        snaps=snap_times(timeline, trim, speed),
+        speed=speed,
         trim=trim,
         origin=origin,
     )
@@ -195,8 +209,14 @@ def message(s: LiveSession, i: int) -> ServerMessage:
 
 
 def set_speed(s: LiveSession, speed: float, now: float) -> None:
+    """A new pace from now, the game where it was. Shortened down time keeps
+    its real seconds, so the session is remapped at the new speed and the
+    origin moved to the same game second on it."""
     new = pacing.clamp_speed(speed)
-    s.origin = pacing.rebase(s.origin, now, s.speed, new)
+    game = game_clock(s.timeline, s.trim, s.speed)(position_of(s, now))
+    s.ats = session_times(s.timeline, s.trim, new)
+    s.snaps = snap_times(s.timeline, s.trim, new)
+    s.origin = now - session_clock(s.timeline, s.trim, new)(game) / new
     s.speed = new
 
 

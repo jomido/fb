@@ -1,15 +1,18 @@
 """Session time. Pure.
 
-A session's position, in seconds of the built game's timeline, is
-(now - origin) * speed, from real wall-clock time alone: the server can stop
-and start and the game is wherever it would have been. A speed change moves
-the origin (`rebase`) so the position holds.
+A session's position, in its own seconds (the built game's, less any down
+time shortened), is (now - origin) * speed, from real wall-clock time alone:
+the server can stop and start and the game is wherever it would have been.
 
 A shortened session (the default; `trim`) plays each period of down time
-(timeline.Downtime) for at most its kind's DOWNTIME_MAX seconds (`shorten`).
-The cut comes out of its middle: it keeps its start, for whatever is shown,
-and its last BEFORE_SNAP seconds, so the next down is seen set. The clock
-never runs in down time, so shortened or not it reads true at every play.
+(timeline.Downtime) for at most its kind's DOWNTIME_MAX real seconds
+(`shorten`), whatever the speed: at x4 a period keeps 40 game seconds, so
+what is shown for it is never hurried. A speed change remaps the session
+(sessions.set_speed), keeping the game where it is; a period that changes
+speed part way can run past its max. The cut comes out of its middle: it
+keeps its start, for whatever is shown, and its last BEFORE_SNAP seconds, so
+the next down is seen set. The clock never runs in down time, so shortened or
+not it reads true at every play.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -34,11 +37,6 @@ def position(origin: float, now: float, speed: float) -> float:
     return max(0.0, (now - origin) * speed)
 
 
-def rebase(origin: float, now: float, old_speed: float, new_speed: float) -> float:
-    """The origin that keeps the current position when the speed changes."""
-    return now - position(origin, now, old_speed) / new_speed
-
-
 def due(ats: Sequence[float], emitted: int, at: float) -> int:
     """How many moments are due by `at` (never fewer than `emitted`)."""
     n = emitted
@@ -47,18 +45,25 @@ def due(ats: Sequence[float], emitted: int, at: float) -> int:
     return n
 
 
-def shorten(
-    periods: Sequence[tuple[float, float, float]], before: float = BEFORE_SNAP
-) -> Callable[[float], float]:
-    """Game seconds to session seconds with each period (start, end, most) longer
-    than its `most` cut to it, out of its middle: kept are its first `most -
-    before` seconds and its last `before`. Monotone: times inside a cut land
-    on its edge."""
-    cuts = sorted(
+def _cuts(
+    periods: Sequence[tuple[float, float, float]], before: float
+) -> list[tuple[float, float]]:
+    """The game seconds cut from each period longer than its `most`: its
+    middle, keeping its first `most - before` seconds and its last `before`."""
+    return sorted(
         (s + max(0.0, most - before), e - min(before, most))
         for s, e, most in periods
         if e - s > most
     )
+
+
+def shorten(
+    periods: Sequence[tuple[float, float, float]], before: float = BEFORE_SNAP
+) -> Callable[[float], float]:
+    """Game seconds to session seconds with each period (start, end, most) longer
+    than its `most` cut to it, out of its middle (`_cuts`). Monotone: times
+    inside a cut land on its edge."""
+    cuts = _cuts(periods, before)
 
     def f(t: float) -> float:
         gone = 0.0
@@ -69,3 +74,21 @@ def shorten(
         return t - gone
 
     return f
+
+
+def lengthen(
+    periods: Sequence[tuple[float, float, float]], before: float = BEFORE_SNAP
+) -> Callable[[float], float]:
+    """`shorten` undone: session seconds to the earliest game second that
+    reaches them (a cut's edge goes back to where the cut starts)."""
+    cuts = _cuts(periods, before)
+
+    def g(p: float) -> float:
+        gone = 0.0
+        for a, b in cuts:
+            if p + gone <= a:
+                break
+            gone += b - a
+        return p + gone
+
+    return g

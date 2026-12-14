@@ -142,11 +142,11 @@ const contactOf = (build: BuildName): number => framesOf('tackle', build)[0]!.ti
 
 // ---- plans ------------------------------------------------------------------
 
-type At = (tick: number) => Point | null;
+export type At = (tick: number) => Point | null;
 
-type Face = Facing | 'travel' | { readonly toward: At };
+export type Face = Facing | 'travel' | { readonly toward: At };
 
-type Leg = {
+export type Leg = {
   /** The tick this leg ends (it starts where the last one ended). */
   readonly end: number;
   /** Arrive here exactly at `end`. */
@@ -158,7 +158,7 @@ type Leg = {
   readonly ball?: boolean;
 };
 
-type Act = {
+export type Act = {
   readonly from: number;
   readonly to: number;
   readonly state: string;
@@ -169,7 +169,7 @@ type Act = {
   readonly hand?: Hand;
 };
 
-type Plan = {
+export type Plan = {
   readonly actor: PlayerActor | OfficialActor;
   readonly start: Point;
   readonly facing: Facing;
@@ -202,7 +202,8 @@ const along = (
 
 const officialFrames = (state: OfficialStateName) => OFFICIAL_STATES[state].frames(OFFICIAL_BUILD);
 
-const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
+/** A plan's poses, tick by tick, from its legs and acts (also plays/aftermath.ts). */
+export const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
   const official = plan.actor.kind === 'official';
   const build: BuildName = plan.actor.kind === 'player' ? plan.actor.build : 'normal';
   const info = (

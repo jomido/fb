@@ -6,6 +6,7 @@ import type { Pixmap } from '../../gfx/pixmap';
 import { type LiveState, type Team, downTick, goesLeft } from '../../live/state';
 import { type Kit, kitFor } from '../../players/kit';
 import { HALO } from '../../players/possession';
+import { aftermath } from '../../plays/aftermath';
 import { celebration } from '../../plays/celebrate';
 import { choreograph } from '../../plays/choreo';
 import type { ActionStrip } from '../../plays/strip';
@@ -47,7 +48,8 @@ export const unitKits = (
  * The field, under the HUD: the down in progress drawn from its strip (plays/view.ts) on
  * the session's time, into one frame-sized texture. Minus and plus zoom between the
  * levels; a zoom, or the next down, comes in with the ordered dither (gfx/dither.ts),
- * never a blend. A down it cannot draw yet (no call: a kick, a fumble) is marked by the
+ * never a blend. After a down plays out, its players walk off to the new spot and mill
+ * there until the next snap (plays/aftermath.ts). A down it cannot draw yet (no call: a kick, a fumble) is marked by the
  * last drawn down's players back where they were set, celebrating while the ball is live
  * (plays/celebrate.ts). Nothing shows before the first down drawn. The carrier's halo
  * glows (gfx/glow.ts): a texture at the stage's whole-number scale, shown at 1/scale, so on device pixels,
@@ -135,7 +137,9 @@ export const fieldSystem = (
       const strip = stripOf(out.seq, () => choreograph(out.call));
       const next = createDownView({
         call: out.call,
-        strip: d.out.call ? strip : celebration(strip, d.out.live),
+        strip: d.out.call
+          ? aftermath(strip, out.call.situation.hash)
+          : celebration(strip, d.out.live),
         size: [width, height],
         kitOf: unitKits(home, away, out.offense),
         kits: `live/${s.home?.abbr}/${s.away?.abbr}/${out.offense}`,

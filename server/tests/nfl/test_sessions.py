@@ -187,3 +187,52 @@ def test_a_join_during_a_down_not_drawn_gets_the_last_one_drawn_too() -> None:
     assert joined.down.seq == TIMELINE.plays[marked.play].seq
     assert joined.drawn is not None and joined.drawn.call is not None
     assert joined.drawn.seq == TIMELINE.plays[last.play].seq
+
+
+def test_at_speed_shortened_down_time_keeps_its_real_seconds() -> None:
+    from fb.nfl import pacing
+    from fb.nfl.timeline import DowntimeMoment
+
+    s = new(speed=4.0, trim=True)
+    began: dict[str, float] = {}
+    longest = 0.0
+    for at, m in zip(s.ats, TIMELINE.moments, strict=True):
+        if isinstance(m, DowntimeMoment) and m.started:
+            began[m.key] = at
+        elif isinstance(m, DowntimeMoment):
+            real = (at - began.pop(m.key)) / s.speed
+            assert real <= pacing.DOWNTIME_MAX[m.key] + 1e-9
+            longest = max(longest, real)
+    assert longest == pytest.approx(10.0)  # halftime, cut to its max in real seconds
+
+
+def test_a_speed_change_in_down_time_keeps_the_game_where_it_was() -> None:
+    from fb.nfl.timeline import DowntimeMoment
+
+    s = new(trim=True)
+    # Into halftime: past its start, inside what is kept of it.
+    i = next(
+        i for i, m in enumerate(TIMELINE.moments)
+        if isinstance(m, DowntimeMoment) and m.key == "halftime" and m.started
+    )  # fmt: skip
+    now = s.ats[i] + 4.0
+    s.emitted = pacing_due(s, now)
+    game = sessions.game_clock(TIMELINE, True, 1.0)(sessions.position_of(s, now))
+    sessions.set_speed(s, 4.0, now)
+    assert sessions.game_clock(TIMELINE, True, 4.0)(sessions.position_of(s, now)) == pytest.approx(
+        game
+    )
+    # Halftime now keeps 40 game seconds (10 real), 4 of them gone: 9 real seconds more.
+    # (A period that changes speed part way runs over its max: 4 + 9 here.)
+    end = next(
+        j for j, m in enumerate(TIMELINE.moments)
+        if j > i and isinstance(m, DowntimeMoment) and m.key == "halftime"
+    )  # fmt: skip
+    assert (s.ats[end] - sessions.position_of(s, now)) / s.speed == pytest.approx(9.0)
+    assert pacing_due(s, now) == s.emitted  # nothing sent early, nothing again
+
+
+def pacing_due(s: sessions.LiveSession, now: float) -> int:
+    from fb.nfl import pacing
+
+    return pacing.due(s.ats, s.emitted, sessions.position_of(s, now))

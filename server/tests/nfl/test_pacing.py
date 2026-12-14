@@ -1,15 +1,17 @@
-from fb.nfl.pacing import MAX_SPEED, MIN_SPEED, clamp_speed, due, position, rebase, shorten
+from fb.nfl.pacing import (
+    MAX_SPEED,
+    MIN_SPEED,
+    clamp_speed,
+    due,
+    lengthen,
+    position,
+    shorten,
+)
 
 
 def test_position_is_real_time_since_the_origin_times_speed() -> None:
     assert position(100.0, 130.0, 2.0) == 60.0
     assert position(100.0, 90.0, 2.0) == 0.0  # not started yet
-
-
-def test_rebase_keeps_the_position_when_speed_changes() -> None:
-    origin = rebase(100.0, 130.0, 2.0, 8.0)
-    assert position(origin, 130.0, 8.0) == 60.0
-    assert position(origin, 131.0, 8.0) == 68.0
 
 
 def test_due_counts_moments_whose_time_has_come() -> None:
@@ -33,3 +35,12 @@ def test_shorten_cuts_each_long_period_out_of_its_middle_keeping_its_end() -> No
     assert [cut(t) for t in times] == [
         0, 10, 19, 19, 19, 20, 120, 125, 220, 239, 239, 239, 240, 250,
     ]  # fmt: skip
+
+
+def test_lengthen_undoes_shorten_and_takes_a_cut_back_to_its_start() -> None:
+    periods = [(10, 100, 10), (300, 400, 20)]
+    cut, back = shorten(periods, before=1), lengthen(periods, before=1)
+    for t in (0, 5, 10, 18, 99.5, 100, 250, 310, 399.5, 410):
+        assert cut(back(cut(t))) == cut(t)
+    assert back(cut(50)) == 19  # inside the cut: where it starts
+    assert back(cut(120)) == 120

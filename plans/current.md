@@ -289,8 +289,9 @@ waits for a Pixi filter (its own slice).
   - [x] D2 a clear label over the field for the down time under way
         (2026-12-14: a banner, m6x11 at 2x in flame on ink with a rule,
         centred above the players; the HUD line it replaces is gone)
-  - [ ] D3 players walk off the pile and mill around the new spot
-  - [ ] D4 the max holds in real seconds at x2, x4... (scaled by speed,
+  - [x] D3 players walk off the pile and mill around the new spot
+        (2026-12-14: plays/aftermath.ts; officials still stand)
+  - [x] D4 the max holds in real seconds at x2, x4... (scaled by speed,
         remapped on a speed change)
 - [x] The carrier's glow in the game (2026-12-14: a sprite, not a filter)
 
@@ -703,3 +704,16 @@ waits for a Pixi filter (its own slice).
 - 2026-12-14: the glow was scale times too big, and drifted down and right:
   Pixi did not honour the texture's resolution. The sprite is now scaled
   by 1/scale. Checked at device scale 2 (the stage at 3x), not only at 1x.
+- 2026-12-14: D3, after the play. plays/aftermath.ts runs 60 s past a
+  drawn down's strip: the offense strolls to a huddle 7 yd behind where the
+  ball ended (between the hashes), the defense to lanes 2.4 yd apart past
+  it, each milling round his place facing the ball; the ball lies spotted,
+  so nothing glows. Jitter from each id, so a strip always walks off the
+  same way. About 40 ms a down to build (once, as it arrives). choreo.ts
+  exports simulate and its plan types for it. Seen live in a second stack.
+- 2026-12-14: D4, the max in real seconds. sessions.\_periods scales each
+  kind's max by the speed, so at x4 a period keeps 40 game seconds and still
+  lasts 10 s. set_speed finds the game second now (pacing.lengthen, the
+  inverse of shorten; game_clock), remaps ats and snaps at the new speed,
+  and sets the origin to land there; rebase is gone. A period that changes
+  speed part way can run past its max (4 s at x1, then 9 s at x4).
