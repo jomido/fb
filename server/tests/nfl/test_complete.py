@@ -133,6 +133,17 @@ def test_a_long_gain_has_a_burst_in_it_and_a_short_one_none() -> None:
     assert burst.by == throw.to and throw.t < burst.start < burst.end < td.t
 
 
+def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts() -> None:
+    long = done(partial(
+        beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=25, lane="right")),
+        players=ALL_22, dropback=False, gap="tackle", length=6.5,
+    ))  # fmt: skip
+    tackle = next(b for b in long.beats if isinstance(b, Tackle))
+    [burst] = long.feats
+    assert burst.by == tackle.by[0] == slot_of(RUN, "fs")
+    assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))

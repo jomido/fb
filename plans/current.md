@@ -318,12 +318,13 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [x] Each player's own top speed, from build, weight and his ref (the
       same man is always the same speed), so chasers spread out
       (2026-12-14: `Alignment.speed`, `complete.top_speed`, build v14)
-- [ ] Bursts: to tackle (a chase-down from behind) and to evade; the
+- [x] Bursts: to tackle (a chase-down from behind) and to evade; the
       PlayCall carries `feats` (kind, by, from, to), choreo.ts shapes
       motion by them; wind streaks
   - [x] B1 the carrier's burst on a gain of 20 yd or more, with wind lines
         (2026-12-14: `Burst` feat, `choreo.paced`, plays/feats.ts; v15)
-  - [ ] B2 the chase-down: a tackler from behind bursts to make the tackle
+  - [x] B2 the chase-down: a tackler from behind bursts to make the tackle
+        (2026-12-14: build v16; hidden in a crowd until the chasers note)
 - [ ] The star and the label over the player when a feat ends
 - [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
@@ -821,3 +822,14 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   16 px per yard, one at the far levels, white then grey, under everyone,
   to 8 ticks after. 35 of the 121 contract calls have one (the contract is
   one of each shape, so long runs are over-represented). Build v15.
+- 2026-12-14: B2, the chase-down. complete.finish: a tackle ending a run
+  of 15 yd or more, by a tackler the carrier passed (he waited less than
+  halfway along it and at least 3 yd short of the spot), quick enough to
+  keep with the carrier's pace (woven), and the close (2 yd plus a second
+  of the carrier) under 10 yd/s: a 1 s burst ending at the tackle. A
+  run-down breakaway never bursts himself (no one could close on that).
+  choreo.ts: he follows a point CHASE_TRAIL (2 yd) behind the carrier,
+  then makes the tackle on its tick. Rare: one in the contract (2012
+  scramble tackle); in a handoff fixture, safeties passed by a 22 or 25 yd
+  run. In that scramble (19 yd in 5.5 s) all 22 end up round the QB, so the
+  chase-down is lost in the crowd: the chasers note is what hides it.

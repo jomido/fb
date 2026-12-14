@@ -81,6 +81,11 @@ HOLD_FROM = 0.9  # a hold comes once the blocks are on
 PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
 BURST_RUN = 20.0  # a carrier's run this long has a burst in it (a feat)
 BURST_AFTER = 1.25  # seconds: a burst needs a run at least twice this long
+CHASE_RUN = 15.0  # a tackle ending a run this long may be a chase-down (a feat)...
+CHASE_SHARE = 0.5  # ...by a tackler the carrier passed: he waited less than this far along it
+CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
+CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
+CHASE_MAX = 10.0  # yd/s: closing faster than this is not a chase he can make (choreo BURST_MAX)
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
 CLOSE = 1.0  # and whoever has to catch him runs flat out
@@ -662,7 +667,22 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
             last = via[-1] if via else start
             via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
-        if run >= BURST_RUN and t - start_t >= BURST_AFTER * 2:
+        chaser = by[0] if kind_ == "tackle" and by else None
+        if chaser and run >= CHASE_RUN and t - start_t >= CHASE_BURST + 1.0:
+            # A chase-down (a feat): the carrier got past the tackler, who is quick enough to
+            # keep with him and closes the last of it flat out (choreo.ts trails him first).
+            # A run-down breakaway never bursts himself: no one could close on that.
+            way = math.copysign(1.0, at[0] - start[0])
+            pace = path_length([start, *via, at]) / (t - start_t)  # woven, if he weaves
+            # Passed by the carrier: he waited less than halfway along, short of the spot.
+            post = posted(chaser)[0]
+            behind = (post - start[0]) * way < run * CHASE_SHARE and (at[0] - post) * way >= 3
+
+            closes = (CHASE_TRAIL + pace * CHASE_BURST) / CHASE_BURST <= CHASE_MAX
+            if behind and closes and speed_of[chaser] >= pace:
+                feats.append(Burst(by=chaser, start=round(t - CHASE_BURST, 2), end=round(t, 2)))
+        chased = any(f.by == chaser for f in feats) if chaser else False
+        if run >= BURST_RUN and t - start_t >= BURST_AFTER * 2 and not chased:
             # A long gain: somewhere along it he finds another gear (a feat).
             b0 = start_t + (t - start_t) * rng.uniform(0.3, 0.55)
             b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))

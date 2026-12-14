@@ -199,6 +199,8 @@ const along = (
   });
 };
 
+/** A chase-down tackler trails the carrier by this, yards, until his burst (complete.py). */
+const CHASE_TRAIL = 2;
 /** How much quicker than the rest of his run a man is in a burst (a feat). */
 export const BURST_GAIN = 1.5;
 /** A burst never goes past this, yd/s (the strip's rule is under 10.5). */
@@ -744,7 +746,26 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      */
     const chaseThenHit = (plan: Plan, from: number, hit: Point, until: number): void => {
       const top = topOf(plan.actor.id);
-      if (carrier && until - from > 90) {
+      const burst = (call.feats ?? []).find((f) => f.kind === 'burst' && f.by === plan.actor.id);
+      if (carrier && burst && tickOf(burst.start) > from) {
+        // A chase-down: after a point CHASE_TRAIL behind him, then flat out to the tackle.
+        const now = ref(plan, carrier.id);
+        const before = ref(plan, carrier.id, -6);
+        plan.legs.push({
+          end: tickOf(burst.start),
+          follow: {
+            at: (t) => {
+              const [p, q] = [now(t), before(t)];
+              if (!p || !q) return p;
+              const d = sub(p, q);
+              return Math.hypot(d[0], d[1]) < 0.05 ? p : sub(p, scale(unit(d), CHASE_TRAIL));
+            },
+            speed: top,
+            near: 0,
+          },
+          face: 'travel',
+        });
+      } else if (carrier && until - from > 90) {
         // At the carrier at first, then more and more at the spot where he meets him.
         const at = ref(plan, carrier.id, 15);
         const close = until - 35;

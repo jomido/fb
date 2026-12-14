@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
+import type { PlayCall } from './call';
 import { problems } from './call';
-import { BURST_GAIN, BURST_MAX, paced } from './choreo';
+import { BURST_GAIN, BURST_MAX, SET, choreograph, paced } from './choreo';
 import { EXAMPLES } from './examples';
 import { WIND, windPixmap, windTicks } from './feats';
 
@@ -61,5 +63,23 @@ describe('a burst', () => {
       ),
     ).toBeNull(); // standing: no wind
     expect(windTicks(5)[1]).toBeGreaterThan(windTicks(16)[1]);
+  });
+
+  it('a chase-down: the tackler comes from behind the carrier, then makes his tackle', () => {
+    const all = JSON.parse(readFileSync(new URL('./completed.json', import.meta.url), 'utf8')) as {
+      call: PlayCall;
+    }[];
+    const { call } = all.find(({ call: c }) =>
+      (c.feats ?? []).some((f) => c.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by)),
+    )!;
+    const burst = call.feats![0]!;
+    const s = choreograph(call);
+    const pose = (id: string, t: number) => s.tracks.find((x) => x.actor.id === id)!.poses[t]!;
+    const carrier = s.ball[SET + Math.round(burst.start * 60)]!.holder!;
+    const t0 = SET + Math.round(burst.start * 60);
+    const [c0, c1, me] = [pose(carrier, t0 - 6), pose(carrier, t0), pose(burst.by, t0)];
+    const ahead = (me.x - c1.x) * (c1.x - c0.x) + (me.y - c1.y) * (c1.y - c0.y);
+    expect(ahead, 'behind him as the burst starts').toBeLessThan(0);
+    expect(s.feats).toContainEqual(expect.objectContaining({ by: burst.by, kind: 'burst' }));
   });
 });
