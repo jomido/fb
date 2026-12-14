@@ -47,6 +47,7 @@ from fb.nfl.call import (
     PartialCall,
     PlayCall,
     Point,
+    Pressure,
     Protect,
     Qb,
     QbLocation,
@@ -71,6 +72,9 @@ SPEED = {
     "T": 5.5, "G": 5.5, "C": 5.5, "DT": 6.0, "DE": 6.5, "NT": 6.0, "QB": 7.0, "TE": 7.5,
     "FB": 7.0, "LB": 7.5, "RB": 8.5, "WR": 8.5, "CB": 8.5, "S": 8.0,
 }  # fmt: skip
+PRESSURE_AFTER = 2.0  # a throw this quick left no time to beat a blocker
+HIT_AFTER = 0.25  # a hit lands this long after the throw, once the ball has gone
+PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
 CLOSE = 1.0  # and whoever has to catch him runs flat out
@@ -741,6 +745,44 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         for s in receivers_o:
             jobs.setdefault(s, Route(path=[(5.0, 0.0)]))
 
+    def pancake(hole_y: float, end_: Beat) -> None:
+        """A long run was opened by someone: the block on the lineman nearest the hole is
+        won outright (choreo.ts `resultOf`), unless that lineman made the tackle."""
+        by = end_.by if isinstance(end_, Tackle) else []
+        won = [
+            (s, j)
+            for s, j in jobs.items()
+            if isinstance(j, Block) and j.on in front and j.on not in by
+        ]
+        if won:
+            s, j = min(won, key=lambda sj: abs(at_of[sj[1].on or ""][1] - hole_y))
+            jobs[s] = j.model_copy(update={"finish": "pancake"})
+
+    def on_passer(throw_t: float, set_: Point, busy: list[str]) -> Pressure | None:
+        """A rusher wins his bout and reaches the passer as the ball goes: a hit by
+        whoever the record says hit him (`qb_hit`), else pressure (`was_pressure`) from
+        the edge rusher away from the throw. None when the throw came too quick to win,
+        or the record's man is busy with the rest of the play."""
+        hitters = [slot_of[w] for w in p.qb_hit if slot_of.get(w) in d_slots]
+        if invented or not (hitters or p.pressure) or throw_t < PRESSURE_AFTER:
+            return None
+        rushers = [d for d, j in jobs.items() if isinstance(j, Rush)]
+        edge = [d for d in rushers if pos_of[d] == "DE"] or rushers
+        by = hitters[0] if hitters else next(iter(nearest(edge, (0.0, -side * 6.0))), None)
+        if by is None or by in busy:
+            return None
+        if not isinstance(jobs.get(by), Rush):
+            if pos_of[by] not in ("LB", "S") or isinstance(jobs.get(by), Man):
+                return None
+            jobs[by] = Rush()  # a blitz
+        t = throw_t + (HIT_AFTER if hitters else 0.0)
+        if reach(by, set_, CLOSE) > t:
+            notes.append(f"{by} can't reach the passer by {t:.1f}s")
+            return None
+        fact("beats.pressure.hit", True if hitters else None)
+        fact("beats.pressure.by", hitters or None)
+        return Pressure(t=round(t, 2), by=by, hit=bool(hitters))
+
     def coverage(passing: bool) -> str:
         label = p.look.coverage or (d_pick("coverage", "cover 3") if passing else "cover 3")
         fact("defense.coverage", p.look.coverage)
@@ -897,6 +939,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             via = [((start[0] + x) / 2, (start[1] + y) / 2)]
         beats.append(finish(carrier, start, start_t, x, y, k, tacklers, via, d_slots))
         mark_end(x_known)
+        if x >= PANCAKE_RUN:
+            pancake(hole_y, beats[-1])
     else:
         coverage_label = coverage(True)
         jobs[qb_slot] = Qb()
@@ -1015,7 +1059,14 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             jobs[target] = Route(path=[r2(q) for q in path])
             beats.append(Throw(t=round(throw_t, 2), to=target, flight=flight, at=r2(catch)))
             t_arrive = arrival(catch, throw_t)
-            protection([])
+            busy = [*slots_named(end), *slots_named(pick_off), *slots_named(defended)]
+            pressed = on_passer(throw_t, drop.set, busy)
+            if pressed:
+                beats.append(pressed)
+                far = dist((-2.0, at_of[pressed.by][1]), drop.set) > 5.5
+                protection([pressed.by], free=far)  # as for a sack
+            else:
+                protection([])
             routes({target})
             picked = pick_off is not None and not invented
             caught = _beat(p, "catch") is not None and not invented

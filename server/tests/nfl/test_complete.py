@@ -6,6 +6,7 @@ import pytest
 
 from fb.nfl.call import (
     BeatKind,
+    Block,
     Foul,
     Handoff,
     Interception,
@@ -16,6 +17,7 @@ from fb.nfl.call import (
     PartialCall,
     PartialPlayer,
     PlayCall,
+    Pressure,
     QbLocation,
     Sack,
     Spot,
@@ -86,6 +88,27 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     assert call.assignments[handoff.to].kind == "mesh"
 
 
+def pancakes(call: PlayCall) -> list[str]:
+    return [s for s, j in call.assignments.items() if isinstance(j, Block) and j.finish]
+
+
+def test_a_long_run_had_one_block_won_at_the_hole_but_never_on_its_tackler() -> None:
+    assert pancakes(done(RUN)) == []  # 6 yd: nothing to show for it
+    for tackler in ("dt1", "dt2", "de1", "de2"):
+        long = partial(
+            beat("handoff", who=["rb"]),
+            beat("tackle", who=[tackler], at=Spot(x=14, lane="right")),
+            players=ALL_22, dropback=False, gap="guard", length=6.5,
+        )  # fmt: skip
+        call = done(long)
+        [won] = pancakes(call)
+        job = call.assignments[won]
+        assert isinstance(job, Block)
+        on = job.on
+        assert on and on != slot_of(long, tackler)
+        assert next(p for p in call.defense.players if p.slot == on).pos in ("DE", "DT", "NT")
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))
@@ -96,6 +119,27 @@ def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     tackle = next(b for b in call.beats if isinstance(b, Tackle))
     assert tackle.at[0] == 13 and tackle.t > throw.t
     assert call.qb is not None and call.qb.t < throw.t
+
+
+def test_the_record_s_hit_on_the_passer_lands_once_the_ball_is_gone() -> None:
+    hit = done(PASS.model_copy(update={"qb_hit": ["mlb"]}))
+    [press] = [b for b in hit.beats if isinstance(b, Pressure)]
+    assert press.by == slot_of(PASS, "mlb") and press.hit and press.t == pytest.approx(2.65)
+    assert hit.assignments[press.by].kind == "rush"  # a blitz
+    assert {"beats.pressure.by", "beats.pressure.hit"} <= set(hit.facts)
+    assert [b.kind for b in hit.beats] == ["throw", "pressure", "catch", "tackle"]
+
+
+def test_pressure_without_a_name_comes_off_the_edge_and_never_on_a_quick_throw() -> None:
+    pressed = done(PASS.model_copy(update={"pressure": True}))
+    [press] = [b for b in pressed.beats if isinstance(b, Pressure)]
+    assert not press.hit and press.t == 2.4 and press.by.startswith("DE")
+    quick = PASS.model_copy(update={"pressure": True, "qb_hit": ["mlb"]})
+    quick.beats[0] = quick.beats[0].model_copy(update={"t": 1.5})
+    assert not any(isinstance(b, Pressure) for b in done(quick).beats)
+    # The tackler can't also be at the passer.
+    busy = done(PASS.model_copy(update={"qb_hit": ["cb1"]}))
+    assert not any(isinstance(b, Pressure) for b in busy.beats)
 
 
 def test_a_sack_an_interception_and_a_scramble() -> None:

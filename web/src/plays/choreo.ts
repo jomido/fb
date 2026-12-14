@@ -358,6 +358,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const missed = beatOf(call, 'incomplete');
   const scramble = beatOf(call, 'scramble');
   const sack = beatOf(call, 'sack');
+  const pressure = beatOf(call, 'pressure');
   const kneel = beatOf(call, 'kneel');
   const spike = beatOf(call, 'spike');
   const foul = beatOf(call, 'foul');
@@ -369,6 +370,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const shotgun = qb?.stance === 'shotgun';
   const snapFlight = shotgun && qb ? flightTicks('snap', [0, 0], qb.at, 1) : 0;
   const release = pass ? tickOf(pass.t) : null;
+  /** When the rusher reaches the passer: on the beat; a hit never before the throw is done. */
+  const pressTick =
+    !pressure || !qb
+      ? null
+      : pressure.hit && release !== null
+        ? Math.max(
+            tickOf(pressure.t),
+            release - ballMoment('throw', qb.build, false) + durationOf('throw', qb.build),
+          )
+        : tickOf(pressure.t);
   const passFrom: Point = add(qbSet, [0.5, 0]);
   const arrive =
     pass && release !== null ? release + flightTicks(pass.flight, passFrom, pass.at, 1) : null;
@@ -516,21 +527,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const e = engagement(blocker);
       const job = call.assignments[blocker]!;
       const sacker = sack?.by === rusher;
+      const presser = pressure?.by === rusher && pressTick !== null;
       const tackles = tacklers.includes(rusher) && offenseCarries && endTick !== null;
       const pancake = job.kind === 'block' && job.finish === 'pancake';
       const winner: 'blocker' | 'rusher' | null =
-        sacker || tackles ? 'rusher' : pancake ? 'blocker' : null;
+        sacker || tackles || presser ? 'rusher' : pancake ? 'blocker' : null;
       let release = sacker
         ? tickOf(sack.t) - 45
-        : tackles
-          ? Math.min(endTick! - 30, possession + 30)
-          : pancake
-            ? Math.min(whistle, (running ? possession : e.tick) + 40)
-            : offenseCarries
-              ? Math.min(whistle, possession + 50)
-              : picked
-                ? Math.min(whistle, possession + 10)
-                : whistle + 20;
+        : presser
+          ? pressTick! - 45
+          : tackles
+            ? Math.min(endTick! - 30, possession + 30)
+            : pancake
+              ? Math.min(whistle, (running ? possession : e.tick) + 40)
+              : offenseCarries
+                ? Math.min(whistle, possession + 50)
+                : picked
+                  ? Math.min(whistle, possession + 10)
+                  : whistle + 20;
       // A decided bout takes time to tip and part: never a winner gone in a tick.
       release = Math.max(e.tick + (winner ? 24 : 2), Math.min(release, e.until));
       const decide = winner ? Math.max(e.tick + 1, Math.min(release - 1, release - 36)) : release;
@@ -541,7 +555,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           Math.max(0, Math.min(1, (t - e.tick) / Math.max(1, e.until - e.tick))),
         );
       const dAt = (t: number): Point => add(oAt(t), [GAP, 0]);
-      const target: Point | null = sacker ? sack.at : tackles && end && 'at' in end ? end.at : null;
+      const target: Point | null = sacker
+        ? sack.at
+        : presser
+          ? qbSet
+          : tackles && end && 'at' in end
+            ? end.at
+            : null;
       const o = oAt(decide);
       const side = sign(
         (target ? target[1] - o[1] : alignOf(rusher).at[1] - alignOf(blocker).at[1]) || 1,
@@ -793,6 +813,38 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       }
     };
 
+    /** Where a rusher meets the passer: at him for a hit, a step short for pressure. */
+    const pressSpot = (side: number): Point =>
+      add(qbSet, pressure?.hit ? [0.6, 0.5 * side] : [1.2, 0.7 * side]);
+    /** A rusher at the passer: the hit (the tackle, into him), then after the play. */
+    const onPasser = (plan: Plan, build: BuildName): void => {
+      let k = pressTick!;
+      if (pressure?.hit) {
+        const c = contactOf(build);
+        plan.acts.push({
+          from: k - c,
+          to: k - c + durationOf('tackle', build),
+          state: 'tackle',
+          since: k - c,
+        });
+        k = k - c + durationOf('tackle', build);
+        plan.legs.push({ end: k });
+      }
+      afterPass(plan, k);
+    };
+    /** Free of the pocket once the ball is out: after the carrier, or after the ball. */
+    const afterPass = (plan: Plan, from: number): void => {
+      if (from < whistle && offenseCarries) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.4);
+      else if (from < whistle && picked) escort(plan, (spread++ % 4) * 0.8);
+      else if (from < whistle && pass)
+        plan.legs.push({
+          end: whistle,
+          follow: { at: () => pass.at, speed: 3, near: 8 },
+          face: { toward: () => pass.at },
+        });
+      plan.legs.push({ end: ticks });
+    };
+
     // ---- the quarterback ----
     if (qb) {
       const plan = planOf(qb.slot);
@@ -844,10 +896,23 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         plan.acts.push({ from: set, to: wind, state: 'pocket' });
         const thrown = wind + durationOf('throw', b);
         plan.legs.push({ end: thrown, face: { toward: () => pass!.at } });
+        // Hit as it goes: down, and up again while the play runs on.
+        let upright = thrown;
+        if (pressure?.hit && pressTick !== null) {
+          const fall = pressTick + durationOf('tackled', b);
+          const up = Math.max(fall + 30, Math.min(whistle + 50, pressTick + 120));
+          upright = up + durationOf('getUp', b);
+          plan.acts.push(
+            { from: pressTick, to: fall, state: 'tackled' },
+            { from: fall, to: up, state: 'down' },
+            { from: up, to: upright, state: 'getUp' },
+          );
+          plan.legs.push({ end: upright });
+        }
         // He watches it, then follows the play down the field, or drifts after the ball.
-        const trail = caught ? convoy(plan, -7, 0, 3.5) : null;
+        const trail = caught && upright < (endTick ?? whistle) ? convoy(plan, -7, 0, 3.5) : null;
         if (trail) plan.legs.push(trail);
-        else
+        else if (upright < whistle)
           plan.legs.push({
             end: whistle,
             follow: { at: () => pass!.at, speed: 2.5, near: 12 },
@@ -965,6 +1030,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             plan.legs.push({ end: r.release + 30, face: 'E' });
             const jog = convoy(plan, 1, a.at[1] * 0.6, 5.5);
             if (jog) plan.legs.push(jog);
+          } else if (pass && r.release + 30 < whistle) {
+            // Beaten on a pass: back to his feet, and after the ball.
+            plan.legs.push({ end: r.release + 30, face: 'E' });
+            plan.legs.push({
+              end: whistle,
+              follow: { at: () => pass.at, speed: 3, near: 8 },
+              face: { toward: () => pass.at },
+            });
           }
         } else {
           // On a run he blocks to the whistle; on a pass he is free once the play goes by.
@@ -1065,6 +1138,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         plan.legs.push({ end: ticks });
         continue;
       }
+      if (pressure && a.slot === pressure.by && !blocker) {
+        // Unblocked: round the edge, to the passer as the ball goes.
+        const edge: Point = add(a.at, [-1.5, 1.6 * sign(a.at[1])]);
+        plan.legs.push(...along(a.at, [edge, pressSpot(sign(a.at[1]))], s + 2, pressTick!));
+        onPasser(plan, a.build);
+        continue;
+      }
       if (picked && a.slot === picked.by) {
         plan.legs.push(...along(a.at, [pass!.at], s + 4, arrive!));
         const reach = arrive! - ballMoment('catch', a.build, true);
@@ -1149,6 +1229,12 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             since: k - c,
           });
           plan.legs.push({ end: ticks });
+          continue;
+        }
+        if (pressure && a.slot === pressure.by) {
+          // Free of his man: to the passer as the ball goes.
+          plan.legs.push({ end: pressTick!, to: pressSpot(r.side), face: 'travel' });
+          onPasser(plan, a.build);
           continue;
         }
         if (r.winner === 'blocker') {
@@ -1413,6 +1499,12 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     if (kneel) say(tickOf(kneel.t), 'kneel', 'kneel');
     if (end?.kind === 'tackle') say(endTick!, 'tackle', `tackled by ${end.by.join(' and ')}`);
     if (end?.kind === 'sack') say(endTick!, 'sack', `sacked by ${end.by}`);
+    if (pressure && pressTick !== null)
+      say(
+        pressTick,
+        'pressure',
+        pressure.hit ? `the passer hit by ${pressure.by}` : `pressure from ${pressure.by}`,
+      );
     if (end?.kind === 'outOfBounds') say(endTick!, 'outOfBounds', 'out of bounds');
     if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');
   }

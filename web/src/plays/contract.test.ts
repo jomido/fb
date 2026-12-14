@@ -35,6 +35,7 @@ describe('calls the server completed', () => {
       'incomplete',
       'interception',
       'sack',
+      'pressure',
       'scramble',
       'kneel',
       'spike',

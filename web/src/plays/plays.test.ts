@@ -161,6 +161,34 @@ describe('the beats are where and when the record says', () => {
     expect(p.state).toBe('tackled');
   });
 
+  it('a hit reaches the passer once the ball has gone, and puts him down', () => {
+    const s = stripOf('pass-hit');
+    const press = beatOf(
+      EXAMPLES.find((x) => x.id === 'pass-hit')!,
+      'pressure',
+    )!;
+    const k = s.events.find((e) => e.kind === 'pressure')!.tick;
+    expect(k).toBeGreaterThanOrEqual(tickOf(press.t));
+    const qb = trackOf(s, 'QB').poses[k]!;
+    const by = trackOf(s, press.by).poses[k]!;
+    expect(qb.state).toBe('tackled');
+    expect(s.ball[k]!.holder).not.toBe('QB');
+    expect(Math.hypot(qb.x - by.x, qb.y - by.y)).toBeLessThan(1.5);
+  });
+
+  it('pressure: the rusher is at the passer as the ball goes, and leaves him standing', () => {
+    const s = stripOf('pass-pressure');
+    const press = beatOf(
+      EXAMPLES.find((x) => x.id === 'pass-pressure')!,
+      'pressure',
+    )!;
+    const k = tickOf(press.t);
+    const qb = trackOf(s, 'QB').poses[k]!;
+    const by = trackOf(s, press.by).poses[k]!;
+    expect(Math.hypot(qb.x - by.x, qb.y - by.y)).toBeLessThan(2.5);
+    expect(trackOf(s, 'QB').poses.some((p) => p.state === 'tackled')).toBe(false);
+  });
+
   it('a false start stops play before the snap, with a flag', () => {
     const s = stripOf('false-start');
     expect(s.snap).toBeNull();

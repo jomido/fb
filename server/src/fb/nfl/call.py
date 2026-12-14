@@ -147,6 +147,16 @@ class Sack(BaseModel):
     at: Point
 
 
+class Pressure(BaseModel):
+    """`by` beats his man and reaches the passer at `t`, as the ball goes; with `hit` he
+    knocks him down once it has gone."""
+
+    kind: Literal["pressure"] = "pressure"
+    t: float
+    by: str
+    hit: bool
+
+
 class Kneel(BaseModel):
     kind: Literal["kneel"] = "kneel"
     t: float
@@ -188,8 +198,8 @@ class Foul(BaseModel):
 
 
 Beat = Annotated[
-    Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Kneel | Spike
-    | Tackle | OutOfBounds | Touchdown | Foul,
+    Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
+    | Spike | Tackle | OutOfBounds | Touchdown | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 

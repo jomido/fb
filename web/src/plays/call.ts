@@ -90,6 +90,8 @@ export type Beat =
   | { readonly kind: 'interception'; readonly by: string }
   | { readonly kind: 'scramble'; readonly t: number }
   | { readonly kind: 'sack'; readonly t: number; readonly by: string; readonly at: Point }
+  /** `by` beats his man and reaches the passer at `t`, as the ball goes; with `hit` he knocks him down once it has gone. */
+  | { readonly kind: 'pressure'; readonly t: number; readonly by: string; readonly hit: boolean }
   | { readonly kind: 'kneel'; readonly t: number }
   | { readonly kind: 'spike'; readonly t: number }
   /** The ball carrier is brought down at `at`, having run through `via`. */

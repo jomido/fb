@@ -27,8 +27,9 @@ milestone 2, the server side. Suggested order:
    measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
    Milestone 2 is done but for the fill item under milestone 1. The 2023
    timing gap is mostly closed (94.6% clean; see the log). Now:
-   milestone 3: S1 to S3 built (see its section); next is Jon's look
-   at the live game (`fb build --all` first: build v9).
+   milestone 3 is done (see its section). Next: the milestone 2 fill
+   (F2, F3 under milestone 1), then milestone 4 (feats of heroism),
+   then the Later list (kicks first).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -217,6 +218,13 @@ for a deep bomb).
 - [ ] Milestone 2 fill: infer more results from the record (a pancake on
       a long run; a rusher winning without a sack when `qb_hit` or
       `was_pressure` says so; a beaten blocker who grabs, for holding)
+  - [x] F1 a run of 10 yd or more has the block on the lineman nearest
+        the hole won outright, never against the tackler (2026-12-14:
+        `complete.pancake`, build v12)
+  - [x] F2 a rusher beats his man and reaches the passer as he throws
+        (`qb_hit`), or closes on him (`was_pressure`), without a sack
+        (2026-12-14: a `pressure` beat; lab pass-hit, pass-pressure)
+  - [ ] F3 a holding foul on a blocker: beaten, he grabs his man
 
 ### 2. Server: evidence and completion (Python)
 
@@ -277,7 +285,7 @@ waits for a Pixi filter (its own slice).
 - [x] The strip runs on the timeline's live span, then the whistle
       (2026-12-14: measured on 2019_18_MIN_NO, every drawn down's whistle
       lands with its text; a no-play foul's text lands at its snap)
-- [ ] Between downs and in breaks (Jon, 2026-12-14): down time is shown
+- [x] Between downs and in breaks (Jon, 2026-12-14): down time is shown
       for what it is, and shortened by kind in the session (not the
       build); the clock is stopped through every cut, so it stays true.
   - [x] D1 every stop is one period of down time with a kind (stated
@@ -294,6 +302,32 @@ waits for a Pixi filter (its own slice).
   - [x] D4 the max holds in real seconds at x2, x4... (scaled by speed,
         remapped on a speed change)
 - [x] The carrier's glow in the game (2026-12-14: a sprite, not a filter)
+
+### 4. Feats of heroism
+
+Decided with Jon (2026-12-14; daydreams.md): a feat is one player's
+effort that makes the play. It shapes motion between beats, never the
+outcome: every beat still lands on its tick and spot. Feats come from the
+record where it says so (long yards after the catch, a pass defended, a
+tackle for loss, a hit on the passer), else sometimes as a fill, marked.
+The pancake (F1) and the rusher's win (F2) are the first. Each feat shows
+its effect, then a pulsing star pops out with a label naming it; only a
+feat that made the play gets the star (a pancake on a 20 yd run, not on
+every 10). Effects keep the art rules (palette, alpha 0 or 1).
+
+- [ ] Each player's own top speed, from build, weight and his ref (the
+      same man is always the same speed), so chasers spread out
+- [ ] Bursts: to tackle (a chase-down from behind) and to evade; the
+      PlayCall carries `feats` (kind, by, from, to), choreo.ts shapes
+      motion by them; wind streaks
+- [ ] The star and the label over the player when a feat ends
+- [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
+      and one-handed and toe-tap catches, a leap over a defender, a
+      diving breakup, a leaping interception, a shoestring tackle, a
+      swim or spin past a blocker, escaping the pocket, a dive or reach
+      over the goal line, a lead block in space
+- [ ] Evidence: which record fields name a feat (check what capture.py
+      keeps); fills for the rest, rare
 
 ### Later
 
@@ -717,3 +751,18 @@ waits for a Pixi filter (its own slice).
   inverse of shorten; game_clock), remaps ats and snaps at the new speed,
   and sets the origin to land there; rebase is gone. A period that changes
   speed part way can run past its max (4 s at x1, then 9 s at x4).
+- 2026-12-14: milestone 3 done. F1, the first fill: a run of 10 yd or more
+  (PANCAKE_RUN) marks one block `finish: pancake`, the one on the lineman
+  nearest the hole who did not make the tackle; no new random draws, so
+  every other fill is unchanged. 8 pancakes in completed.json. Build v12.
+- 2026-12-14: F2, the passer under pressure. A new beat, `pressure` (t, by,
+  hit), after the throw: the record's hitter (`qb_hit`, a linebacker or
+  safety in zone becomes a blitzer), else with `was_pressure` the end away
+  from the throw. Never on a throw under 2.0 s (no time to win), nor by a
+  man the rest of the play needs (tackler, interceptor, defender). A hit
+  lands 0.25 s after the throw, never before the throw's art is done; the
+  passer goes down and is up again within 2 s. choreo.ts: the bout goes to
+  the rusher 45 ticks before, as for a sacker; afterwards he pursues; a
+  beaten blocker on a pass now follows the ball (the contract's idle check
+  found him standing). 12 of 121 contract plays have one. Still build v12
+  (F1 not yet committed).

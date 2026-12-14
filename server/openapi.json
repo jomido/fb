@@ -1520,6 +1520,7 @@
                   "interception": "#/components/schemas/Interception",
                   "kneel": "#/components/schemas/Kneel",
                   "outOfBounds": "#/components/schemas/OutOfBounds",
+                  "pressure": "#/components/schemas/Pressure",
                   "sack": "#/components/schemas/Sack",
                   "scramble": "#/components/schemas/Scramble",
                   "spike": "#/components/schemas/Spike",
@@ -1550,6 +1551,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Sack"
+                },
+                {
+                  "$ref": "#/components/schemas/Pressure"
                 },
                 {
                   "$ref": "#/components/schemas/Kneel"
@@ -1933,6 +1937,36 @@
           "t"
         ],
         "title": "Pong",
+        "type": "object"
+      },
+      "Pressure": {
+        "description": "`by` beats his man and reaches the passer at `t`, as the ball goes; with `hit` he\nknocks him down once it has gone.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "hit": {
+            "title": "Hit",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "pressure",
+            "default": "pressure",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "hit"
+        ],
+        "title": "Pressure",
         "type": "object"
       },
       "Protect": {
