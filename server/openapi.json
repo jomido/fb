@@ -1075,6 +1075,31 @@
         "title": "Mesh",
         "type": "object"
       },
+      "Moment": {
+        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\ndiving breakup (a contested ball he broke up) or a pick.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "leapingCatch",
+              "divingCatch",
+              "breakup",
+              "pick"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "by"
+        ],
+        "title": "Moment",
+        "type": "object"
+      },
       "Offense": {
         "properties": {
           "formation": {
@@ -1272,6 +1297,17 @@
               }
             ],
             "title": "Contested"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
           },
           "distance": {
             "anyOf": [
@@ -1663,9 +1699,13 @@
             "items": {
               "discriminator": {
                 "mapping": {
+                  "breakup": "#/components/schemas/Moment",
                   "burst": "#/components/schemas/Burst",
+                  "divingCatch": "#/components/schemas/Moment",
                   "hit": "#/components/schemas/Knockdown",
+                  "leapingCatch": "#/components/schemas/Moment",
                   "pancake": "#/components/schemas/Knockdown",
+                  "pick": "#/components/schemas/Moment",
                   "sack": "#/components/schemas/Knockdown",
                   "stiffArm": "#/components/schemas/StiffArm"
                 },
@@ -1680,6 +1720,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/StiffArm"
+                },
+                {
+                  "$ref": "#/components/schemas/Moment"
                 }
               ]
             },

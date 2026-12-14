@@ -45,6 +45,7 @@ from fb.nfl.call import (
     Knockdown,
     Man,
     Mesh,
+    Moment,
     Offense,
     OutOfBounds,
     PartialBeat,
@@ -88,6 +89,7 @@ CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat).
 CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
+DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
 STIFF_ALONG = (0.15, 0.7)  # ...this far along it (a share of its length)...
@@ -1223,6 +1225,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 y_end = end_y(catch[1], abs(air - x), k)
                 # The choreographer never sends the intended receiver after the ball.
                 chasers = [s for s in o_slots if s != target]
+                feats.append(Moment(kind="pick", by=by[0]))
                 beats.append(
                     finish(by[0], catch, t_arrive, x, y_end, k, slots_named(end), [], chasers)
                 )
@@ -1231,6 +1234,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 beats.append(Catch(by=target))
                 x_known = end is not None and end.at is not None and end.at.x is not None
                 x = end_x if x_known else air + rng.uniform(0, 5)
+                if p.created and x_known and x - air <= DIVE_REACH:
+                    feats.append(Moment(kind="divingCatch", by=target))
+                elif p.contested:
+                    feats.append(Moment(kind="leapingCatch", by=target))
                 k = end_kind()
                 if k == "touchdown":
                     x = max(x, float(100 - yardline)) + 1.0
@@ -1243,6 +1250,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 lands = (catch[0] + 1.5, catch[1] + side * 1.0)
                 by_d = slots_named(defended) if defended and not invented else []
                 beats.append(Incomplete(defended=by_d[0] if by_d else None, lands=r2(lands)))
+                if by_d and p.contested:
+                    feats.append(Moment(kind="breakup", by=by_d[0]))
                 fact("beats.incomplete.defended", by_d or None)
     if foul and not presnap:
         by = foul_slot(foul.foul or "foul", slots_named(foul))

@@ -156,7 +156,16 @@ export type StiffArm = {
   readonly t: number;
 };
 
-export type Feat = Burst | Knockdown | StiffArm;
+/**
+ * A feat the record names, at a beat the call already has: `by` makes a leaping catch, a
+ * diving catch (down where he caught it), a diving breakup, or a pick.
+ */
+export type Moment = {
+  readonly kind: 'leapingCatch' | 'divingCatch' | 'breakup' | 'pick';
+  readonly by: string;
+};
+
+export type Feat = Burst | Knockdown | StiffArm | Moment;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {

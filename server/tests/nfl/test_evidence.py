@@ -161,6 +161,19 @@ def test_participation_and_ftn_give_the_look_the_hash_and_all_22() -> None:
     assert look.motion is False
 
 
+def test_ftn_says_when_a_ball_was_contested_and_when_the_receiver_made_the_catch() -> None:
+    def catch(**ftn: object):
+        return of(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
+                  receiver_player_id=WR, complete_pass=1.0, air_yards=8.0, yards_gained=8.0,
+                  **ftn)  # fmt: skip
+
+    p = catch(ftn_contested_ball=True, ftn_created_reception=False)
+    assert (p.contested, p.created) == (True, False)
+    p = catch(ftn_contested_ball=False, ftn_created_reception=True)
+    assert (p.contested, p.created) == (False, True)
+    assert catch().created is None  # not charted
+
+
 def test_before_participation_the_roster_says_whose_unit_each_named_player_is() -> None:
     p = of(rusher_player_id=RB, yards_gained=1.0, solo_tackle_1_player_id=LB,
            assist_tackle_1_player_id="00-0000099")  # fmt: skip

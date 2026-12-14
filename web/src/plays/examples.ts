@@ -289,6 +289,27 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
   }),
+  call('pass-dive', 'Out to the slot, laid out for it: 9 yards', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'quick game',
+    qb: { set: [-5.8, 0], t: 0.7 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      SL: { kind: 'route', path: [[4, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 1.5, to: 'SL', flight: 'bullet', at: [8.5, -9] },
+      { kind: 'catch', by: 'SL' },
+      { kind: 'tackle', t: 3.4, by: ['WLB'], at: [9, -9.5] },
+    ],
+    feats: [{ kind: 'divingCatch', by: 'SL' }],
+    facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
+  }),
   call('pass-deep', 'Go route down the left side, 41 yards', {
     formation: 'singleback',
     front: 'nickel',
@@ -307,6 +328,7 @@ export const EXAMPLES: readonly PlayCall[] = [
       { kind: 'catch', by: 'X' },
       { kind: 'tackle', t: 5.75, by: ['CB1'], at: [40.5, -15.5] },
     ],
+    feats: [{ kind: 'leapingCatch', by: 'X' }],
     facts: ['beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
   }),
   call('pass-incomplete', 'Out route, broken up', {
@@ -326,6 +348,7 @@ export const EXAMPLES: readonly PlayCall[] = [
       { kind: 'throw', t: 1.9, to: 'Z', flight: 'touch', at: [12, 20] },
       { kind: 'incomplete', defended: 'CB2', lands: [13.5, 22] },
     ],
+    feats: [{ kind: 'breakup', by: 'CB2' }],
     facts: ['beats.throw.to', 'beats.incomplete.defended'],
   }),
   call('pass-interception', 'Picked off by the free safety', {
@@ -346,6 +369,7 @@ export const EXAMPLES: readonly PlayCall[] = [
       { kind: 'interception', by: 'FS' },
       { kind: 'tackle', t: 4.9, by: ['TE'], at: [6, 3], via: [[12, -2]] },
     ],
+    feats: [{ kind: 'pick', by: 'FS' }],
     facts: ['beats.interception.by', 'beats.tackle.by'],
   }),
   call('pass-hit', 'Hit as he throws: post down the middle, 21 yards', {

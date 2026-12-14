@@ -306,7 +306,8 @@ def downs_report(d: Downs) -> list[str]:
     for title, counts in sections:
         if counts:
             out.append(f"{title}:")
-            out += [f"  {n:5d}  {k}" for k, n in counts.most_common(8)]
+            top = counts.most_common(None if title == "feats" else 8)  # feats: few kinds, all
+            out += [f"  {n:5d}  {k}" for k, n in top]
     return out
 
 

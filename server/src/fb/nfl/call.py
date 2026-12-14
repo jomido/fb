@@ -234,7 +234,16 @@ class StiffArm(BaseModel):
     t: float
 
 
-Feat = Annotated[Burst | Knockdown | StiffArm, Field(discriminator="kind")]
+class Moment(BaseModel):
+    """A feat the record names, at a beat the call already has: `by` makes a leaping catch
+    (a contested ball), a diving catch (a created reception, down where he caught it), a
+    diving breakup (a contested ball he broke up) or a pick."""
+
+    kind: Literal["leapingCatch", "divingCatch", "breakup", "pick"]
+    by: str
+
+
+Feat = Annotated[Burst | Knockdown | StiffArm | Moment, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):
@@ -347,6 +356,7 @@ class PartialCall(BaseModel):
     throwaway: bool | None = None
     drop: bool | None = None
     contested: bool | None = None
+    created: bool | None = None  # a created reception (FTN): the receiver made it himself
     beats: list[PartialBeat] = []
     length: float | None = None  # seconds the ball was live, when timed
     wiped: bool = False  # an accepted live-ball foul: what happened is unknown and invented

@@ -14,6 +14,7 @@ from fb.nfl.call import (
     Knockdown,
     Lane,
     Look,
+    Moment,
     OutOfBounds,
     PartialBeat,
     PartialCall,
@@ -215,6 +216,32 @@ def test_a_long_run_stiff_arms_a_free_man_on_its_way_between_the_handoff_and_the
         assert handoff.t < f.t < tackle.t
         assert not any(getattr(j, "on", None) == f.on for j in c.assignments.values())
     assert all(not isinstance(f, StiffArm) for f in done(RUN).feats)  # 6 yd: too short
+
+
+def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick() -> None:
+    def moments(call: PlayCall) -> list[tuple[str, str]]:
+        return [(f.kind, f.by) for f in call.feats if isinstance(f, Moment)]
+
+    z = slot_of(PASS, "z")
+    assert moments(done(PASS)) == []
+    assert moments(done(PASS.model_copy(update={"contested": True}))) == [("leapingCatch", z)]
+    assert moments(done(PASS.model_copy(update={"created": True}))) == []  # ran on 5 yd after
+    down_there = PASS.model_copy(update={"created": True, "beats": [
+        PASS.beats[0], PASS.beats[1], beat("tackle", who=["cb1"], at=Spot(x=9, lane="left")),
+    ]})  # fmt: skip
+    assert moments(done(down_there)) == [("divingCatch", z)]
+    broken = [PASS.beats[0], beat("incomplete", who=["cb2"])]
+    broke = PASS.model_copy(update={"beats": broken})
+    assert moments(done(broke)) == []  # broken up, but not on a contested ball
+    cb2 = slot_of(broke, "cb2")
+    assert moments(done(broke.model_copy(update={"contested": True}))) == [("breakup", cb2)]
+    picked = partial(
+        beat("throw", who=["x"], at=Spot(x=20, lane="right")),
+        beat("interception", who=["fs"]),
+        beat("tackle", who=["lt"], at=Spot(x=10)),
+        players=ALL_22, dropback=True,
+    )  # fmt: skip
+    assert moments(done(picked)) == [("pick", slot_of(picked, "fs"))]
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:

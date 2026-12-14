@@ -171,3 +171,31 @@ describe('a stiff arm', () => {
     expect(pose('SS', s.whistle - 1).state).not.toBe('down');
   });
 });
+
+describe('a moment the record names', () => {
+  it('catches up high or laid out, breaks it up, picks it off: the star at the ball', () => {
+    for (const [id, kind, state, label] of [
+      ['pass-deep', 'leapingCatch', 'jumpCatch', 'LEAPING CATCH'],
+      ['pass-dive', 'divingCatch', 'diveCatch', 'DIVING CATCH'],
+      ['pass-incomplete', 'breakup', 'batDown', 'BROKEN UP'],
+      ['pass-interception', 'pick', 'catch', 'PICKED OFF'],
+    ] as const) {
+      const s = choreograph(EXAMPLES.find((e) => e.id === id)!);
+      const f = s.feats.find((x) => x.kind === kind)!;
+      expect(f.label, id).toBe(label);
+      const poses = s.tracks.find((x) => x.actor.id === f.by)!.poses;
+      expect(
+        poses.slice(f.from - 20, f.to).map((p) => p.state),
+        id,
+      ).toContain(state);
+    }
+  });
+
+  it('a diving catch stays down where he caught it', () => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === 'pass-dive')!);
+    const poses = s.tracks.find((x) => x.actor.id === 'SL')!.poses;
+    const from = poses.findIndex((p) => p.state === 'diveCatch');
+    const after = poses.slice(from, s.whistle).map((p) => p.state);
+    expect(new Set(after)).toEqual(new Set(['diveCatch', 'down']));
+  });
+});

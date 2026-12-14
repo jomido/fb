@@ -1167,16 +1167,28 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           plan.legs.push(...open);
           plan.legs.push(...along(open.at(-1)?.to ?? routeEnd, [at], breakAt, arrive!));
         } else plan.legs.push(...along(a.at, [...route, at], s + 4, arrive!));
-        const reach = arrive! - ballMoment('catch', a.build, true);
+        // The record's feat picks the catch: up over a man for it, or laid out for it.
+        const how = (call.feats ?? []).find((f) => f.by === a.slot)?.kind;
+        const pose =
+          how === 'leapingCatch' ? 'jumpCatch' : how === 'divingCatch' ? 'diveCatch' : 'catch';
+        const reach = arrive! - ballMoment(caught ? pose : 'catch', a.build, true);
         if (caught) {
           plan.acts.push({
             from: reach,
-            to: reach + durationOf('catch', a.build),
-            state: 'catch',
+            to: reach + durationOf(pose, a.build),
+            state: pose,
             since: reach,
           });
           plan.legs.push(...carrierLegs());
           finish(plan, a.build);
+          if (pose === 'diveCatch') {
+            // He stays down where he caught it: no falling again at the whistle.
+            const laid = reach + durationOf(pose, a.build);
+            plan.acts.push(
+              { from: reach, to: laid, state: pose, since: reach },
+              { from: laid, to: whistle + 50, state: 'down' },
+            );
+          }
         } else {
           plan.acts.push({ from: reach, to: arrive! + 12, state: 'catch', frame: 0 });
           plan.legs.push({ end: arrive! + 40, to: add(at, [1.5, 0]) });
@@ -1915,6 +1927,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ball,
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (
+        f.kind === 'leapingCatch' ||
+        f.kind === 'divingCatch' ||
+        f.kind === 'breakup' ||
+        f.kind === 'pick'
+      ) {
+        if (arrive === null) return [];
+        const span = { from: arrive, to: arrive + 6 };
+        return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
+      }
       if (f.kind === 'stiffArm') {
         const k = tickOf(f.t);
         const span = { from: k - STIFF_REACH, to: k };

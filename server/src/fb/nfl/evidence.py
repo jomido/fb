@@ -351,6 +351,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         throwaway=flag("ftn_throw_away") if dropback else None,
         drop=flag("ftn_drop") if dropback else None,
         contested=flag("ftn_contested_ball") if dropback else None,
+        created=flag("ftn_created_reception") if dropback else None,
         beats=beats,
         length=None if wiped or (p.play_type == "no_play") else _length(p),
         wiped=wiped,

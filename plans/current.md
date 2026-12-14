@@ -343,8 +343,10 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       diving breakup, a leaping interception, a shoestring tackle, a
       swim or spin past a blocker, escaping the pocket, a dive or reach
       over the goal line, a lead block in space
-- [ ] Evidence: which record fields name a feat (check what capture.py
-      keeps); fills for the rest, rare
+- [x] Evidence: which record fields name a feat (check what capture.py
+      keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
+      Named by none: stiff arms, broken tackles, spins, hurdles; so fills)
+- [ ] A diving breakup pose (the breakup is starred, drawn with batDown)
 - [x] Chasers who catch a carrier they may not tackle (Jon, 2026-12-14).
       Lab: `real=2023 throw interception touchdown foul`: the interceptor
       runs 73 yd in about 10 s (~7 yd/s, the record's time), and the RB
@@ -897,3 +899,16 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   by the story's design; the changed fills had shown chasers held beside
   a slow carrier. (A per-window pace was tried and dropped: Jon, story not
   simulation.)
+- 2026-12-14: feats the record names. `Moment` (kind leapingCatch,
+  divingCatch, breakup or pick; by), at a beat the call already has, so
+  nothing invented. FTN contested ball on a catch: leaping catch (the
+  jumpCatch pose, unused till now); FTN created reception ending within
+  1.5 yd of the catch: diving catch (diveCatch, then down where he caught
+  it, no second fall); a breakup (pass_defense) on a contested ball: the
+  star; every interception: PICKED OFF. Not starred: all breakups (about 8
+  a game) and tackles for loss (10): too many to mean anything. Evidence
+  reads ftn_created_reception (`PartialCall.created`). fb audit 2023 (feats
+  now all listed): 995 breakups, 979 leaping, 435 picks, 404 diving. The
+  contract (one per shape) has picks only: lab examples pass-deep (leap),
+  pass-dive (new), pass-incomplete (breakup), pass-interception (pick).
+  Build v20.
