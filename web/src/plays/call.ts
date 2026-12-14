@@ -127,6 +127,18 @@ export type Beat =
 
 export type BeatKind = Beat['kind'];
 
+/**
+ * A feat of heroism (plans/current.md, milestone 4): one man's effort, shaping how he moves
+ * between beats, never where or when they land. A `burst`: he runs flat out, quicker than
+ * before and after, from `start` to `end` (seconds after the snap).
+ */
+export type Feat = {
+  readonly kind: 'burst';
+  readonly by: string;
+  readonly start: number;
+  readonly end: number;
+};
+
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
   readonly id: string;
@@ -156,6 +168,7 @@ export type PlayCall = {
   readonly beats: readonly Beat[];
   /** Paths into this call that are facts from the record; everything else was filled. */
   readonly facts: readonly string[];
+  readonly feats?: readonly Feat[] | null;
 };
 
 /** The first beat of a kind. */
@@ -190,6 +203,10 @@ export const problems = (call: PlayCall): string[] => {
   );
   const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);
   if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
+  for (const f of call.feats ?? []) {
+    if (!known.has(f.by)) out.push(`${f.kind} by unknown ${f.by}`);
+    if (!(f.end > f.start)) out.push(`${f.kind} by ${f.by} ends before it starts`);
+  }
   const timed = call.beats.filter((b) => 't' in b).map((b) => (b as { t: number }).t);
   if (timed.some((t, i) => i > 0 && t < timed[i - 1]!)) out.push('beats are out of order');
   return out;

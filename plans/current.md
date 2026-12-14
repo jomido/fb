@@ -321,6 +321,9 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] Bursts: to tackle (a chase-down from behind) and to evade; the
       PlayCall carries `feats` (kind, by, from, to), choreo.ts shapes
       motion by them; wind streaks
+  - [x] B1 the carrier's burst on a gain of 20 yd or more, with wind lines
+        (2026-12-14: `Burst` feat, `choreo.paced`, plays/feats.ts; v15)
+  - [ ] B2 the chase-down: a tackler from behind bursts to make the tackle
 - [ ] The star and the label over the player when a feat ends
 - [ ] More kinds: spin, stiff arm, hurdle, cut, broken tackle, diving
       and one-handed and toe-tap catches, a leap over a defender, a
@@ -807,3 +810,14 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   percent by slot. In the contract, wide receivers run 7.6 to 9.4 yd/s and
   corners 7.6 to 9.0. `fb audit --season 2023` unchanged: 94.6% clean.
   Later, maybe: real 40-yard times (nflverse combine, by pfr id).
+- 2026-12-14: B1, the carrier's burst. `PlayCall.feats` (both sides; one
+  kind, `burst`: by, start, end in seconds). complete.finish: a carrier's
+  run of 20 yd or more (BURST_RUN, measured before any weave) and at least
+  2.5 s gets one, starting 30 to 55% of the way, 0.9 to 1.4 s long, ending
+  0.6 s before the end at the latest. choreo.paced: the same path and the
+  same end tick, 1.5 times as quick in the burst as out of it, never past
+  10 yd/s; so chasers close in before it and fall away in it. Wind lines
+  (plays/feats.ts): his own last positions, two lines 4 px either side at
+  16 px per yard, one at the far levels, white then grey, under everyone,
+  to 8 ticks after. 35 of the 121 contract calls have one (the contract is
+  one of each shape, so long runs are over-represented). Build v15.

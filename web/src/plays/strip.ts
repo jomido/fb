@@ -71,6 +71,14 @@ export type FlagThrow = {
   readonly tick: number;
 };
 
+/** A feat of heroism under way from `from` to `to` (ticks): plays/call.ts `Feat`. */
+export type FeatSpan = {
+  readonly kind: 'burst';
+  readonly by: string;
+  readonly from: number;
+  readonly to: number;
+};
+
 export type StripEvent = { readonly tick: number; readonly kind: string; readonly text: string };
 
 export type ActionStrip = {
@@ -81,6 +89,7 @@ export type ActionStrip = {
   readonly tracks: readonly Track[];
   readonly ball: readonly BallPose[];
   readonly flags: readonly FlagThrow[];
+  readonly feats: readonly FeatSpan[];
   readonly events: readonly StripEvent[];
 };
 

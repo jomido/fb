@@ -31,9 +31,11 @@ from fb.nfl.call import (
     Beat,
     Block,
     BuildName,
+    Burst,
     Catch,
     Defense,
     Drop,
+    Feat,
     FlightKind,
     Foul,
     Handoff,
@@ -77,6 +79,8 @@ PRESSURE_AFTER = 2.0  # a throw this quick left no time to beat a blocker
 HIT_AFTER = 0.25  # a hit lands this long after the throw, once the ball has gone
 HOLD_FROM = 0.9  # a hold comes once the blocks are on
 PANCAKE_RUN = 10.0  # a run this long or longer had a block won outright at the hole
+BURST_RUN = 20.0  # a carrier's run this long has a burst in it (a feat)
+BURST_AFTER = 1.25  # seconds: a burst needs a run at least twice this long
 PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
 CLOSE = 1.0  # and whoever has to catch him runs flat out
@@ -385,6 +389,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     play before, plan.py): used, but not a fact."""
     rng = rng_for(seed)
     facts: list[str] = []
+    feats: list[Feat] = []
     notes: list[str] = []
 
     def fact(path: str, known: object) -> None:
@@ -657,6 +662,11 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
             last = via[-1] if via else start
             via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
+        if run >= BURST_RUN and t - start_t >= BURST_AFTER * 2:
+            # A long gain: somewhere along it he finds another gear (a feat).
+            b0 = start_t + (t - start_t) * rng.uniform(0.3, 0.55)
+            b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))
+            feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
         return end_beat(kind_, t, at, by, via)
 
     def bring(s: str, at: Point, by_t: float, fits: Callable[[Point], bool], carrier: str) -> None:
@@ -1198,6 +1208,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         assignments=jobs,
         beats=beats,
         facts=sorted(set(facts)),
+        feats=feats,
     )
     return Completed(call=call, people=people, notes=notes)
 

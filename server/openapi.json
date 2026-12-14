@@ -144,6 +144,36 @@
         "title": "Block",
         "type": "object"
       },
+      "Burst": {
+        "description": "A feat: `by` runs flat out, quicker than before and after, from `start` to `end`\n(seconds). It shapes his pace between beats, never where or when they land.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "kind": {
+            "const": "burst",
+            "default": "burst",
+            "title": "Kind",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "start",
+          "end"
+        ],
+        "title": "Burst",
+        "type": "object"
+      },
       "Catch": {
         "properties": {
           "by": {
@@ -1602,6 +1632,14 @@
               "type": "string"
             },
             "title": "Facts",
+            "type": "array"
+          },
+          "feats": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Burst"
+            },
+            "title": "Feats",
             "type": "array"
           },
           "id": {

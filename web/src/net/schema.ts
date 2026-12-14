@@ -203,6 +203,25 @@ export interface components {
              */
             on: string | null;
         };
+        /**
+         * Burst
+         * @description A feat: `by` runs flat out, quicker than before and after, from `start` to `end`
+         *     (seconds). It shapes his pace between beats, never where or when they land.
+         */
+        Burst: {
+            /** By */
+            by: string;
+            /** End */
+            end: number;
+            /**
+             * Kind
+             * @default burst
+             * @constant
+             */
+            kind: "burst";
+            /** Start */
+            start: number;
+        };
         /** Catch */
         Catch: {
             /** By */
@@ -697,6 +716,11 @@ export interface components {
             defense: components["schemas"]["Defense"];
             /** Facts */
             facts: string[];
+            /**
+             * Feats
+             * @default []
+             */
+            feats: components["schemas"]["Burst"][];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];

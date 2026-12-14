@@ -15,6 +15,7 @@
  * - **Possession:** whoever has the ball is circled by it, under everyone,
  *   and wears a gold halo just under his drawing; the halo is returned so a
  *   shell can glow it (players/possession.ts).
+ * - **Feats:** a man bursting trails wind lines (plays/feats.ts).
  * - **Flags:** a flag in flight trails a streak at every level, is a small
  *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
  * - **Direction:** a call sees the field from its offense, going right. A
@@ -52,6 +53,7 @@ import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
 import { choreograph } from './choreo';
+import { WIND_AFTER, windPixmap, windTicks } from './feats';
 import { flagMarker, streakPixmap, streakPoints, thrower } from './flag';
 import { type ActionStrip, sample } from './strip';
 
@@ -276,6 +278,26 @@ export const createDownView = (o: DownViewOptions): DownView => {
       : [];
   };
 
+  /** Wind behind whoever is bursting (plays/feats.ts), under everyone. */
+  const windAt = (now: Now, zoom: Zoom, toPx: Level['toPx'], gx: number, gy: number) => {
+    const out: Placed[] = [];
+    const [near, far] = windTicks(zoom);
+    for (const f of strip.feats) {
+      if (f.kind !== 'burst' || now.tick < f.from || now.tick > f.to + WIND_AFTER) continue;
+      const track = strip.tracks.find((t) => t.actor.id === f.by);
+      if (!track) continue;
+      const pts: [number, number][] = [];
+      for (let k = far; k >= near; k--) {
+        const p = track.poses[Math.max(0, now.tick - k)]!;
+        pts.push(toPx(p.x, p.y));
+      }
+      const w = windPixmap(pts, zoom === 16 ? 4 : 0);
+      if (w)
+        out.push({ lit: { pixmap: w.pixmap, shadow: [] }, anchor: 0, x: w.x - gx, y: w.y - gy });
+    }
+    return out;
+  };
+
   /** The closest level, 16 px per yard: the players drawn whole. */
   const spritesAt = (now: Now, { toPx, cam }: Level): Placed[] => {
     const [gx, gy] = cam[now.tick]!;
@@ -348,7 +370,12 @@ export const createDownView = (o: DownViewOptions): DownView => {
         y: y - gy,
       });
     }
-    return [...ringAt(now, 16, toPx, gx, gy), ...placed, ...extra];
+    return [
+      ...windAt(now, 16, toPx, gx, gy),
+      ...ringAt(now, 16, toPx, gx, gy),
+      ...placed,
+      ...extra,
+    ];
   };
 
   /** A far level (5 or 8 px per yard): markers, never shrunken sprites. */
@@ -387,7 +414,12 @@ export const createDownView = (o: DownViewOptions): DownView => {
         out.push(blink(m.pixmap, m.anchor, x - gx, y - gy, y));
     }
     out.sort((p, q) => p.depth - q.depth);
-    out.unshift(...ringAt(now, zoom, toPx, gx, gy).map((r) => ({ ...r, depth: -Infinity })));
+    out.unshift(
+      ...[...windAt(now, zoom, toPx, gx, gy), ...ringAt(now, zoom, toPx, gx, gy)].map((r) => ({
+        ...r,
+        depth: -Infinity,
+      })),
+    );
     const b = now.ball;
     if (!b.holder) {
       const [x, y] = toPx(b.x, b.y);

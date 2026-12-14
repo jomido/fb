@@ -44,6 +44,7 @@ export const celebration = (drawn: ActionStrip, live: number): ActionStrip => {
     tracks,
     ball: Array.from({ length: ticks }, () => ball),
     flags: [],
+    feats: [],
     events: [],
   };
 };

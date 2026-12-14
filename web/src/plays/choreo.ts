@@ -199,6 +199,60 @@ const along = (
   });
 };
 
+/** How much quicker than the rest of his run a man is in a burst (a feat). */
+export const BURST_GAIN = 1.5;
+/** A burst never goes past this, yd/s (the strip's rule is under 10.5). */
+export const BURST_MAX = 10;
+
+/**
+ * Along a path from `t0` to `t1`, as `along`, but with a burst from `b0` to `b1` (ticks):
+ * BURST_GAIN times as quick in it as out of it (less if that would pass BURST_MAX), the rest
+ * of the run slower to keep the same end. A burst outside the run, or one there is no time
+ * to make quicker, leaves it even.
+ */
+export const paced = (
+  from: Point,
+  points: readonly Point[],
+  t0: number,
+  t1: number,
+  [b0, b1]: readonly [number, number],
+  extra: Omit<Leg, 'end' | 'to'> = {},
+): Leg[] => {
+  const all = [from, ...points];
+  const cum = [0];
+  points.forEach((p, i) => cum.push(cum[i]! + dist(all[i]!, p)));
+  const total = cum.at(-1)!;
+  const [s0, s1] = [Math.max(t0, Math.min(t1, b0)), Math.max(t0, Math.min(t1, b1))];
+  const [span, w] = [t1 - t0, s1 - s0];
+  if (total <= 0 || w <= 0 || w >= span) return along(from, points, t0, t1, extra);
+  // Yards a tick, out of the burst and in it.
+  let base = total / (span - w + BURST_GAIN * w);
+  let fast = base * BURST_GAIN;
+  const cap = BURST_MAX / HZ;
+  if (fast > cap) {
+    fast = Math.max(cap, total / span);
+    base = (total - fast * w) / (span - w);
+  }
+  if (base <= 0) return along(from, points, t0, t1, extra);
+  const [d0, d1] = [base * (s0 - t0), base * (s0 - t0) + fast * w];
+  const tickAt = (d: number): number =>
+    d <= d0 ? t0 + d / base : d <= d1 ? s0 + (d - d0) / fast : s1 + (d - d1) / base;
+  const pointAt = (d: number): Point => {
+    const i = Math.max(0, cum.findIndex((c) => c >= d) - 1);
+    const k = (d - cum[i]!) / Math.max(1e-9, cum[i + 1]! - cum[i]!);
+    return lerp(all[i]!, all[i + 1]!, Math.max(0, Math.min(1, k)));
+  };
+  const stops = [
+    ...points.map((p, i) => ({ d: cum[i + 1]!, p })),
+    ...[d0, d1].filter((d) => d > 0 && d < total).map((d) => ({ d, p: pointAt(d) })),
+  ].sort((a, b) => a.d - b.d);
+  return stops.map(({ d, p }, i) => ({
+    ...extra,
+    to: p,
+    end: i === stops.length - 1 ? t1 : Math.round(tickAt(d)),
+  }));
+};
+
 // ---- simulation ---------------------------------------------------------------
 
 const officialFrames = (state: OfficialStateName) => OFFICIAL_STATES[state].frames(OFFICIAL_BUILD);
@@ -811,7 +865,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     const carrierLegs = (): Leg[] => {
       if (!carrier || !end || !('at' in end) || endTick === null) return [];
       const via = 'via' in end && end.via ? end.via : [];
-      return along(carrier.at, [...via, end.at], carrier.from, endTick, { ball: true });
+      const burst = (call.feats ?? []).find((f) => f.kind === 'burst' && f.by === carrier.id);
+      return burst
+        ? paced(
+            carrier.at,
+            [...via, end.at],
+            carrier.from,
+            endTick,
+            [tickOf(burst.start), tickOf(burst.end)],
+            { ball: true },
+          )
+        : along(carrier.at, [...via, end.at], carrier.from, endTick, { ball: true });
     };
     const finish = (plan: Plan, build: BuildName): void => {
       if (!end || endTick === null || !('at' in end)) return;
@@ -1722,6 +1786,12 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ],
     ball,
     flags: thrown,
+    feats: (call.feats ?? []).map((f) => ({
+      kind: f.kind,
+      by: f.by,
+      from: tickOf(f.start),
+      to: tickOf(f.end),
+    })),
     events: events.sort((a, b) => a.tick - b.tick),
   };
 };

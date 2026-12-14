@@ -123,6 +123,16 @@ def test_each_man_has_his_own_top_speed_always_the_same() -> None:
         assert a.speed and abs(a.speed / SPEED[a.pos] - 1) <= 0.12
 
 
+def test_a_long_gain_has_a_burst_in_it_and_a_short_one_none() -> None:
+    assert done(RUN).feats == []
+    score = beat("touchdown", who=[], at=Spot(x=65, lane="left"))
+    long = done(PASS.model_copy(update={"beats": [PASS.beats[0], PASS.beats[1], score]}))
+    [burst] = long.feats
+    throw = next(b for b in long.beats if isinstance(b, Throw))
+    td = next(b for b in long.beats if isinstance(b, Touchdown))
+    assert burst.by == throw.to and throw.t < burst.start < burst.end < td.t
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))

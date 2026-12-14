@@ -205,6 +205,19 @@ Beat = Annotated[
 ]  # fmt: skip
 
 
+class Burst(BaseModel):
+    """A feat: `by` runs flat out, quicker than before and after, from `start` to `end`
+    (seconds). It shapes his pace between beats, never where or when they land."""
+
+    kind: Literal["burst"] = "burst"
+    by: str
+    start: float
+    end: float
+
+
+Feat = Burst  # one kind so far; a union with a discriminator once there are more
+
+
 class Situation(BaseModel):
     down: int
     distance: int
@@ -236,6 +249,7 @@ class PlayCall(BaseModel):
     assignments: dict[str, Assignment]
     beats: list[Beat]
     facts: list[str]
+    feats: list[Feat] = []  # milestone 4: feats of heroism
 
 
 # ---- the partial call (evidence) -----------------------------------------------------
