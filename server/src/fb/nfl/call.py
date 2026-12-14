@@ -43,6 +43,7 @@ class Alignment(BaseModel):
     skin: int
     at: Point
     stance: Stance
+    player: str | None = None  # who: the game's PlayerOut.ref, when the record names him
 
 
 class Block(BaseModel):

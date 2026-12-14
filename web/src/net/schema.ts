@@ -109,6 +109,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Alignment */
+        Alignment: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * Build
+             * @enum {string}
+             */
+            build: "light" | "normal" | "heavy";
+            /**
+             * Player
+             * @default null
+             */
+            player: string | null;
+            /** Pos */
+            pos: string;
+            /** Skin */
+            skin: number;
+            /** Slot */
+            slot: string;
+            /**
+             * Stance
+             * @enum {string}
+             */
+            stance: "stance3" | "stance2" | "underCenter" | "shotgun" | "idle";
+        };
+        /** Block */
+        Block: {
+            /**
+             * Drive
+             * @default null
+             */
+            drive: [
+                number,
+                number
+            ] | null;
+            /**
+             * Finish
+             * @default null
+             */
+            finish: "pancake" | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "block";
+            /**
+             * On
+             * @default null
+             */
+            on: string | null;
+        };
         /** BreakEvent */
         BreakEvent: {
             /**
@@ -144,6 +199,16 @@ export interface components {
              */
             side: ("home" | "away") | null;
         };
+        /** Catch */
+        Catch: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "catch";
+        };
         ClientMessage: components["schemas"]["Ping"] | components["schemas"]["Join"] | components["schemas"]["Leave"];
         /**
          * ClockEvent
@@ -173,6 +238,27 @@ export interface components {
             /** Running */
             running: boolean;
         };
+        /** Defense */
+        Defense: {
+            /** Coverage */
+            coverage: string;
+            /** Front */
+            front: string;
+            /** Personnel */
+            personnel: string;
+            /** Players */
+            players: components["schemas"]["Alignment"][];
+        };
+        /** Drop */
+        Drop: {
+            /** Set */
+            set: [
+                number,
+                number
+            ];
+            /** T */
+            t: number;
+        };
         /** ErrorMessage */
         ErrorMessage: {
             /** Message */
@@ -182,6 +268,22 @@ export interface components {
              * @enum {string}
              */
             type: "error";
+        };
+        /** Foul */
+        Foul: {
+            /** By */
+            by: string;
+            /** Dead */
+            dead: boolean;
+            /** Foul */
+            foul: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "foul";
+            /** T */
+            t: number;
         };
         /**
          * GameOut
@@ -212,6 +314,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Handoff */
+        Handoff: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "handoff";
+            /** T */
+            t: number;
+            /** To */
+            to: string;
+        };
         /** Health */
         Health: {
             /** Ok */
@@ -230,6 +349,34 @@ export interface components {
              */
             type: "hello";
         };
+        /** Incomplete */
+        Incomplete: {
+            /**
+             * Defended
+             * @default null
+             */
+            defended: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "incomplete";
+            /** Lands */
+            lands: [
+                number,
+                number
+            ];
+        };
+        /** Interception */
+        Interception: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "interception";
+        };
         /** Join */
         Join: {
             /** Session */
@@ -239,6 +386,16 @@ export interface components {
              * @enum {string}
              */
             type: "join";
+        };
+        /** Kneel */
+        Kneel: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "kneel";
+            /** T */
+            t: number;
         };
         /** Leave */
         Leave: {
@@ -250,6 +407,56 @@ export interface components {
              */
             type: "leave";
         };
+        /** Man */
+        Man: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "man";
+            /** On */
+            on: string;
+        };
+        /** Mesh */
+        Mesh: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mesh";
+        };
+        /** Offense */
+        Offense: {
+            /** Formation */
+            formation: string;
+            /** Personnel */
+            personnel: string;
+            /** Players */
+            players: components["schemas"]["Alignment"][];
+        };
+        /** OutOfBounds */
+        OutOfBounds: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "outOfBounds";
+            /** T */
+            t: number;
+            /**
+             * Via
+             * @default null
+             */
+            via: [
+                number,
+                number
+            ][] | null;
+        };
         /** Ping */
         Ping: {
             /** T */
@@ -259,6 +466,28 @@ export interface components {
              * @enum {string}
              */
             type: "ping";
+        };
+        /** PlayCall */
+        PlayCall: {
+            /** Assignments */
+            assignments: {
+                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"];
+            };
+            /** Beats */
+            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Foul"])[];
+            /** Concept */
+            concept: string;
+            defense: components["schemas"]["Defense"];
+            /** Facts */
+            facts: string[];
+            /** Id */
+            id: string;
+            offense: components["schemas"]["Offense"];
+            /** @default null */
+            qb: components["schemas"]["Drop"] | null;
+            situation: components["schemas"]["Situation"];
+            /** Title */
+            title: string;
         };
         /** PlayEvent */
         PlayEvent: {
@@ -280,6 +509,8 @@ export interface components {
              * @default null
              */
             away_timeouts: number | null;
+            /** @default null */
+            call: components["schemas"]["PlayCall"] | null;
             /** Clock */
             clock: number | null;
             /** Distance */
@@ -352,6 +583,73 @@ export interface components {
              */
             type: "pong";
         };
+        /** Protect */
+        Protect: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "protect";
+            /**
+             * On
+             * @default null
+             */
+            on: string | null;
+        };
+        /** Qb */
+        Qb: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "qb";
+        };
+        /** Read */
+        Read: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "read";
+        };
+        /** Route */
+        Route: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "route";
+            /** Path */
+            path: [
+                number,
+                number
+            ][];
+        };
+        /** Rush */
+        Rush: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rush";
+        };
+        /** Sack */
+        Sack: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "sack";
+            /** T */
+            t: number;
+        };
         /** SaveIn */
         SaveIn: {
             /** Payload */
@@ -387,6 +685,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** Scramble */
+        Scramble: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "scramble";
+            /** T */
+            t: number;
         };
         ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["BreakEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */
@@ -456,6 +764,17 @@ export interface components {
             /** Speed */
             speed: number;
         };
+        /** Situation */
+        Situation: {
+            /** Distance */
+            distance: number;
+            /** Down */
+            down: number;
+            /** Hash */
+            hash: number;
+            /** Yardline */
+            yardline: number;
+        };
         /** SpeedChanged */
         SpeedChanged: {
             /** Session */
@@ -468,6 +787,49 @@ export interface components {
              */
             type: "speed";
         };
+        /** Spike */
+        Spike: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "spike";
+            /** T */
+            t: number;
+        };
+        /** Stay */
+        Stay: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stay";
+        };
+        /** Tackle */
+        Tackle: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tackle";
+            /** T */
+            t: number;
+            /**
+             * Via
+             * @default null
+             */
+            via: [
+                number,
+                number
+            ][] | null;
+        };
         /** TeamOut */
         TeamOut: {
             /** Abbr */
@@ -476,6 +838,51 @@ export interface components {
             city: string;
             /** Nickname */
             nickname: string;
+        };
+        /** Throw */
+        Throw: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * Flight
+             * @enum {string}
+             */
+            flight: "bullet" | "touch" | "lob";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "throw";
+            /** T */
+            t: number;
+            /** To */
+            to: string;
+        };
+        /** Touchdown */
+        Touchdown: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "touchdown";
+            /** T */
+            t: number;
+            /**
+             * Via
+             * @default null
+             */
+            via: [
+                number,
+                number
+            ][] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -489,6 +896,19 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** Zone */
+        Zone: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "zone";
         };
     };
     responses: never;

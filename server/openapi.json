@@ -1,6 +1,137 @@
 {
   "components": {
     "schemas": {
+      "Alignment": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "build": {
+            "enum": [
+              "light",
+              "normal",
+              "heavy"
+            ],
+            "title": "Build",
+            "type": "string"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Player"
+          },
+          "pos": {
+            "title": "Pos",
+            "type": "string"
+          },
+          "skin": {
+            "title": "Skin",
+            "type": "integer"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          },
+          "stance": {
+            "enum": [
+              "stance3",
+              "stance2",
+              "underCenter",
+              "shotgun",
+              "idle"
+            ],
+            "title": "Stance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "pos",
+          "build",
+          "skin",
+          "at",
+          "stance"
+        ],
+        "title": "Alignment",
+        "type": "object"
+      },
+      "Block": {
+        "properties": {
+          "drive": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Drive"
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "const": "pancake",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finish"
+          },
+          "kind": {
+            "const": "block",
+            "default": "block",
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On"
+          }
+        },
+        "title": "Block",
+        "type": "object"
+      },
       "BreakEvent": {
         "properties": {
           "kind": {
@@ -95,6 +226,25 @@
         "title": "BreakState",
         "type": "object"
       },
+      "Catch": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "catch",
+            "default": "catch",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "Catch",
+        "type": "object"
+      },
       "ClientMessage": {
         "discriminator": {
           "mapping": {
@@ -174,6 +324,65 @@
         "title": "ClockState",
         "type": "object"
       },
+      "Defense": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "string"
+          },
+          "front": {
+            "title": "Front",
+            "type": "string"
+          },
+          "personnel": {
+            "title": "Personnel",
+            "type": "string"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Alignment"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "personnel",
+          "front",
+          "coverage",
+          "players"
+        ],
+        "title": "Defense",
+        "type": "object"
+      },
+      "Drop": {
+        "properties": {
+          "set": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Set",
+            "type": "array"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "set",
+          "t"
+        ],
+        "title": "Drop",
+        "type": "object"
+      },
       "ErrorMessage": {
         "properties": {
           "message": {
@@ -191,6 +400,40 @@
           "message"
         ],
         "title": "ErrorMessage",
+        "type": "object"
+      },
+      "Foul": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "dead": {
+            "title": "Dead",
+            "type": "boolean"
+          },
+          "foul": {
+            "title": "Foul",
+            "type": "string"
+          },
+          "kind": {
+            "const": "foul",
+            "default": "foul",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "foul",
+          "dead"
+        ],
+        "title": "Foul",
         "type": "object"
       },
       "GameOut": {
@@ -260,6 +503,45 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Handoff": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "kind": {
+            "const": "handoff",
+            "default": "handoff",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "to",
+          "at"
+        ],
+        "title": "Handoff",
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "ok": {
@@ -293,6 +575,66 @@
         "title": "Hello",
         "type": "object"
       },
+      "Incomplete": {
+        "properties": {
+          "defended": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Defended"
+          },
+          "kind": {
+            "const": "incomplete",
+            "default": "incomplete",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lands": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Lands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lands"
+        ],
+        "title": "Incomplete",
+        "type": "object"
+      },
+      "Interception": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "interception",
+            "default": "interception",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "Interception",
+        "type": "object"
+      },
       "Join": {
         "properties": {
           "session": {
@@ -310,6 +652,25 @@
           "session"
         ],
         "title": "Join",
+        "type": "object"
+      },
+      "Kneel": {
+        "properties": {
+          "kind": {
+            "const": "kneel",
+            "default": "kneel",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "title": "Kneel",
         "type": "object"
       },
       "Leave": {
@@ -331,6 +692,122 @@
         "title": "Leave",
         "type": "object"
       },
+      "Man": {
+        "properties": {
+          "kind": {
+            "const": "man",
+            "default": "man",
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Man",
+        "type": "object"
+      },
+      "Mesh": {
+        "properties": {
+          "kind": {
+            "const": "mesh",
+            "default": "mesh",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Mesh",
+        "type": "object"
+      },
+      "Offense": {
+        "properties": {
+          "formation": {
+            "title": "Formation",
+            "type": "string"
+          },
+          "personnel": {
+            "title": "Personnel",
+            "type": "string"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Alignment"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "personnel",
+          "formation",
+          "players"
+        ],
+        "title": "Offense",
+        "type": "object"
+      },
+      "OutOfBounds": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "kind": {
+            "const": "outOfBounds",
+            "default": "outOfBounds",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Via"
+          }
+        },
+        "required": [
+          "t",
+          "at"
+        ],
+        "title": "OutOfBounds",
+        "type": "object"
+      },
       "Ping": {
         "properties": {
           "t": {
@@ -348,6 +825,180 @@
           "t"
         ],
         "title": "Ping",
+        "type": "object"
+      },
+      "PlayCall": {
+        "properties": {
+          "assignments": {
+            "additionalProperties": {
+              "discriminator": {
+                "mapping": {
+                  "block": "#/components/schemas/Block",
+                  "man": "#/components/schemas/Man",
+                  "mesh": "#/components/schemas/Mesh",
+                  "protect": "#/components/schemas/Protect",
+                  "qb": "#/components/schemas/Qb",
+                  "read": "#/components/schemas/Read",
+                  "route": "#/components/schemas/Route",
+                  "rush": "#/components/schemas/Rush",
+                  "stay": "#/components/schemas/Stay",
+                  "zone": "#/components/schemas/Zone"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Block"
+                },
+                {
+                  "$ref": "#/components/schemas/Protect"
+                },
+                {
+                  "$ref": "#/components/schemas/Route"
+                },
+                {
+                  "$ref": "#/components/schemas/Qb"
+                },
+                {
+                  "$ref": "#/components/schemas/Mesh"
+                },
+                {
+                  "$ref": "#/components/schemas/Rush"
+                },
+                {
+                  "$ref": "#/components/schemas/Man"
+                },
+                {
+                  "$ref": "#/components/schemas/Zone"
+                },
+                {
+                  "$ref": "#/components/schemas/Read"
+                },
+                {
+                  "$ref": "#/components/schemas/Stay"
+                }
+              ]
+            },
+            "title": "Assignments",
+            "type": "object"
+          },
+          "beats": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "catch": "#/components/schemas/Catch",
+                  "foul": "#/components/schemas/Foul",
+                  "handoff": "#/components/schemas/Handoff",
+                  "incomplete": "#/components/schemas/Incomplete",
+                  "interception": "#/components/schemas/Interception",
+                  "kneel": "#/components/schemas/Kneel",
+                  "outOfBounds": "#/components/schemas/OutOfBounds",
+                  "sack": "#/components/schemas/Sack",
+                  "scramble": "#/components/schemas/Scramble",
+                  "spike": "#/components/schemas/Spike",
+                  "tackle": "#/components/schemas/Tackle",
+                  "throw": "#/components/schemas/Throw",
+                  "touchdown": "#/components/schemas/Touchdown"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Handoff"
+                },
+                {
+                  "$ref": "#/components/schemas/Throw"
+                },
+                {
+                  "$ref": "#/components/schemas/Catch"
+                },
+                {
+                  "$ref": "#/components/schemas/Incomplete"
+                },
+                {
+                  "$ref": "#/components/schemas/Interception"
+                },
+                {
+                  "$ref": "#/components/schemas/Scramble"
+                },
+                {
+                  "$ref": "#/components/schemas/Sack"
+                },
+                {
+                  "$ref": "#/components/schemas/Kneel"
+                },
+                {
+                  "$ref": "#/components/schemas/Spike"
+                },
+                {
+                  "$ref": "#/components/schemas/Tackle"
+                },
+                {
+                  "$ref": "#/components/schemas/OutOfBounds"
+                },
+                {
+                  "$ref": "#/components/schemas/Touchdown"
+                },
+                {
+                  "$ref": "#/components/schemas/Foul"
+                }
+              ]
+            },
+            "title": "Beats",
+            "type": "array"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "defense": {
+            "$ref": "#/components/schemas/Defense"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "offense": {
+            "$ref": "#/components/schemas/Offense"
+          },
+          "qb": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Drop"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "situation": {
+            "$ref": "#/components/schemas/Situation"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "situation",
+          "offense",
+          "defense",
+          "concept",
+          "assignments",
+          "beats",
+          "facts"
+        ],
+        "title": "PlayCall",
         "type": "object"
       },
       "PlayEvent": {
@@ -397,6 +1048,17 @@
             ],
             "default": null,
             "title": "Away Timeouts"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlayCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "clock": {
             "anyOf": [
@@ -657,6 +1319,137 @@
         "title": "Pong",
         "type": "object"
       },
+      "Protect": {
+        "properties": {
+          "kind": {
+            "const": "protect",
+            "default": "protect",
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On"
+          }
+        },
+        "title": "Protect",
+        "type": "object"
+      },
+      "Qb": {
+        "properties": {
+          "kind": {
+            "const": "qb",
+            "default": "qb",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Qb",
+        "type": "object"
+      },
+      "Read": {
+        "properties": {
+          "kind": {
+            "const": "read",
+            "default": "read",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Read",
+        "type": "object"
+      },
+      "Route": {
+        "properties": {
+          "kind": {
+            "const": "route",
+            "default": "route",
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "Route",
+        "type": "object"
+      },
+      "Rush": {
+        "properties": {
+          "kind": {
+            "const": "rush",
+            "default": "rush",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Rush",
+        "type": "object"
+      },
+      "Sack": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "sack",
+            "default": "sack",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "at"
+        ],
+        "title": "Sack",
+        "type": "object"
+      },
       "SaveIn": {
         "properties": {
           "payload": {
@@ -719,6 +1512,25 @@
           "updated_at"
         ],
         "title": "SaveWritten",
+        "type": "object"
+      },
+      "Scramble": {
+        "properties": {
+          "kind": {
+            "const": "scramble",
+            "default": "scramble",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "title": "Scramble",
         "type": "object"
       },
       "ServerMessage": {
@@ -924,6 +1736,34 @@
         "title": "SessionPatch",
         "type": "object"
       },
+      "Situation": {
+        "properties": {
+          "distance": {
+            "title": "Distance",
+            "type": "integer"
+          },
+          "down": {
+            "title": "Down",
+            "type": "integer"
+          },
+          "hash": {
+            "title": "Hash",
+            "type": "number"
+          },
+          "yardline": {
+            "title": "Yardline",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "down",
+          "distance",
+          "yardline",
+          "hash"
+        ],
+        "title": "Situation",
+        "type": "object"
+      },
       "SpeedChanged": {
         "properties": {
           "session": {
@@ -948,6 +1788,104 @@
         "title": "SpeedChanged",
         "type": "object"
       },
+      "Spike": {
+        "properties": {
+          "kind": {
+            "const": "spike",
+            "default": "spike",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t"
+        ],
+        "title": "Spike",
+        "type": "object"
+      },
+      "Stay": {
+        "properties": {
+          "kind": {
+            "const": "stay",
+            "default": "stay",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Stay",
+        "type": "object"
+      },
+      "Tackle": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "By",
+            "type": "array"
+          },
+          "kind": {
+            "const": "tackle",
+            "default": "tackle",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Via"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "at"
+        ],
+        "title": "Tackle",
+        "type": "object"
+      },
       "TeamOut": {
         "properties": {
           "abbr": {
@@ -969,6 +1907,114 @@
           "abbr"
         ],
         "title": "TeamOut",
+        "type": "object"
+      },
+      "Throw": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "flight": {
+            "enum": [
+              "bullet",
+              "touch",
+              "lob"
+            ],
+            "title": "Flight",
+            "type": "string"
+          },
+          "kind": {
+            "const": "throw",
+            "default": "throw",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "to",
+          "flight",
+          "at"
+        ],
+        "title": "Throw",
+        "type": "object"
+      },
+      "Touchdown": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "kind": {
+            "const": "touchdown",
+            "default": "touchdown",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Via"
+          }
+        },
+        "required": [
+          "t",
+          "at"
+        ],
+        "title": "Touchdown",
         "type": "object"
       },
       "ValidationError": {
@@ -1009,6 +2055,35 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Zone": {
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "kind": {
+            "const": "zone",
+            "default": "zone",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "Zone",
         "type": "object"
       }
     }

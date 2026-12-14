@@ -20,9 +20,9 @@ milestone 2, the server side. Suggested order:
    ~~Team tendencies~~ done (`tendencies.py`). ~~Completion~~ done
    (`complete.py`). ~~Contract test~~ done (`contract.py`,
    `web/src/plays/contract.test.ts`). ~~Hash chaining and duration~~ done
-   (`plan.py`, build v4). Next: the PlayCall in
-   the timeline (and `Alignment` needs a player ref, below). The completion must produce what `web/src/plays/call.ts`
-   describes, so the wire shape mirrors those types.
+   (`plan.py`, build v4). ~~The PlayCall in the timeline~~ done
+   (`PlayOut.call`, `Alignment.player`). Next: the dev-only endpoint, so
+   the lab can draw real plays.
 
 Code map for the client side:
 - `web/src/plays/`: `call.ts` (the PlayCall), `formations.ts`,
@@ -218,7 +218,7 @@ for a deep bomb).
       stale when completion changes (`contract.py`, `vp run gen:plays`; 2026-12-13)
 - [x] Hash chaining pre-2022; duration rules; rebuild the timeline when the
       plan sets a play's length (`plan.py`, `build.plans`, v4; 2026-12-13)
-- [ ] PlayCall in the timeline (`wire.py`; `vp run gen:api`)
+- [x] PlayCall in the timeline (`wire.py`; `vp run gen:api`; 2026-12-13)
 - [ ] Dev-only endpoint: post a partial PlayCall, get it back completed
 - [ ] FTN credit in `ui/help.ts` and the README
 - [ ] `fb audit`-style measure: how many plays complete cleanly per season
@@ -309,7 +309,7 @@ for a deep bomb).
     the left, the next snap starts on L, 1675 times to 37.
   - **No-play fouls:** every one is `PENALTY`, pre-snap or wiped; the
     foul's type decides (`evidence.PRE_SNAP`). 2023 has 1,421 wiped plays.
-  - **Open for the wire step:** `Alignment` has no person, so the client
+  - **Open for the wire step** (done: `Alignment.player`): `Alignment` has no person, so the client
     can't name who is in a slot. Add a per-game player ref (`p1`...) to
     `Alignment` in both `call.ts` and `call.py`.
 - 2026-12-13: team tendencies. `tendencies.measure` counts each team's
@@ -401,3 +401,19 @@ for a deep bomb).
     with FTN hidden, 2023 (15,362 snaps of 120 games): 65% land on FTN's
     hash, against 46% for always L; misses are mostly invented end spots
     across the field.
+- 2026-12-13: **PlayCall in the timeline.** `PlayOut.call` is each down as
+  drawn (None for kicks and the rest). `build.on_the_wire` makes it safe to
+  send: its id is the play's `seq` (never a play_id), and
+  `Alignment.player` (new, both sides) is the per-game ref (`p1`...) of
+  whoever the record names in that slot, so the client can name who is
+  where. `test_live`'s leak test now covers the calls.
+  - **One type, checked across the wire.** `web/src/plays/wire.test.ts`
+    hands the generated `components['schemas']['PlayCall']` to `call.ts`'s
+    `PlayCall`, so the lint's type check fails if the two drift. Pydantic
+    sends None as null, so `call.ts`'s optional fields now allow null
+    (`on`, `drive`, `finish`, `defended`, `via`, `qb`); the choreographer
+    already read them null-safely.
+  - build v5 (the calls are new output). **Size:** a 2023 game's timeline grows from 133 KB to 707 KB (gzip 15
+    KB to 44 KB) for 140 calls. Sent whole on `join`: fine for now; trim
+    (drop `facts` and `title` off the wire, or send calls with their play
+    moment only) if joins feel slow.

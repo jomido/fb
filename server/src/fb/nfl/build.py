@@ -49,6 +49,7 @@ from itertools import groupby
 from typing import Literal
 
 from fb.nfl import transform
+from fb.nfl.call import Alignment, PlayCall
 from fb.nfl.complete import Styles
 from fb.nfl.live import game_out, yardline_text
 from fb.nfl.models import CatalogGame, Franchise, Play, PlayParticipant, RosterEntry, Stadium
@@ -70,7 +71,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 4
+VERSION = 5
 
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)
 TOLERANCE = (
@@ -615,6 +616,7 @@ def build(
                 home_timeouts=t[0] if t else None,
                 away_timeouts=t[1] if t else None,
                 players=[PlayerRole(ref=refs[x.person_id], role=x.role) for x in mine],
+                call=on_the_wire(plans[p.play_id], refs, p.seq) if p.play_id in plans else None,
             )
         )
 
@@ -634,6 +636,23 @@ def build(
             end=max((m.at for m in moments), default=0.0),
         ),
         plans,
+    )
+
+
+def on_the_wire(planned: Planned, refs: Mapping[str, str], seq: int) -> PlayCall:
+    """A planned down as a client gets it: its id the play's seq, each player
+    the record names as his per-game ref. Never a gsis id or a play_id."""
+    call, people = planned.done.call, planned.done.people
+
+    def named(units: list[Alignment]) -> list[Alignment]:
+        return [a.model_copy(update={"player": refs.get(people.get(a.slot, ""))}) for a in units]
+
+    return call.model_copy(
+        update={
+            "id": str(seq),
+            "offense": call.offense.model_copy(update={"players": named(call.offense.players)}),
+            "defense": call.defense.model_copy(update={"players": named(call.defense.players)}),
+        }
     )
 
 

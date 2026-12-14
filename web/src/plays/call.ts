@@ -33,6 +33,8 @@ export type Alignment = {
   readonly skin: number;
   readonly at: Point;
   readonly stance: Stance;
+  /** Who: the game's player ref (`PlayerOut.ref`), when the record names him. */
+  readonly player?: string | null;
 };
 
 export type Assignment =
@@ -42,12 +44,12 @@ export type Assignment =
    */
   | {
       readonly kind: 'block';
-      readonly on?: string;
-      readonly drive?: Point;
-      readonly finish?: 'pancake';
+      readonly on?: string | null;
+      readonly drive?: Point | null;
+      readonly finish?: 'pancake' | null;
     }
   /** Pass protection: set back, then engage defender `on`. */
-  | { readonly kind: 'protect'; readonly on?: string }
+  | { readonly kind: 'protect'; readonly on?: string | null }
   /** A route: waypoints relative to the alignment. A target runs it, then to the catch. */
   | { readonly kind: 'route'; readonly path: readonly Point[] }
   /** The quarterback: what he does comes from the beats. */
@@ -84,7 +86,7 @@ export type Beat =
       readonly at: Point;
     }
   | { readonly kind: 'catch'; readonly by: string }
-  | { readonly kind: 'incomplete'; readonly defended?: string; readonly lands: Point }
+  | { readonly kind: 'incomplete'; readonly defended?: string | null; readonly lands: Point }
   | { readonly kind: 'interception'; readonly by: string }
   | { readonly kind: 'scramble'; readonly t: number }
   | { readonly kind: 'sack'; readonly t: number; readonly by: string; readonly at: Point }
@@ -96,19 +98,19 @@ export type Beat =
       readonly t: number;
       readonly by: readonly string[];
       readonly at: Point;
-      readonly via?: readonly Point[];
+      readonly via?: readonly Point[] | null;
     }
   | {
       readonly kind: 'outOfBounds';
       readonly t: number;
       readonly at: Point;
-      readonly via?: readonly Point[];
+      readonly via?: readonly Point[] | null;
     }
   | {
       readonly kind: 'touchdown';
       readonly t: number;
       readonly at: Point;
-      readonly via?: readonly Point[];
+      readonly via?: readonly Point[] | null;
     }
   /** A foul at `t` by `by`; `dead` fouls stop play before the snap (t < 0 is before it). */
   | {
@@ -121,6 +123,7 @@ export type Beat =
 
 export type BeatKind = Beat['kind'];
 
+/** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
   readonly id: string;
   readonly title: string;
@@ -144,7 +147,7 @@ export type PlayCall = {
     readonly players: readonly Alignment[];
   };
   readonly concept: string;
-  readonly qb?: Drop;
+  readonly qb?: Drop | null;
   readonly assignments: Readonly<Record<string, Assignment>>;
   readonly beats: readonly Beat[];
   /** Paths into this call that are facts from the record; everything else was filled. */

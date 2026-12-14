@@ -37,6 +37,7 @@ const play = (seq: number, over: Partial<Play> = {}): Play => ({
   home_timeouts: null,
   away_timeouts: null,
   players: [],
+  call: null,
   ...over,
 });
 

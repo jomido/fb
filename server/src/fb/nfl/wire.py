@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from fb.nfl.call import PlayCall
+
 Side = Literal["home", "away"]
 Stage = Literal["regular", "playoff", "championship"]
 
@@ -63,6 +65,7 @@ class PlayOut(BaseModel):
     home_timeouts: int | None = None  # remaining, after this play
     away_timeouts: int | None = None
     players: list[PlayerRole]
+    call: PlayCall | None = None  # the down as drawn (plan.py); None for kicks and the rest
 
 
 class SessionIn(BaseModel):
