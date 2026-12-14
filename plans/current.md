@@ -23,7 +23,8 @@ milestone 2, the server side. Suggested order:
    (`plan.py`, build v4). ~~The PlayCall in the timeline~~ done
    (`PlayOut.call`, `Alignment.player`). ~~Dev-only endpoint~~ done
    (`lab_api.py`; the lab's Downs page draws the contract's real plays).
-   Next: FTN credit, then the audit measure.
+   ~~FTN credit~~ done (help's Data section, README). Next: the audit
+   measure.
 
 Code map for the client side:
 - `web/src/plays/`: `call.ts` (the PlayCall), `formations.ts`,
@@ -220,7 +221,7 @@ for a deep bomb).
       plan sets a play's length (`plan.py`, `build.plans`, v4; 2026-12-13)
 - [x] PlayCall in the timeline (`wire.py`; `vp run gen:api`; 2026-12-13)
 - [x] Dev-only endpoint: post a partial PlayCall, get it back completed (`lab_api.py`; 2026-12-13)
-- [ ] FTN credit in `ui/help.ts` and the README
+- [x] FTN credit in `ui/help.ts` and the README
 - [ ] `fb audit`-style measure: how many plays complete cleanly per season
 
 ### 3. Live games
@@ -467,3 +468,9 @@ for a deep bomb).
     the hand-written plays. The 2023 sack: every receiver has a defender
     within 1.2 to 3.7 yd throughout, nobody idle over 0.6 s. Over 3,000
     fresh real plays: 8 idle over 2 s, 3 over 10.5 yd/s (was 6).
+- 2026-12-13: **FTN credit.** `ui/help.ts` has a Data section, shown on the
+  picker's and the live game's help: nflverse; FTN Data via nflverse
+  (charting 2022 on, participation 2023 on); NFL NextGenStats via nflverse
+  (participation 2016 to 2022); CC-BY-SA 4.0. The README has Data and
+  credits with the licence link. A help test now checks every panel fits
+  640x360.

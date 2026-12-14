@@ -72,6 +72,15 @@ Per package: `vp run web#test`, `vp run server#check`, and so on. Server only:
 - `FB_SKIP_TESTS=1 git commit ...` runs the checks but skips the tests.
 - `VP_GIT_HOOKS=0 git commit ...` (or `--no-verify`) skips the hook entirely.
 
+## Data and credits
+
+Games are real NFL games from [nflverse](https://github.com/nflverse), replayed under fictional
+names. Play-by-play, rosters and schedules come from nflverse. FTN charting (2022 on) and who was
+on the field (2023 on) are **FTN Data via nflverse**; who was on the field 2016 to 2022 is **NFL
+NextGenStats via nflverse**. Both are licensed
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The game's help (`?`) carries the
+same credit.
+
 ## Layout
 
 ```
