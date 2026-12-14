@@ -286,7 +286,9 @@ waits for a Pixi filter (its own slice).
         cuts each period to 10 s (`pacing.DOWNTIME_MAX`) out of its
         middle, keeping the second before the snap; short by default,
         T for full length; the HUD names it (2026-12-14)
-  - [ ] D2 a clear label over the field for the down time under way
+  - [x] D2 a clear label over the field for the down time under way
+        (2026-12-14: a banner, m6x11 at 2x in flame on ink with a rule,
+        centred above the players; the HUD line it replaces is gone)
   - [ ] D3 players walk off the pile and mill around the new spot
   - [ ] D4 the max holds in real seconds at x2, x4... (scaled by speed,
         remapped on a speed change)
