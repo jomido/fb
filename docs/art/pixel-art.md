@@ -21,6 +21,11 @@ Baseline reference: Mopan, _How to Make Real Pixel Art Games with AI_ (Dec 2026)
 | Mood     | Pastoral, cozy: daylight, nature, settlements; warm and high-key.                                                                                                                                |
 | Avoid    | Bloom and glow, gradients, vignettes, CRT and scanlines, neon, pure black, black outlines on everything, pillow shading, fades through transparency, rotated or stretched sprites, system fonts. |
 
+**Exceptions, by name** (each with its reason):
+
+- **The ball carrier's glow** (Jon, 2026-12-13): whoever has the ball is enshrined in a 1 px gold halo (art, palette, alpha 0 or 1) under a soft glow at device resolution that breathes once a second. The glow breaks Alpha and Avoid on purpose: who has the ball must never be missed. Nothing else glows. `players/possession.ts` (halo), `lab/compose.ts` `createGlow` (glow; a Pixi filter in the game).
+- **The zoom cut's dither is screen-anchored** (2026-12-13): it belongs to the cut between two drawings of the world, not to anything in it, so it does not crawl with anything. `gfx/dither.ts`.
+
 ## Projections
 
 fb draws two projections, side by side on one screen, sharing everything except how upright things are drawn.

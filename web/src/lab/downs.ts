@@ -44,6 +44,16 @@ import {
 } from '../players/markers';
 import type { OfficialStateName } from '../players/officials';
 import type { StateName } from '../players/poses';
+import {
+  HALO,
+  type Ring,
+  type RingLevel,
+  drawRing,
+  haloOf,
+  ringFrame,
+} from '../players/possession';
+import { ANCHOR } from '../players/body';
+import type { Pixmap } from '../gfx/pixmap';
 import { createSpriteCache } from '../players/sprite';
 import { type PlayCall, provenance } from '../plays/call';
 import { choreograph } from '../plays/choreo';
@@ -51,7 +61,7 @@ import { EXAMPLES } from '../plays/examples';
 import { type ActionStrip, HZ, sample } from '../plays/strip';
 import { TEAM_COLOURS } from '../teams/colours';
 import { type Direction, drawPointer, pointers } from '../ui/offscreen';
-import { type Placed, createCamera, createScreen } from './compose';
+import { type Placed, createCamera, createGlow, createScreen } from './compose';
 import { ART, css, el, link } from './dom';
 
 const YARD = 16;
@@ -316,6 +326,49 @@ const drawDowns = (
     return lit;
   };
 
+  /** Whoever has the ball is circled by it: an arc and a football orbiting him, under every player (possession.ts). */
+  const rings = new Map<string, Ring>();
+  const ringAt = (
+    now: ReturnType<typeof sample>,
+    zoom: RingLevel,
+    toPx: Level['toPx'],
+    gx: number,
+    gy: number,
+  ): Placed[] => {
+    const holder = now.actors.find(({ track }) => track.actor.id === now.ball.holder);
+    if (!holder) return [];
+    const key = `${zoom}/${ringFrame(now.tick)}`;
+    let ring = rings.get(key);
+    if (!ring) {
+      ring = drawRing(zoom, ringFrame(now.tick));
+      rings.set(key, ring);
+    }
+    const [x, y] = toPx(holder.pose.x, holder.pose.y);
+    return [{ lit: ring, anchor: ring.anchor, x: x - gx, y: y - gy }];
+  };
+
+  /**
+   * The carrier's halo: gold, a pixel out from his drawing, just under it (sorted a hair
+   * before him); kept as `glowing` for the glow drawn over the frame.
+   */
+  const halos = new WeakMap<Pixmap, Placed['lit']>();
+  let glowing: { pixmap: Pixmap; x: number; y: number } | null = null;
+  const enshrine = (
+    pixmap: Pixmap,
+    anchor: number,
+    x: number,
+    y: number,
+    depth: number,
+  ): Placed & { depth: number } => {
+    let lit = halos.get(pixmap);
+    if (!lit) {
+      lit = { pixmap: haloOf(pixmap), shadow: [] };
+      halos.set(pixmap, lit);
+    }
+    glowing = { pixmap: lit.pixmap, x: x - anchor - 1, y: y - anchor - 1 };
+    return { lit, anchor: anchor + 1, x, y, depth: depth - 0.001 };
+  };
+
   /** The sprites of the closest level, 16 px per yard: the players drawn whole. */
   const spritesAt = (now: ReturnType<typeof sample>, { toPx, cam }: Level): Placed[] => {
     const [gx, gy] = cam[now.tick]!;
@@ -347,6 +400,8 @@ const drawDowns = (
               kitOf(track.actor.team, track.actor.skin),
             );
       placed.push({ lit, x: x - gx, y: y - gy, depth: y });
+      if (track.actor.id === now.ball.holder)
+        placed.push(enshrine(lit.pixmap, ANCHOR, x - gx, y - gy, y));
     }
     placed.sort((a, b) => a.depth - b.depth);
     const extra: Placed[] = [];
@@ -383,7 +438,7 @@ const drawDowns = (
         y: y - gy,
       });
     }
-    return [...placed, ...extra];
+    return [...ringAt(now, 16, toPx, gx, gy), ...placed, ...extra];
   };
 
   /** The discs of a far level (5 or 8 px per yard): markers, never shrunken sprites. */
@@ -420,8 +475,11 @@ const drawDowns = (
         markerLits.set(id, m);
       }
       out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth: y });
+      if (track.actor.id === now.ball.holder)
+        out.push(enshrine(m.pixmap, m.anchor, x - gx, y - gy, y));
     }
     out.sort((p, q) => p.depth - q.depth);
+    out.unshift(...ringAt(now, zoom, toPx, gx, gy).map((r) => ({ ...r, depth: -Infinity })));
     const b = now.ball;
     if (!b.holder) {
       const [x, y] = toPx(b.x, b.y);
@@ -432,11 +490,14 @@ const drawDowns = (
   };
 
   /** One level's frame for a tick, drawn into its camera; its pixels to show or mix. */
+  const glows = new Map<Zoom, typeof glowing>();
   const frameAt = (zoom: Zoom, tick: number): Uint32Array => {
     const level = levelOf(zoom);
     const now = sample(strip, tick);
     const [gx, gy] = level.cam[now.tick]!;
+    glowing = null;
     const drawn = zoom === 16 ? spritesAt(now, level) : markersAt(now, zoom, level);
+    glows.set(zoom, glowing);
     // Players beyond the frame: a pointer on its edge in his jersey (ui/offscreen.ts).
     const off = pointers(
       now.actors.flatMap(({ track, pose }) =>
@@ -471,6 +532,7 @@ const drawDowns = (
 
   // The screen shows one level, or, for CUT ticks after a change, the dither between two.
   const screen = createScreen(size[0], size[1], o.scale);
+  const glow = createGlow(size[0], size[1], o.scale, HALO);
   let zoom: Zoom = o.zoom;
   let cut: { from: Zoom; at: number } | null = null;
   const draw = (tick: number, now: number): void => {
@@ -482,6 +544,9 @@ const drawDowns = (
       screen.pixels.set(frameAt(zoom, tick));
     }
     screen.put();
+    // The glow breathes once a second, on the strip's ticks; in a cut, the nearer level's.
+    const at = cut && p < 0.5 ? cut.from : zoom;
+    glow.draw(glows.get(at) ?? null, 0.5 + 0.5 * Math.sin((tick / HZ) * Math.PI * 2));
   };
   const zoomTo = (next: Zoom): void => {
     if (next === zoom) return;
@@ -593,7 +658,9 @@ const drawDowns = (
   const teams = Object.keys(TEAM_COLOURS);
   const art = el('div');
   art.id = ART;
-  art.append(screen.canvas);
+  art.style.position = 'relative';
+  art.style.width = 'fit-content';
+  art.append(screen.canvas, glow.canvas);
   const side = el('div', {
     display: 'flex',
     gap: '32px',

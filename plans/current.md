@@ -513,3 +513,19 @@ for a deep bomb).
   at 16, pointers at every level, a field smaller than the frame in its
   middle. A change of level is a 400 ms ordered dither (`gfx/dither.ts`,
   8x8 Bayer, screen-anchored: it belongs to the cut), never a blend.
+- 2026-12-13: **Who has the ball** (Jon). No change to the strip: it
+  already names `ball.holder` every tick. Whoever holds it is circled
+  by it (`players/possession.ts`; Jon: animated, not a static ring): a
+  150 degree arc on the ground, gold at its head burning to orange at its
+  tail, edged in ink, with a football riding its head, once round every
+  0.8 s of strip ticks, 16 drawings per orbit; one size per level (radius
+  11 at 16, 5 at 8, 3 at 5), under every player; nothing while the ball
+  is in the air or loose. The Downs page draws it at every level.
+- 2026-12-13: **The carrier glows** (Jon: past pixel art for this). A
+  1 px gold halo (flame 4) out from his drawing, under it (`haloOf`), at
+  every level; over the frame, a glow at device pixels from that halo,
+  outward only, its brightness breathing once a second on strip ticks.
+  The lab computes the glow per halo drawing (canvas shadow blur did not
+  draw in headless Chrome); the game will use a Pixi filter. Written as
+  a named exception in docs/art/pixel-art.md, with the zoom cut's
+  screen-anchored dither.

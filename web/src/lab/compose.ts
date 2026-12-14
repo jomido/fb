@@ -266,3 +266,117 @@ export const createScreen = (
   const { canvas, ctx, image, out } = pixelCanvas(w, h, scale);
   return { canvas, pixels: out, put: () => ctx.putImageData(image, 0, 0) };
 };
+
+/** How far the glow reaches past the halo, art px. */
+const GLOW_REACH = 6;
+
+/**
+ * A glow over an art canvas, at device pixels: the one effect the page draws past the pixel
+ * rules (Jon, 2026-12-13: the ball carrier's halo glows). Lay its canvas over the art's.
+ * `draw` lights a halo (art px, top left in the frame): each device pixel within
+ * GLOW_REACH of a gold cell glows by its distance, worked out once per halo drawing (not
+ * left to a canvas blur, which not every browser draws); `strength` 0..1 brightens it.
+ * Null clears it.
+ */
+export const createGlow = (
+  w: number,
+  h: number,
+  scale: number,
+  colour: number,
+): {
+  canvas: HTMLCanvasElement;
+  draw: (halo: { pixmap: Pixmap; x: number; y: number } | null, strength: number) => void;
+} => {
+  const canvas = el('canvas', {
+    width: `${(w * scale) / devicePixelRatio}px`,
+    height: `${(h * scale) / devicePixelRatio}px`,
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    pointerEvents: 'none',
+  });
+  [canvas.width, canvas.height] = [w * scale, h * scale];
+  const ctx = canvas.getContext('2d')!;
+  const [r, g, b] = [(colour >> 16) & 0xff, (colour >> 8) & 0xff, colour & 0xff];
+  const made = new WeakMap<Pixmap, HTMLCanvasElement>();
+  /** A halo's glow: its cells padded by GLOW_REACH, alpha falling off with distance. */
+  const glowOf = (p: Pixmap): HTMLCanvasElement => {
+    let out = made.get(p);
+    if (out) return out;
+    const cells: [number, number][] = [];
+    p.pixels.forEach((c, i) => {
+      if (c !== null) cells.push([i % p.width, Math.floor(i / p.width)]);
+    });
+    // Inside the halo is the player: the glow spreads only outward. Outside is whatever the
+    // halo's border reaches without crossing gold.
+    const outside = new Uint8Array(p.width * p.height);
+    const queue: number[] = [];
+    for (let i = 0; i < p.pixels.length; i++) {
+      const [x, y] = [i % p.width, Math.floor(i / p.width)];
+      const edge = x === 0 || y === 0 || x === p.width - 1 || y === p.height - 1;
+      if (edge && p.pixels[i] === null) [outside[i], queue[queue.length]] = [1, i];
+    }
+    while (queue.length) {
+      const i = queue.pop()!;
+      const [x, y] = [i % p.width, Math.floor(i / p.width)];
+      for (const [nx, ny] of [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ] as const) {
+        const j = ny * p.width + nx;
+        if (nx < 0 || ny < 0 || nx >= p.width || ny >= p.height || outside[j]) continue;
+        if (p.pixels[j] !== null) continue;
+        outside[j] = 1;
+        queue.push(j);
+      }
+    }
+    const inside = (ax: number, ay: number): boolean => {
+      const [x, y] = [Math.floor(ax), Math.floor(ay)];
+      if (x < 0 || y < 0 || x >= p.width || y >= p.height) return false;
+      const i = y * p.width + x;
+      return p.pixels[i] === null && !outside[i];
+    };
+    const [gw, gh] = [(p.width + GLOW_REACH * 2) * scale, (p.height + GLOW_REACH * 2) * scale];
+    out = document.createElement('canvas');
+    [out.width, out.height] = [gw, gh];
+    const octx = out.getContext('2d')!;
+    const image = octx.createImageData(gw, gh);
+    for (let y = 0; y < gh; y++)
+      for (let x = 0; x < gw; x++) {
+        // The pixel's centre in the halo's art px.
+        const [ax, ay] = [(x + 0.5) / scale - GLOW_REACH, (y + 0.5) / scale - GLOW_REACH];
+        if (inside(ax, ay)) continue;
+        let d = Infinity;
+        for (const [cx, cy] of cells) {
+          const dx = Math.max(cx - ax, 0, ax - cx - 1);
+          const dy = Math.max(cy - ay, 0, ay - cy - 1);
+          d = Math.min(d, Math.hypot(dx, dy));
+        }
+        if (d >= GLOW_REACH) continue;
+        const i = (y * gw + x) * 4;
+        [image.data[i], image.data[i + 1], image.data[i + 2]] = [r, g, b];
+        image.data[i + 3] = Math.round(255 * 0.75 * (1 - d / GLOW_REACH) ** 2);
+      }
+    octx.putImageData(image, 0, 0);
+    made.set(p, out);
+    return out;
+  };
+  return {
+    canvas,
+    draw: (halo, strength) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!halo) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.45 + 0.55 * strength;
+      ctx.drawImage(
+        glowOf(halo.pixmap),
+        (halo.x - GLOW_REACH) * scale,
+        (halo.y - GLOW_REACH) * scale,
+      );
+      ctx.restore();
+    },
+  };
+};
