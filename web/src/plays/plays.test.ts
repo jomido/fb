@@ -5,7 +5,7 @@ import { beatOf, problems, provenance } from './call';
 import { SET, choreograph } from './choreo';
 import { EXAMPLES } from './examples';
 import type { ActionStrip, Track } from './strip';
-import { idleStretches, sample } from './strip';
+import { crowding, idleStretches, sample } from './strip';
 
 const strips = new Map<string, ActionStrip>(EXAMPLES.map((c) => [c.id, choreograph(c)]));
 const stripOf = (id: string): ActionStrip => strips.get(id)!;
@@ -79,6 +79,12 @@ describe('strips', () => {
       for (const [id, ticks] of idleStretches(stripOf(c.id)))
         if (c.assignments[id]?.kind !== 'stay')
           expect(ticks, `${c.id}: ${id} stands idle`).toBeLessThanOrEqual(120);
+  });
+
+  it('keep teammates apart, but for a brush', () => {
+    for (const c of EXAMPLES)
+      for (const [pair, ticks] of crowding(stripOf(c.id), 0.7))
+        expect(ticks, `${c.id}: ${pair} share a space`).toBeLessThanOrEqual(15);
   });
 
   it('draw the ball in the hands of whoever holds it while the ball is live', () => {

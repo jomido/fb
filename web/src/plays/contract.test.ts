@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { BUILDS, STATES, type StateName } from '../players/poses';
 import { type PlayCall, beatOf, problems } from './call';
 import { SET, choreograph } from './choreo';
-import { idleStretches, sample } from './strip';
+import { crowding, idleStretches, sample } from './strip';
 
 // Calls the server completed from real plays (server/src/fb/nfl/contract.py), one of each
 // shape it has met. Generated: `vp run gen:plays` from the root; the server's test fails
@@ -21,6 +21,8 @@ const COMPLETED = JSON.parse(
 const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
 /** The longest anyone may stand idle while the ball is live, ticks. */
 const IDLE_MAX = 120;
+/** The longest two teammates may brush within 0.7 yd while the ball is live, ticks. */
+const CROWD_MAX = 15;
 const cases = COMPLETED.map((c) => [c.call.id, c] as const);
 
 describe('calls the server completed', () => {
@@ -76,6 +78,10 @@ describe('calls the server completed', () => {
       ([id, ticks]) => ticks > IDLE_MAX && call.assignments[id]?.kind !== 'stay',
     );
     expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
+
+    // Teammates keep their own space (crowd.ts); a brush in passing is all.
+    const crowded = [...crowding(s, 0.7)].filter(([, ticks]) => ticks > CROWD_MAX);
+    expect(crowded.map(([pair, ticks]) => `${pair} together ${ticks} ticks`)).toEqual([]);
 
     const tackle = beatOf(call, 'tackle');
     if (tackle) {

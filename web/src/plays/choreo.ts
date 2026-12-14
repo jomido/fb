@@ -59,6 +59,7 @@ import {
   type StripEvent,
   type Track,
 } from './strip';
+import { separate } from './crowd';
 
 /** Art px per yard, for stride timing. */
 const PX = 16;
@@ -72,6 +73,8 @@ const GAP = 1.4;
 const HALF_WIDTH = 160 / 6;
 /** A zone defender leans toward the receiver nearest his spot, but strays no further than this. */
 const ZONE_LEASH = 5;
+/** A spare zone defender on a receiver already marked keeps this far off him, yards. */
+const BRACKET = 3;
 /** A zone defender who makes the tackle strays less: his tackle was timed from the spot. */
 const TACKLER_LEASH = 2;
 
@@ -643,7 +646,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     };
     /**
      * Where a zone defender at `spot` wants to be: a step deeper than the receiver whose route
-     * ends nearest the spot, but never more than `ZONE_LEASH` from it.
+     * ends nearest the spot (a spare, already paired off, brackets him from his own side), but
+     * never more than `ZONE_LEASH` from it.
      */
     const leaning = (plan: Plan, spot: Point, leash = ZONE_LEASH): At => {
       const mark = zoneMark(spot, plan.actor.id);
@@ -652,7 +656,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       return (t) => {
         const r = rec(t);
         if (!r) return spot;
-        const want = sub(add(r, [1.2, 0]), spot);
+        // A spare brackets: he keeps BRACKET off the receiver, on his own spot's side.
+        const toSpot = sub(spot, r);
+        const off = spares.has(plan.actor.id) && Math.hypot(toSpot[0], toSpot[1]) > 0.1;
+        const at = off ? add(r, scale(unit(toSpot), BRACKET)) : add(r, [1.2, 0]);
+        const want = sub(at, spot);
         const d = Math.hypot(want[0], want[1]);
         return add(spot, d > leash ? scale(want, leash / d) : want);
       };
@@ -662,6 +670,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      * defender not yet taken (nearest pairs first), so none is left alone; then the spare
      * defenders take whoever is nearest their spots.
      */
+    const spares = new Set<string>();
     const zoneMarks = (() => {
       const ends = call.offense.players.flatMap((o) => {
         const j = call.assignments[o.slot];
@@ -683,7 +692,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           out.set(p.d, p.r);
           covered.add(p.r);
         }
-      for (const p of pairs) if (!out.has(p.d)) out.set(p.d, p.r);
+      for (const p of pairs)
+        if (!out.has(p.d)) {
+          out.set(p.d, p.r);
+          spares.add(p.d);
+        }
       return out;
     })();
     /** The receiver a defender whose spot is `spot` leans toward (not a zone of his own: nearest). */
@@ -1393,6 +1406,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');
   }
   say(whistle, 'whistle', 'whistle');
+  // Room: nobody shares a space (crowd.ts); the ball then goes where its holder was drawn.
+  const pinned = new Map<string, number>();
+  holds.forEach((h, i) => {
+    if (h.kind === 'held')
+      pinned.set(h.id, Math.max(pinned.get(h.id) ?? 0, holds[i + 1]?.from ?? ticks));
+  });
+  // The first tackler is pinned; a second one makes room beside him.
+  if (end?.kind === 'tackle' && end.by[0]) pinned.set(end.by[0], ticks);
+  if (end?.kind === 'sack') pinned.set(end.by, ticks);
+  const moved = separate(
+    plans.map((plan) => ({
+      team: (plan.actor as PlayerActor).team,
+      poses: done.get(plan.actor.id)!,
+      pinned: pinned.get(plan.actor.id) ?? 0,
+    })),
+    ticks,
+  );
+  plans.forEach((plan, i) => done.set(plan.actor.id, moved[i]!));
   const ball: BallPose[] = [];
   for (let t = 0; t < ticks; t++) {
     const h = holds.findLast((x) => x.from <= t)!;

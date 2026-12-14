@@ -153,3 +153,38 @@ export const idleStretches = (strip: ActionStrip): Map<string, number> => {
   }
   return out;
 };
+
+/** Poses of an exchange, where teammates touch: the snap and the handoff. */
+const EXCHANGE: ReadonlySet<string> = new Set([
+  'snap',
+  'underCenter',
+  'takeSnap',
+  'handoff',
+  'takeHandoff',
+]);
+
+/**
+ * The longest each pair of teammates stays closer than `room` yards while the ball is live
+ * (crowd.ts keeps them apart), keyed `a/b`; an exchange (snap, handoff) is not crowding.
+ */
+export const crowding = (strip: ActionStrip, room: number): Map<string, number> => {
+  const out = new Map<string, number>();
+  if (strip.snap === null) return out;
+  const players = strip.tracks.filter((t) => t.actor.kind === 'player');
+  const teamOf = (t: Track): string => (t.actor.kind === 'player' ? t.actor.team : '');
+  for (let i = 0; i < players.length; i++)
+    for (let j = i + 1; j < players.length; j++) {
+      const [a, b] = [players[i]!, players[j]!];
+      if (teamOf(a) !== teamOf(b)) continue;
+      let run = 0;
+      let longest = 0;
+      for (let t = strip.snap; t < strip.whistle; t++) {
+        const [p, q] = [a.poses[t]!, b.poses[t]!];
+        const close = Math.hypot(p.x - q.x, p.y - q.y) < room;
+        run = close && !(EXCHANGE.has(p.state) || EXCHANGE.has(q.state)) ? run + 1 : 0;
+        longest = Math.max(longest, run);
+      }
+      if (longest > 0) out.set(`${a.actor.id}/${b.actor.id}`, longest);
+    }
+  return out;
+};

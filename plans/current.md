@@ -474,3 +474,20 @@ for a deep bomb).
   (participation 2016 to 2022); CC-BY-SA 4.0. The README has Data and
   credits with the licence link. A help test now checks every panel fits
   640x360.
+- 2026-12-13: **Room** (Jon, on the 2023 sack, seed 2: two defenders on
+  one receiver merging). Players were planned alone, so pursuers met on
+  one spot and teammates passed through each other (hundreds of pairs
+  within 0.7 yd for over 0.1 s in the contract). `plays/crowd.ts`
+  `separate`, after every path and before the ball: bodies keep 0.9 yd
+  apart by an offset from their path (pushed up to 0.12 yd a tick, never
+  past 9.5 yd/s, drifting back at 0.9 yd/s). Never moved: whoever holds
+  the ball until he last lets it go, the first tackler, the sacker; a
+  fixed pose (catch, tackle, down, the snap, the handoff) gives way only
+  to them. Opponents locked in a block or tackle may touch. Spare zone
+  defenders bracket a marked receiver from 3 yd on their own side instead
+  of closing on him. `strip.crowding`; the contract and hand-written plays
+  allow a teammate brush of 15 ticks at most. Over 3,000 fresh real plays:
+  7 with a longer one (all a back by the QB or C, or two pursuers).
+  - **Camera, open:** Jon wants the camera to frame every player. At 16
+    px per yard the screen shows 22.5 yd across the field of 53.3, and
+    receivers line up 32 yd apart; see the question to Jon.
