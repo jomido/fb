@@ -1279,6 +1279,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                     feats.append(Moment(kind="toeTap", by=target))
                 elif p.created and x_known and x - air <= DIVE_REACH:
                     feats.append(Moment(kind="divingCatch", by=target))
+                elif p.created:  # made on a hard ball, and he ran on with it
+                    feats.append(Moment(kind="oneHandedCatch", by=target))
                 elif p.contested:
                     feats.append(Moment(kind="leapingCatch", by=target))
                 k = end_kind()

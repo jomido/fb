@@ -250,6 +250,30 @@ const pickedOff = (kind: 'pick' | 'leapingPick'): PlayCall =>
     },
   );
 
+/** The slant to the slot, caught in stride, or in one hand. */
+const slant = (id: string, title: string, feats: readonly Feat[] = []): PlayCall =>
+  call(id, title, {
+    feats,
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'quick game',
+    qb: { set: [-5.8, 0], t: 0.7 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      SL: { kind: 'route', path: [[3, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 1.2, to: 'SL', flight: 'bullet', at: [6, -6] },
+      { kind: 'catch', by: 'SL' },
+      { kind: 'tackle', t: 2.6, by: ['WLB'], at: [9.5, -4.5] },
+    ],
+    facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
+  });
+
 export const EXAMPLES: readonly PlayCall[] = [
   call('run-inside', 'Inside zone right, 6 yards', {
     formation: 'singleback',
@@ -354,26 +378,10 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   }),
-  call('pass-short', 'Slant to the slot, 13 yards', {
-    formation: 'shotgun',
-    front: 'nickel',
-    coverage: 'cover 2 man',
-    concept: 'quick game',
-    qb: { set: [-5.8, 0], t: 0.7 },
-    jobs: {
-      ...PROTECT,
-      ...ROUTES,
-      SL: { kind: 'route', path: [[3, 0]] },
-      QB: { kind: 'qb' },
-      ...COVER_2_MAN,
-    },
-    beats: [
-      { kind: 'throw', t: 1.2, to: 'SL', flight: 'bullet', at: [6, -6] },
-      { kind: 'catch', by: 'SL' },
-      { kind: 'tackle', t: 2.6, by: ['WLB'], at: [9.5, -4.5] },
-    ],
-    facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
-  }),
+  slant('pass-short', 'Slant to the slot, 13 yards'),
+  slant('pass-one-hand', 'Slant to the slot, one hand out for it: 13 yards', [
+    { kind: 'oneHandedCatch', by: 'SL' },
+  ]),
   call('pass-dive', 'Out to the slot, laid out for it: 9 yards', {
     formation: 'shotgun',
     front: 'nickel',

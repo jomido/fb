@@ -339,7 +339,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       the ball downfield, so it is off screen (show it at the frame's
       edge, or hold the camera a beat?)
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, broken tackle, diving
-      and one-handed and ~~toe-tap~~ catches, a leap over a defender, a
+      and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
       over the goal line, a lead block in space
@@ -990,3 +990,10 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   depthOf: the ground drawn first, the air last, else by row. Star HURDLE.
   2023: 43 hurdles (195 stiff arms, 171 jukes, 116 spins); clean 95.0%.
   Lab: run-hurdle. Build v26.
+- 2026-12-14: the one-handed catch. A created reception (FTN) he runs on
+  with is `Moment` oneHandedCatch (one he goes down with stays a diving
+  catch): new pose oneHandCatch, the right hand out high to the side at a
+  set spot (pad-relative reaches left the cell for heavy builds at the
+  diagonals), then pulled in; star ONE-HANDED. 2023: 183 (311 diving, 854
+  leaping; the toe tap, first, takes some of each). Lab: pass-one-hand
+  (pass-short is now the slant helper). Build v27.

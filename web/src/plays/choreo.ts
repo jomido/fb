@@ -1278,7 +1278,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           plan.legs.push(...open);
           plan.legs.push(...along(open.at(-1)?.to ?? routeEnd, [at], breakAt, arrive!));
         } else plan.legs.push(...along(a.at, [...route, at], s + 4, arrive!));
-        // The record's feat picks the catch: up over a man, laid out, or toes in at the line.
+        // The record's feat picks the catch: up over a man, laid out, one hand, or toes in.
         const how = (call.feats ?? []).find((f) => f.by === a.slot)?.kind;
         const pose =
           how === 'leapingCatch'
@@ -1287,7 +1287,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
               ? 'diveCatch'
               : how === 'toeTap'
                 ? 'toeTap'
-                : 'catch';
+                : how === 'oneHandedCatch'
+                  ? 'oneHandCatch'
+                  : 'catch';
         const reach = arrive! - ballMoment(caught ? pose : 'catch', a.build, true);
         if (caught) {
           plan.acts.push({
@@ -2178,6 +2180,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         f.kind === 'leapingCatch' ||
         f.kind === 'divingCatch' ||
         f.kind === 'toeTap' ||
+        f.kind === 'oneHandedCatch' ||
         f.kind === 'breakup' ||
         f.kind === 'divingBreakup' ||
         f.kind === 'pick' ||

@@ -316,3 +316,14 @@ describe('a toe tap', () => {
     expect(z.at(-1)!.y).toBeGreaterThan(26.7); // over the line
   });
 });
+
+describe('a one-handed catch', () => {
+  it('takes it in one hand out to the side, then runs on with it', () => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === 'pass-one-hand')!);
+    const f = s.feats.find((x) => x.kind === 'oneHandedCatch')!;
+    expect(f.label).toBe('ONE-HANDED');
+    const sl = s.tracks.find((x) => x.actor.id === 'SL')!.poses;
+    expect(sl[f.from]!.state).toBe('oneHandCatch'); // f.from is the ball's arrival
+    expect(s.ball[f.from]!.holder).toBe('SL');
+  });
+});

@@ -226,7 +226,8 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     z = slot_of(PASS, "z")
     assert moments(done(PASS)) == []
     assert moments(done(PASS.model_copy(update={"contested": True}))) == [("leapingCatch", z)]
-    assert moments(done(PASS.model_copy(update={"created": True}))) == []  # ran on 5 yd after
+    ran_on = done(PASS.model_copy(update={"created": True}))  # ran on 5 yd after
+    assert moments(ran_on) == [("oneHandedCatch", z)]
     down_there = PASS.model_copy(update={"created": True, "beats": [
         PASS.beats[0], PASS.beats[1], beat("tackle", who=["cb1"], at=Spot(x=9, lane="left")),
     ]})  # fmt: skip

@@ -1260,6 +1260,36 @@ const SECOND = {
       { figure: { ...carryFigure(b, 2), air: 4 }, ticks: 4 },
     ],
   },
+  oneHandCatch: {
+    title: 'one-handed catch (the right hand out high to the side)',
+    loop: false,
+    frames: (b) => {
+      const left = runFigure(b, 0).left;
+      const reach = (phase: number, ball: boolean): Figure => ({
+        ...runFigure(b, phase),
+        twist: -0.3,
+        // Out to the side as far as every build's cell allows.
+        right: { elbow: [4.5, b.pad + 1], hand: [8.5, 6.5], high: true },
+        left,
+        ...(ball ? { ball: [9, 6] as Point, ballHigh: true } : {}),
+      });
+      return [
+        { figure: reach(0, false), ticks: 6 },
+        { figure: reach(1, true), ticks: 6 },
+        {
+          figure: {
+            ...runFigure(b, 2),
+            right: { elbow: [3, b.pad], hand: [6, 3], high: true },
+            ball: [6.5, 2.4],
+            ballHigh: true,
+          },
+          ticks: 6,
+        },
+        { figure: carryFigure(b, 3), ticks: 8 },
+        { figure: carryFigure(b, 4), ticks: 8 },
+      ];
+    },
+  },
   toeTap: {
     title: 'toe-tap catch at the sideline (feet together, dragged in)',
     loop: false,
