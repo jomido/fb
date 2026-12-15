@@ -101,12 +101,15 @@ export const SPIN_TICKS = 4;
 
 export type Point2 = readonly [x: number, y: number];
 
-/** How long a flight takes, in 60 Hz ticks: at least one. */
-export const flightTicks = (kind: FlightKind, from: Point2, to: Point2, yard: number): number =>
-  Math.max(
-    1,
-    Math.round((Math.hypot(to[0] - from[0], to[1] - from[1]) / yard / FLIGHTS[kind].speed) * 60),
-  );
+/** How long a flight takes, in 60 Hz ticks: at least one. `speed` (yd/s) is the kind's unless given. */
+export const flightTicks = (
+  kind: FlightKind,
+  from: Point2,
+  to: Point2,
+  yard: number,
+  speed: number = FLIGHTS[kind].speed,
+): number =>
+  Math.max(1, Math.round((Math.hypot(to[0] - from[0], to[1] - from[1]) / yard / speed) * 60));
 
 /** Where the ball is `tick` ticks into a flight: ground point and height, in px at `yard` px per yard. */
 export const flightAt = (
@@ -115,9 +118,10 @@ export const flightAt = (
   to: Point2,
   yard: number,
   tick: number,
+  speed: number = FLIGHTS[kind].speed,
 ): { x: number; y: number; height: number; done: boolean } => {
   const f = FLIGHTS[kind];
-  const total = flightTicks(kind, from, to, yard);
+  const total = flightTicks(kind, from, to, yard, speed);
   const s = Math.min(1, Math.max(0, tick / total));
   const hops = f.hops ?? 1;
   const k = Math.min(hops - 1, Math.floor(s * hops));

@@ -26,7 +26,7 @@
  */
 
 import type { Facing } from '../players/body';
-import { type FlightKind, flightAt, flightTicks } from '../players/ball';
+import { FLIGHTS, type FlightKind, flightAt, flightTicks } from '../players/ball';
 import {
   type Heading,
   facingOf,
@@ -690,8 +690,12 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   /** Where he throws from: set in the pocket, or out of it (`Drop.out`). */
   const throwFrom: Point = call.qb?.out ?? qbSet;
   const passFrom: Point = add(throwFrom, [0.5, 0]);
+  /** The pass's speed, yd/s: the call's, or its kind's. */
+  const passPace = pass?.pace ?? (pass ? FLIGHTS[pass.flight].speed : 0);
   const arrive =
-    pass && release !== null ? release + flightTicks(pass.flight, passFrom, pass.at, 1) : null;
+    pass && release !== null
+      ? release + flightTicks(pass.flight, passFrom, pass.at, 1, passPace)
+      : null;
   // A kick at the posts: the long snap to the holder's hands, the kick, the ball at the posts.
   const longSnapFrom: Point = add(center.at, [0.6, 0]);
   /** The long snap comes to the holder's hands, in front of him. */
@@ -3278,7 +3282,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   // ---- the ball ----
   type Hold = { from: number } & (
     | { kind: 'held'; id: string }
-    | { kind: 'air'; flight: FlightKind; a: Point; b: Point }
+    | { kind: 'air'; flight: FlightKind; a: Point; b: Point; speed?: number }
     | { kind: 'ground'; at: Point }
   );
   // On its tee for a kickoff; else in the center's hands.
@@ -3393,7 +3397,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       say(tickOf(handoff.t), 'handoff', `handoff to ${handoff.to}`);
     }
     if (pass && release !== null && arrive !== null) {
-      holds.push({ from: release, kind: 'air', flight: pass.flight, a: passFrom, b: pass.at });
+      holds.push({
+        from: release,
+        kind: 'air',
+        flight: pass.flight,
+        a: passFrom,
+        b: pass.at,
+        speed: passPace,
+      });
       say(release, 'throw', `pass to ${pass.to}`);
       if (caught) {
         holds.push({ from: arrive, kind: 'held', id: pass.to });
@@ -3510,7 +3521,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const p = poseAt(h.id, t)!;
       ball.push({ x: p.x, y: p.y, height: 1, holder: h.id, flight: null });
     } else if (h.kind === 'air') {
-      const f = flightAt(h.flight, h.a, h.b, 1, t - h.from);
+      const f = flightAt(h.flight, h.a, h.b, 1, t - h.from, h.speed);
       ball.push({
         x: f.x,
         y: f.y,

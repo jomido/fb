@@ -160,6 +160,8 @@ PACE = 0.8  # the share of top speed a planned run uses
 CARRY = 0.9  # a ball carrier runs nearly flat out
 CLOSE = 1.0  # and whoever has to catch him runs flat out
 FLIGHT_SPEED = {"bullet": 24.0, "touch": 19.0, "lob": 16.0}  # ball.ts FLIGHTS
+# A touch pass's or lob's pace, yd/s (Throw.pace): the fastest in its range he still runs under.
+PACES = {"touch": (19.0, 22.0), "lob": (16.0, 21.0)}
 HASH = evidence.HASH
 # choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
 # after a dead foul, after an incomplete pass lands, after a spike lands.
@@ -265,6 +267,20 @@ def ticks(seconds: float) -> int:
     return math.floor(seconds * HZ + 0.5)
 
 
+def pace_of(throw: Throw) -> float:
+    """How fast a pass flies, yd/s: its own pace, or its kind's (choreo.ts passPace)."""
+    return throw.pace or FLIGHT_SPEED[throw.flight]
+
+
+def pace_for(flight: str, far: float, after: float) -> float:
+    """The fastest pace in PACES at which a pass `far` yards takes at least `after` seconds,
+    to a tenth, rounded down."""
+    lo, hi = PACES[flight]
+    if after <= 0:
+        return hi
+    return max(lo, min(hi, math.floor(far / after * 10) / 10))
+
+
 def flight_ticks(speed: float, a: Point, b: Point) -> int:
     """ball.ts flightTicks: at least one."""
     return max(1, math.floor(dist(a, b) / speed * HZ + 0.5))
@@ -297,7 +313,7 @@ def length(call: PlayCall) -> float:
         assert isinstance(throw, Throw)
         thrown_from = call.qb.out if call.qb and call.qb.out else qb_set
         pass_from = (thrown_from[0] + 0.5, thrown_from[1])
-        arrive = ticks(throw.t) + flight_ticks(FLIGHT_SPEED[throw.flight], pass_from, throw.at)
+        arrive = ticks(throw.t) + flight_ticks(pace_of(throw), pass_from, throw.at)
         return (
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
         ) / HZ
@@ -1473,8 +1489,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             thrown_from = drop.out or drop.set
             pass_from: Point = (thrown_from[0] + 0.5, thrown_from[1])
 
+            pace = FLIGHT_SPEED[flight]
+
             def arrival(c: Point, t: float) -> float:
-                return t + dist(pass_from, c) / FLIGHT_SPEED[flight]
+                return t + dist(pass_from, c) / pace
 
             a = at_of[target]
 
@@ -1488,6 +1506,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             path, run_len = route_for(catch)
             speed = speed_of[target] * 0.9
             for _ in range(20):  # bring the catch toward him, then wait for him
+                if flight in PACES:  # as fast as he can get under it
+                    pace = pace_for(flight, dist(pass_from, catch), run_len / speed + 0.1 - throw_t)
                 if run_len <= speed * (arrival(catch, throw_t) - 0.1):
                     break
                 ny = catch[1] + (a[1] - catch[1]) * 0.25
@@ -1500,7 +1520,12 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                     break
                 path, run_len = route_for(catch)
             jobs[target] = Route(path=[r2(q) for q in path])
-            beats.append(Throw(t=round(throw_t, 2), to=target, flight=flight, at=r2(catch)))
+            beats.append(
+                Throw(
+                    t=round(throw_t, 2), to=target, flight=flight, at=r2(catch),
+                    pace=pace if flight in PACES else None,
+                )
+            )  # fmt: skip
             t_arrive = arrival(catch, throw_t)
             busy = [*slots_named(end), *slots_named(pick_off), *slots_named(defended)]
             pressed = on_passer(throw_t, thrown_from, busy)

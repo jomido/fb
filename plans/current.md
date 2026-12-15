@@ -1347,3 +1347,13 @@ its own formation, beats and poses:
   clean 94.1% to 95.2%; late-tackle notes 1,119 to 575. Left: a carrier
   the record has faster than flat out (catches, scrambles), zone tacklers
   far from a catch, interceptions. Build v46.
+- 2026-12-15: timing quality, the pass's pace. A fixed lob speed is a
+  trade: at 20 yd/s instead of 16, late tackles fell but receivers could not
+  reach the record's throws (can't-reach notes 143 to 465). So `Throw.pace`
+  (yd/s, optional; the kind's speed when absent): `complete.pace_for` picks
+  the fastest pace in PACES (touch 19 to 22, lob 16 to 21) at which the
+  target still gets under it; choreo.ts flies the pass at it (`passPace`,
+  `flightTicks` and `flightAt` take a speed). Sweep of 400 passes: r196 and
+  r302 now drawn within the rules, r349 and r361 left. 2023: clean 95.2% to
+  95.7%; late tackle notes 575 to 477, out of bounds 329 to 255, can't reach
+  unchanged at 143. Build v47.

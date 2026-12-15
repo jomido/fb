@@ -428,6 +428,23 @@ def test_a_bobbled_snap_is_gathered_in_before_he_drops_and_throws() -> None:
     assert any("after the bobble" in n for n in out.notes)
 
 
+def test_a_deep_ball_flies_as_fast_as_the_receiver_can_get_under_it() -> None:
+    def pace(t: float, x: int = 40) -> tuple[str, float | None]:
+        deep = [beat("throw", t=t, who=["z"], at=Spot(x=x, lane="left")), PASS.beats[1],
+                beat("tackle", who=["cb1"], at=Spot(x=x + 4, lane="left"))]  # fmt: skip
+        call = done(PASS.model_copy(update={"beats": deep}))
+        assert not problems(call)
+        throw = next(b for b in call.beats if isinstance(b, Throw))
+        return throw.flight, throw.pace
+
+    (lob, early), (_, late) = pace(1.6), pace(3.4)
+    assert lob == "lob" and early is not None and late is not None
+    assert 16.0 <= early < late == 21.0  # thrown early, it hangs for him; late, it is on a rope
+    touch, quick = pace(2.6, 16)
+    assert touch == "touch" and quick is not None and 19.0 <= quick <= 22.0
+    assert pace(2.0, 6) == ("bullet", None)  # a bullet goes at its own speed
+
+
 def test_in_man_coverage_the_record_s_tackler_of_a_catch_was_on_the_target() -> None:
     covering = 0
     for catcher in ("x", "z", "sl", "te"):

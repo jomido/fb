@@ -98,13 +98,14 @@ export type Drop = {
 
 export type Beat =
   | { readonly kind: 'handoff'; readonly t: number; readonly to: string; readonly at: Point }
-  /** A pass released at `t` toward `at`, where it arrives (or lands). */
+  /** A pass released at `t` toward `at`, where it arrives (or lands), at `pace` yd/s (the kind's speed when absent). */
   | {
       readonly kind: 'throw';
       readonly t: number;
       readonly to: string;
       readonly flight: Extract<FlightKind, 'bullet' | 'touch' | 'lob'>;
       readonly at: Point;
+      readonly pace?: number | null;
     }
   | { readonly kind: 'catch'; readonly by: string }
   | { readonly kind: 'incomplete'; readonly defended?: string | null; readonly lands: Point }

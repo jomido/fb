@@ -164,6 +164,7 @@ class Throw(BaseModel):
     to: str
     flight: FlightKind
     at: Point
+    pace: float | None = None  # the ball's speed, yd/s (ball.ts FLIGHTS: the kind's when absent)
 
 
 class Catch(BaseModel):

@@ -3514,6 +3514,18 @@
             "title": "Kind",
             "type": "string"
           },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pace"
+          },
           "t": {
             "title": "T",
             "type": "number"

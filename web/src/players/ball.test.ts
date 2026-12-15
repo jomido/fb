@@ -45,6 +45,15 @@ describe('flights', () => {
     expect(mid).toBeCloseTo((apex + (h0 + h1) / 2) * YARD);
   });
 
+  it('go at a pace of their own when given one: the same arc, sooner', () => {
+    expect(flightTicks('lob', from, to, YARD)).toBe(75); // 20 yd at 16 yd/s
+    expect(flightTicks('lob', from, to, YARD, 20)).toBe(60);
+    const mid = flightAt('lob', from, to, YARD, 30, 20);
+    expect(mid.x).toBeCloseTo(to[0] / 2);
+    expect(mid.height).toBeCloseTo(flightAt('lob', from, to, YARD, 37.5).height);
+    expect(flightAt('lob', from, to, YARD, 60, 20).done).toBe(true);
+  });
+
   it('bounce a loose ball: it touches down between hops', () => {
     const n = flightTicks('loose', from, to, YARD);
     const heights = Array.from(

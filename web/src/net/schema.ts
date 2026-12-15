@@ -1513,6 +1513,11 @@ export interface components {
              * @enum {string}
              */
             kind: "throw";
+            /**
+             * Pace
+             * @default null
+             */
+            pace: number | null;
             /** T */
             t: number;
             /** To */
