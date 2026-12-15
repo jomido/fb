@@ -367,7 +367,10 @@ const punted = (
   hash: number,
   back: Point,
   lands: Point,
-  end: { fair: true } | { t: number; at: Point; how: DeadHow; by?: string } | { ret: Beat },
+  end:
+    | { fair: true }
+    | { t: number; at: Point; how: DeadHow; by?: string }
+    | { ret: Beat; after?: Beat[] },
 ): PlayCall => {
   const offense = punt(hash).map(own);
   const shield: Readonly<Record<string, string>> = {
@@ -393,7 +396,7 @@ const punted = (
     'fair' in end
       ? [{ kind: 'fairCatch', by: 'PR' }]
       : 'ret' in end
-        ? [{ kind: 'fielded', by: 'PR' }, end.ret]
+        ? [{ kind: 'fielded', by: 'PR' }, end.ret, ...(end.after ?? [])]
         : [{ kind: 'dead', t: end.t, at: end.at, how: end.how, by: end.by ?? null }];
   return {
     id,
@@ -1028,6 +1031,18 @@ export const EXAMPLES: readonly PlayCall[] = [
   punted('punt-return', 'Punt, 44 yards: returned 14, tackled', 30, 3.1, [46, -2], [44, -4.5], {
     ret: { kind: 'tackle', t: 8.9, by: ['G2', 'G'], at: [30, -10], via: [[38, -1]] },
   }),
+  punted(
+    'punt-return-fumble',
+    'Punt, 44 yards: returned 8, stripped, a gunner falls on it',
+    30,
+    3.1,
+    [46, -2],
+    [44, -4.5],
+    {
+      ret: { kind: 'tackle', t: 7.9, by: ['G2'], at: [36, -6] },
+      after: [{ kind: 'fumble', t: 9.2, lands: [34.2, -7.4], by: 'G' }],
+    },
+  ),
   punted('punt-return-td', 'Punt, 44 yards: returned for a touchdown', 30, 3.1, [46, 4], [44, 6], {
     ret: {
       kind: 'touchdown',

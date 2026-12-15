@@ -316,7 +316,20 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
         and score.beats[2].at
         and score.beats[2].at.x == -40
     )
-    muffed = row(play_type="punt", play_type_nfl="PUNT", return_yards=0.0, fumble=1.0)
+    # Hit on the return and stripped: the tackle, then the fumble, as on a run; the kicking
+    # team (LV, the record's posteam on a punt) hits, and falls on it, lost.
+    loose = {"return_yards": 6.0, "fumble": 1.0, "fumbled_1_player_id": CB,
+             "forced_fumble_player_1_player_id": LB, "solo_tackle_1_player_id": WR,
+             "solo_tackle_1_team": "LV"}  # fmt: skip
+    kept = punted(**loose, fumble_recovery_1_player_id=CB)
+    assert kinds(kept) == ["punt", "fielded", "tackle", "fumble"]
+    assert kept.beats[2].who == [LB, WR] and kept.beats[3].who == [CB] and not kept.beats[3].how
+    lost = punted(**loose, fumble_lost=1.0, fumble_recovery_1_player_id=WR)
+    assert lost.beats[3].who == [WR] and lost.beats[3].how == "lost"
+    # Muffed (nobody forced it), it waits.
+    muffed = row(play_type="punt", play_type_nfl="PUNT", return_yards=0.0, fumble=1.0,
+                 punt_returner_player_id=CB, fumbled_1_player_id=CB,
+                 fumble_recovery_1_player_id=CB)  # fmt: skip
     assert partial(muffed, ROSTER) == Skip("fumble")
 
 

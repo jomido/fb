@@ -399,8 +399,11 @@ describe('a punt nobody returns', () => {
       const s = stripOf(c.id);
       const punt = (beatOf(c, 'punt') ?? beatOf(c, 'kickoff'))!;
       const returner = c.defense.players.find((p) => c.assignments[p.slot]?.kind === 'return');
-      const end = c.beats.at(-1)!;
-      if (!returner || !('at' in end) || !('t' in end)) throw new Error(c.id);
+      // The return's end: a fumble may follow it.
+      const end = c.beats.find(
+        (b) => b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown',
+      );
+      if (!returner || !end) throw new Error(c.id);
       const t = tickOf(end.t);
       const down = s.ball.findIndex((b) => b.holder === returner.slot);
       expect([s.ball[down]!.x, s.ball[down]!.y], c.id).toEqual([punt.at[0], punt.at[1]]);

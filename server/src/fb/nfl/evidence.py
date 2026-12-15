@@ -316,9 +316,20 @@ def _loose(row: Row, p: Play) -> Loose | None:
     """A fumble by whoever had the ball (the runner, the catch, the sacked passer), fallen on
     where it came to rest by the offense or the defense (`lost`), out of bounds, or picked up
     by the defense and run back (`returned`, to a tackle or a touchdown): how it ended; None
-    for any other (a second fumble, a lateral, the offense running on with it, a muff...)."""
+    for any other (a second fumble, a lateral, the offense running on with it, a muff...).
+    On a kick, a returner's fumble forced on his return (a muff, unforced, waits), `lost` to
+    the kicking team."""
+    kick = p.play_type in ("punt", "kickoff")
+    returner = _ids(row, "punt_returner" if p.play_type == "punt" else "kickoff_returner")
+    forced = bool(row.get("forced_fumble_player_1_player_id"))
+    fielded = (
+        _unreturned(row, p) is None
+        if p.play_type == "punt"
+        else not (row.get("kickoff_fair_catch") or p.touchback or row.get("kickoff_out_of_bounds"))
+    )
     holder = (
-        _ids(row, "passer") if p.sack
+        (returner if forced and fielded else []) if kick
+        else _ids(row, "passer") if p.sack
         else _ids(row, "receiver") if p.complete_pass
         else _ids(row, "rusher") if p.play_type == "run"
         else []
@@ -326,7 +337,7 @@ def _loose(row: Row, p: Play) -> Loose | None:
     lost, scored = bool(row.get("fumble_lost")), bool(row.get("return_touchdown"))
     if p.interception or not holder or row.get("lateral_return"):
         return None
-    if p.touchdown and not (lost and scored):
+    if p.touchdown and not (lost and scored and not kick):
         return None
     if row.get("fumbled_2_player_id") or row.get("fumble_recovery_2_player_id"):
         return None
@@ -509,8 +520,11 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
                 else Spot(x=gained, lane=end.at.lane if end.at else None)
             )
             beats[-1] = end.model_copy(update={"kind": "tackle", "who": [], "at": at})
-        # The hit's tacklers are the defense's; on a return, the offense's stop the return.
+        # The hit's tacklers are the defense's (on a kick, the kicking team's); on a return,
+        # the offense's stop the return.
         defense, offense = row.get("defteam"), row.get("posteam")
+        if p.play_type == "punt":
+            defense, offense = offense, defense
         if beats[-1].kind == "tackle":
             forced = _ids(row, "forced_fumble_player_1", "forced_fumble_player_2")
             hit = list(dict.fromkeys([*forced, *_ids_by(row, defense, *TACKLERS)]))

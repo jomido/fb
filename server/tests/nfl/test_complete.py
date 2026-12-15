@@ -43,6 +43,7 @@ from fb.nfl.call import (
 )
 from fb.nfl.complete import (
     HASH,
+    KICK_SCRAMBLE,
     POST,
     SPEED,
     Styles,
@@ -761,8 +762,8 @@ def test_a_punt_return_runs_back_the_record_s_yards_to_its_end() -> None:
     assert tackle.t > catch_t
     assert length(call) == pytest.approx((round(tackle.t * 60) + 12) / 60)
     # The record's length, when the tackler can make it.
-    timed = done(returned(beat("tackle", at=Spot(x=36.0)), length=8.0))  # the gunners
-    assert next(b for b in timed.beats if isinstance(b, Tackle)).t == pytest.approx(8.0 - 0.2)
+    timed = done(returned(beat("tackle", at=Spot(x=36.0)), length=9.0))  # the gunners
+    assert next(b for b in timed.beats if isinstance(b, Tackle)).t == pytest.approx(9.0 - 0.2)
     unnamed = done(returned(beat("tackle", at=Spot(x=20.0))))
     assert len(next(b for b in unnamed.beats if isinstance(b, Tackle)).by) == 2
     score = done(returned(beat("touchdown", at=Spot(x=-30.0))))
@@ -771,6 +772,30 @@ def test_a_punt_return_runs_back_the_record_s_yards_to_its_end() -> None:
     oob = next(b for b in out.beats if isinstance(b, OutOfBounds))
     assert abs(oob.at[1]) > 26 and oob.via  # a cut on a 14 yd return
     assert title(p, "punt") == "punt return: tackled, 8 yd"
+
+
+def test_a_short_return_with_time_to_spare_runs_across_toward_its_tackler() -> None:
+    # Hit where he caught it, by a gunner who is held in his lane till the catch.
+    call = done(returned(beat("tackle", at=Spot(x=44.0)), length=9.0))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    [gunner] = tackle.by
+    lane = next(a for a in call.offense.players if a.slot == gunner).at[1]
+    assert gunner in ("G", "G2") and abs(tackle.at[1]) > 3 and tackle.at[1] * lane > 0
+
+
+def test_a_returner_stripped_on_his_return_is_drawn_as_a_fumble_on_a_run() -> None:
+    hit = beat("tackle", who=["cv"], at=Spot(x=38.0))
+    p = returned(hit, length=10.0).model_copy(
+        update={"beats": [*returned(hit).beats, beat("fumble", who=["cv"], how="lost")]}
+    )
+    call = done(p)
+    assert [b.kind for b in call.beats] == ["punt", "fielded", "tackle", "fumble"]
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    loose = next(b for b in call.beats if isinstance(b, Fumble))
+    assert loose.by == slot_of(p, "cv") and 1.8 <= math.dist(loose.lands, tackle.at) <= 2.6
+    assert loose.t > tackle.t and length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
+    # The record's time after the hit is the scramble for it, up to KICK_SCRAMBLE.
+    assert loose.t - tackle.t <= KICK_SCRAMBLE + 0.01
 
 
 def kicked_off(*after: PartialBeat, x: float | None = 65.0, **over: Any) -> PartialCall:

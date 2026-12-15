@@ -399,7 +399,9 @@ its own formation, beats and poses:
       (2026-12-15: build v36)
 - [x] Fumbles the defense falls on (2026-12-15: build v37)
 - [x] Fumbles returned (2026-12-15: build v38)
-- [ ] Muffs (punts and kickoffs)
+- [x] Kick returners stripped on the return (2026-12-15: build v39)
+- [ ] Muffs (punts and kickoffs, about 50 in 2023): no hit, the ball off
+      the returner's hands
 
 ## Progress log
 
@@ -1208,3 +1210,22 @@ its own formation, beats and poses:
   downs drawn (99.3%), clean 94.3%. Lab: fumble-return,
   fumble-scoop-score. Contract gains a run returned and a sack scooped
   and scored. Build v38.
+- 2026-12-15: kick returners stripped on the return. Evidence: on a punt
+  or kickoff run back, a fumble forced on the returner is drawn as on a
+  run: the return's end is the hit (the kicking team's tacklers, led by
+  who forced it), then the fumble, kept or `lost` to the kicking team;
+  muffs (nobody forced it) wait. Completion: `complete` sends a fumble to
+  `complete_fumble` before the kick completers; the carrier is the
+  returner; on a kick a man is timed to the ball from his way to the
+  return (`_at_the_hit`): its tacklers KICK_CLOSE off it, the rest
+  KICK_TRAIL (late is safe); the record's time after the hit is the
+  scramble, up to KICK_SCRAMBLE. All returns: a vised gunner is ready only
+  from his lane once it is caught (`complete_return` held); a short
+  return with time to spare runs across toward its tackler's side, else
+  the middle (RETURN_SPARE), since a standing returner stops the
+  pursuit. Sweep: all 27 drawn within the rules; of 2023's 1,415 plain
+  returns 42 still fail (was 78: kickoff returners too quick going to
+  the catch; two protectors bursting from the crowd are new). 2023:
+  45,699 downs drawn (99.3%), clean 94.2%. Lab: punt-return-fumble.
+  Contract gains a punt return stripped and kept, a kickoff return
+  stripped and lost. Build v39.

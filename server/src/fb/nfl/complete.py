@@ -184,8 +184,15 @@ FUMBLE_AFTER = 1.0  # seconds from the hit to a fumble fallen on, when the recor
 FUMBLE_BOUNCE = (1.8, 2.6)  # yards a loose ball bounces, clear of the men going down
 FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has it
 FUMBLE_PACE = 0.85  # the share of top speed a teammate gets to it at (choreo.ts recover)
+KICK_SCRAMBLE = 3.0  # seconds a scramble for a kick returner's fumble lasts at most
+FUMBLE_WHISTLE = 0.2  # seconds from a fumble fallen on to the whistle (choreo.ts, 12 ticks)
+KICK_CLOSE = 5.0  # yards off a kick return's end its tackler is when it comes loose (a guess)
+KICK_TRAIL = 20.0  # ...and anyone else (late is safe)
 FUMBLE_SCOOP = 0.5  # seconds more to scoop one up and run (choreo.ts takes it in at his pace)
 RETURN_CUT = 10.0  # yards: a punt return this long cuts once on the way
+RETURN_SPARE = 0.5  # seconds: a short return with this long to spare runs across the field
+RETURN_SIDE = 2.0  # yards: toward his tackler's side when it is this far off his line
+RETURN_ACROSS = 8.0  # yards he runs across at most
 RETURN_SLOWEST = 0.6  # a fumble return runs no slower than this share of a carrier's pace:
 # past it the record's time is the ball dead, not a walk
 COVER_PACE = 0.95  # on a return the coverage runs down flat out (choreo.ts cover): a margin
@@ -314,6 +321,16 @@ def dist(a: Point, b: Point) -> float:
 
 def path_length(points: list[Point]) -> float:
     return sum(dist(a, b) for a, b in itertools.pairwise(points))
+
+
+def point_along(path: list[Point], far: float) -> Point:
+    """The point `far` yards along a path (its end past it)."""
+    for a, b in itertools.pairwise(path):
+        d = dist(a, b)
+        if far <= d and d > 0:
+            return (a[0] + (b[0] - a[0]) * far / d, a[1] + (b[1] - a[1]) * far / d)
+        far -= d
+    return path[-1]
 
 
 def nearest_on(path: list[Point], q: Point) -> tuple[Point, float, float]:
@@ -522,12 +539,12 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     play before, plan.py): used, but not a fact."""
     if p.concept in KICKS:
         return complete_kick(p, seed, spot)
+    if _beat(p, "fumble"):
+        return complete_fumble(p, styles, seed, spot)
     if p.concept == "punt":
         return complete_punt(p, seed, spot)
     if p.concept == "kickoff":
         return complete_kickoff(p, seed)
-    if _beat(p, "fumble"):
-        return complete_fumble(p, styles, seed, spot)
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
@@ -1696,7 +1713,18 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
         del go["P"]
         beats.append(
             complete_return(
-                p, rng, situation, lands, catch_t, "PR", go, o_align, d_align, people, notes
+                p,
+                rng,
+                situation,
+                lands,
+                catch_t,
+                "PR",
+                go,
+                o_align,
+                d_align,
+                people,
+                notes,
+                held=frozenset({"G", "G2"}),
             )
         )
         facts += ["beats.fielded", f"beats.{beats[-1].kind}.at.0"]
@@ -1731,12 +1759,25 @@ def _dead_how(b: PartialBeat | None) -> DeadHow | None:
     return b.how if b is not None and b.how != "lost" else None
 
 
-def _at_the_hit(call: PlayCall, slot: str) -> Point:
+def _at_the_hit(call: PlayCall, slot: str, hit: Tackle | Sack | OutOfBounds | None = None) -> Point:
     """Where a man may be when the ball comes out, timing him to it: on the offense a
     route's end, a pass protector set back (choreo.ts engagement: 1.2 yd, drifting), else a
     step on from his stance; a defender, at his zone, else in his stance
-    (choreo.ts has him fall on it once he is there, and run a return back at his own pace)."""
+    (choreo.ts has him fall on it once he is there, and run a return back at his own pace).
+    On a kick return (`hit` its end) everyone closes on the returner, the coverage down to
+    the catch and back after him as far as COVER_PACE takes them from the kick: its tacklers
+    to KICK_CLOSE, the rest of either side trailing KICK_TRAIL (choreo.ts pursue, a return
+    team's rushers walling late: late is safe, the man early falls on it once it is still)."""
     a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == slot)
+    kick = next((b for b in call.beats if isinstance(b, Punt | Kickoff)), None)
+    if hit is not None and kick is not None:
+        covers = any(p.slot == slot for p in call.offense.players)
+        path = [a.at, kick.at, hit.at] if covers else [a.at, hit.at]
+        tackles = isinstance(hit, Tackle) and slot in hit.by
+        far = path_length(path) - (KICK_CLOSE if tackles else KICK_TRAIL)
+        if covers:
+            far = min(far, (a.speed or SPEED.get(a.pos, 7.0)) * COVER_PACE * (hit.t - kick.t))
+        return point_along(path, max(0.0, far))
     job = call.assignments.get(slot)
     if isinstance(job, Route) and job.path:
         return (a.at[0] + job.path[-1][0], a.at[1] + job.path[-1][1])
@@ -1760,10 +1801,15 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     assert loose is not None
     at_loose = p.beats.index(loose)
     returned = next((b for b in p.beats[at_loose:] if b.kind in ENDS), None)
+    # On a kick, the record's time is mostly the scramble for it: the return runs at its own
+    # pace, and the ball is fallen on as late as the record has it, up to KICK_SCRAMBLE.
+    kick = p.concept in ("punt", "kickoff")
     plain = p.model_copy(
         update={
             "beats": [b for b in p.beats if b is not loose and b is not returned],
-            "length": None if p.length is None or returned is not None else p.length - FUMBLE_AFTER,
+            "length": None
+            if p.length is None or returned is not None or kick
+            else p.length - FUMBLE_AFTER,
         }
     )
     done = complete(plain, styles, seed, spot)
@@ -1782,12 +1828,13 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
         ly = y + r * math.sin(way)
         lands = (x + r * math.cos(way), ly if lo <= ly <= hi else y - r * math.sin(way))
     bounce = flight_ticks(LOOSE_SPEED, hit.at, lands) / HZ
-    # The carrier: the sacked passer, the catch, the handoff, else the passer running.
+    # The carrier: the sacked passer, the catch, the handoff, the kick's returner, else the
+    # passer running.
     carrier = next(
         (
             b.to if isinstance(b, Handoff) else b.by
             for b in reversed(call.beats)
-            if isinstance(b, Handoff | Catch)
+            if isinstance(b, Handoff | Catch | Fielded)
         ),
         "QB",
     )
@@ -1815,14 +1862,23 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     takes = FUMBLE_DIVE + (FUMBLE_SCOOP if returned is not None else 0.0)
     wait = bounce + takes
     if by is not None and by not in (carrier, first):
-        there = _at_the_hit(call, by)
+        there = _at_the_hit(call, by, hit)
         a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == by)
         speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
         wait = max(wait, dist(there, lands) / speed + takes)
     timed_ = p.length is not None and returned is None
-    t = hit.t + max(wait, FUMBLE_AFTER if timed_ else wait)
-    if timed_ and wait > FUMBLE_AFTER + 1 / HZ:
-        notes.append(f"the fumble is fallen on {wait:.1f}s after the hit; the record has 1.0s")
+    after = FUMBLE_AFTER
+    if kick and p.length is not None:
+        after = min(KICK_SCRAMBLE, max(FUMBLE_AFTER, p.length - FUMBLE_WHISTLE - hit.t))
+    t = hit.t + max(wait, after if timed_ else wait)
+    if timed_ and wait > after + 1 / HZ:
+        notes.append(
+            f"the fumble is fallen on {wait:.1f}s after the hit; the record has {after:.1f}s"
+        )
+    elif kick and timed_ and t + FUMBLE_WHISTLE < p.length - 1 / HZ:
+        notes.append(
+            f"the fumble is fallen on at {t:.1f}s; the record has {p.length - FUMBLE_WHISTLE:.1f}s"
+        )
     fumble = Fumble(t=round(t, 2), lands=r2(lands), by=by)
     facts.append("beats.fumble.how" if by is None else "beats.fumble")
     # In time order: before any beat (a flag after the play) timed later.
@@ -1948,7 +2004,7 @@ def complete_return(
     p: PartialCall, rng: random.Random, situation: Situation, catch: Point, catch_t: float,
     returner: str, go: Mapping[str, float], o_align: list[Alignment],
     d_align: list[Alignment], people: dict[str, str], notes: list[str],
-    slowest: float | None = None,
+    slowest: float | None = None, held: frozenset[str] = frozenset(),
 ) -> Beat:  # fmt: skip
     """A kick return from the catch at `catch_t`: back toward the kicker the record's yards,
     to its tackle (by the record's tacklers, or the one or two of the coverage there first),
@@ -1984,7 +2040,11 @@ def complete_return(
 
     def ready(s: str) -> float:
         """When a coverage man can be at the end: down to the catch, then flat out, or on
-        an angle straight there."""
+        an angle straight there; one `held` (a vised gunner) only from out on his lane, level
+        with the catch, once it is caught."""
+        if s in held:
+            lane = (catch[0], start[s][1])
+            return catch_t + dist(lane, at) / (speed[s] * CLOSE) + 0.25
         away = go.get(s, catch_t)
         down = max(catch_t, away + dist(start[s], catch) / (speed[s] * COVER_PACE))
         straight = away + dist(start[s], at) / (speed[s] * COVER_PACE)  # an angle on it
@@ -1997,6 +2057,18 @@ def complete_return(
         if kind == "tackle" else []
     )  # fmt: skip
     want = (p.length or 0.0) - whistle_after(kind)
+    # A short return with time to spare before he is hit runs it across the field, looking
+    # for room, not standing: toward the side his tackler comes from (met, not run down),
+    # else toward the middle.
+    spare = max([want if p.length is not None else t, *(ready(s) for s in by)]) - t
+    if kind == "tackle" and not via and spare > RETURN_SPARE:
+        side = start[by[0]][1] - y if by else 0.0
+        toward = side if abs(side) > RETURN_SIDE else -hash_ - y
+        across = min(spare * speed[returner] * CARRY * 0.5, RETURN_ACROSS)
+        y = clamp(y + math.copysign(across, toward), lo, hi)
+        at = (x, y)
+        run = path_length([catch, at])
+        t = catch_t + run / (speed[returner] * CARRY)
     if p.length is not None and t > want:
         t = max(want, catch_t + run / (speed[returner] * CLOSE))
     t = max([t, *(ready(s) for s in by)])
