@@ -28,6 +28,7 @@ def test_description_keywords_become_flags() -> None:
     assert clean_row({"desc": "Player injured on the play"})["fb_injury"] == 1
     assert clean_row({"desc": "Game suspended for lightning"})["fb_suspended"] == 1
     assert clean_row({"desc": "Play resumed at 1:50"})["fb_resumed"] == 1
+    assert clean_row({"desc": "Punt MUFFS, recovers"})["fb_muff"] == 1
     assert clean_row({"desc": "Unsuspended thoughts, resumedly"}) == {}
 
 

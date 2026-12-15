@@ -404,9 +404,10 @@ its own formation, beats and poses:
 - [x] Kick returners stripped on the return (2026-12-15: build v39)
 - [x] Muffed punts (2026-12-15: build v40)
 - [x] Fumbled snaps (2026-12-15: build v41)
-- [ ] Punt muffs picked up and tackled (15 in 2023); handoffs and pitches
-      fumbled at the exchange; punt-formation snaps (kickoffs had no muffs
-      in 2023)
+- [x] Punt muffs picked up and run back (2026-12-15: build v44)
+- [ ] Handoffs and pitches fumbled at the exchange; punt-formation snaps;
+      kick fumbles lost after a return (3); returners who drop it unforced
+      on the run (4); kickoffs had no muffs in 2023
 
 ## Progress log
 
@@ -1298,3 +1299,20 @@ its own formation, beats and poses:
   drawn within the rules. 2023: 45,871 downs drawn (99.7%), clean 94.1%;
   14 blocked kicks run back, scored or safeties wait. Lab: kick-blocked.
   Contract gains a field goal and a punt blocked. Build v43.
+- 2026-12-15: punt muffs picked up and run back. Capture keeps a new flag,
+  `fb_muff` (the text says muffs). A punt its returner fumbled, nobody
+  forced, not fair caught, that the record calls a muff and he recovered
+  himself, with a return after it (yards, a tackler, out of bounds), is
+  the muff, the fumble kept, then the return's end, back the record's
+  yards from where it came down (`_picked_up`); lost, it waits. Completion
+  (`complete_muff`): it bounces on past him, he scoops it up on the run
+  (FUMBLE_SCOOP) and `complete_return` runs it back from there; its
+  tacklers come from where they are at the muff (`_at_the_muff`, now also
+  the recoverer's timing: the shield away SHIELD_AWAY after the punt at
+  SHIELD_PACE, as choreo.ts draws it), MUFF_REACT and MUFF_CHASE; one run
+  out of bounds came down toward that sideline. Games captured before
+  this have no flag: theirs still wait. Sweep: all 81 kick fumbles drawn
+  within the rules (a muff a protector fell on had him late: fixed by the
+  shield timing). 2023: 45,885 downs drawn (99.8%), clean 94.1%. Lab:
+  punt-muff-return. Contract gains a muff picked up and tackled, and one
+  run out of bounds. Build v44.

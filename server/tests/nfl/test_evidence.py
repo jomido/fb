@@ -373,10 +373,21 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
     assert kinds(theirs) == ["punt", "muff", "fumble"] and theirs.beats[2].how == "lost"
     out = punted(**muff, fumble_out_of_bounds=1.0)
     assert kinds(out) == ["punt", "muff", "fumble"] and out.beats[2].how == "outOfBounds"
-    # One picked up and tackled, or run back, waits.
+    # One the record calls a muff, picked up by him and run back: the return's end follows,
+    # back from where it came down. Not called a muff, or lost, it waits.
     held = row(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
                fumble_recovery_1_player_id=CB, solo_tackle_1_player_id=WR)  # fmt: skip
     assert partial(held, ROSTER) == Skip("fumble")
+    ran = punted(**(muff | {"return_yards": 7.0}), fb_muff=1, fumble_recovery_1_player_id=CB,
+                 solo_tackle_1_player_id=WR)  # fmt: skip
+    assert kinds(ran) == ["punt", "muff", "fumble", "tackle"]
+    tackle = ran.beats[3]
+    assert ran.beats[2].who == [CB] and not ran.beats[2].how and tackle.who == [WR]
+    assert tackle.at and tackle.at.x == 44 - 7  # the punt came down 44 yd out
+    gone = row(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
+               fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
+               solo_tackle_1_player_id=WR)  # fmt: skip
+    assert partial(gone, ROSTER) == Skip("fumble lost")
 
 
 def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:

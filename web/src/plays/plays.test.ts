@@ -53,16 +53,28 @@ describe('strips', () => {
   });
 
   it('only use states and frames that are drawn', () => {
-    for (const s of strips.values())
-      for (const t of s.tracks)
+    // Counted once per state and build, checked per pose, reported together (an expect
+    // per pose is most of the time this takes).
+    const counts = new Map<string, number>();
+    const bad = new Set<string>();
+    for (const [id, s] of strips)
+      for (const t of s.tracks) {
+        const build = t.actor.kind === 'official' ? 'official' : t.actor.build;
         for (const p of t.poses) {
-          const frames =
-            t.actor.kind === 'official'
-              ? OFFICIAL_STATES[p.state as OfficialStateName]?.frames(OFFICIAL_BUILD)
-              : STATES[p.state as StateName]?.frames(BUILDS[t.actor.build]);
-          expect(frames, `${t.actor.id} ${p.state}`).toBeDefined();
-          expect(p.frame).toBeLessThan(frames!.length);
+          const key = `${build} ${p.state}`;
+          let n = counts.get(key);
+          if (n === undefined) {
+            const frames =
+              t.actor.kind === 'official'
+                ? OFFICIAL_STATES[p.state as OfficialStateName]?.frames(OFFICIAL_BUILD)
+                : STATES[p.state as StateName]?.frames(BUILDS[t.actor.build]);
+            n = frames?.length ?? 0;
+            counts.set(key, n);
+          }
+          if (p.frame >= n) bad.add(`${id} ${t.actor.id} ${p.state} ${p.frame}/${n}`);
         }
+      }
+    expect([...bad]).toEqual([]);
   });
 
   it('never move anyone faster than a person runs', () => {

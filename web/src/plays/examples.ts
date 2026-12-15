@@ -375,7 +375,7 @@ const punted = (
     | { fair: true }
     | { t: number; at: Point; how: DeadHow; by?: string }
     | { ret: Beat; after?: Beat[] }
-    | { muff: Beat },
+    | { muff: Beat; after?: Beat[] },
 ): PlayCall => {
   const offense = punt(hash).map(own);
   const shield: Readonly<Record<string, string>> = {
@@ -401,7 +401,7 @@ const punted = (
     'fair' in end
       ? [{ kind: 'fairCatch', by: 'PR' }]
       : 'muff' in end
-        ? [{ kind: 'muff', t: 6.45, by: 'PR', at: lands }, end.muff]
+        ? [{ kind: 'muff', t: 6.45, by: 'PR', at: lands }, end.muff, ...(end.after ?? [])]
         : 'ret' in end
           ? [{ kind: 'fielded', by: 'PR' }, end.ret, ...(end.after ?? [])]
           : [{ kind: 'dead', t: end.t, at: end.at, how: end.how, by: end.by ?? null }];
@@ -1103,6 +1103,20 @@ export const EXAMPLES: readonly PlayCall[] = [
     [44, -4.5],
     {
       muff: { kind: 'fumble', t: 8.3, lands: [41, -6.5], by: 'G' },
+    },
+  ),
+  // Muffed, it bounces on past him; he picks it up on the run and brings it back 8 yards,
+  // and a gunner tackles him.
+  punted(
+    'punt-muff-return',
+    'Punt, 44 yards: muffed, picked up and run back 8 yards',
+    30,
+    3.1,
+    [46, 6],
+    [44, 4.5],
+    {
+      muff: { kind: 'fumble', t: 7.5, lands: [47, 5], by: 'PR' },
+      after: [{ kind: 'tackle', t: 9.4, by: ['G2'], at: [36, 3] }],
     },
   ),
   punted('punt-return-td', 'Punt, 44 yards: returned for a touchdown', 30, 3.1, [46, 4], [44, 6], {

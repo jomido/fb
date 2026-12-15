@@ -334,17 +334,35 @@ def _fumbled_snap(row: Row, p: Play) -> bool:
 
 
 def _muffed(row: Row, p: Play) -> bool:
-    """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, and
-    it was neither run back nor fair caught (one he picks up and is tackled with waits)."""
+    """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, it
+    was not fair caught, and either nothing came after but the scramble for it, or the
+    record says he muffed it and he picked it up himself and ran on (`_picked_up`)."""
     returner = _ids(row, "punt_returner")
     return bool(
         p.play_type == "punt"
         and returner
         and _ids(row, "fumbled_1") == returner
         and not row.get("forced_fumble_player_1_player_id")
-        and not float(row.get("return_yards") or 0)
         and not row.get("punt_fair_catch")
-        and not _ids(row, *TACKLERS)
+        and (
+            (not float(row.get("return_yards") or 0) and not _ids(row, *TACKLERS))
+            or _picked_up(row)
+        )
+    )
+
+
+def _picked_up(row: Row) -> bool:
+    """A muff (the record's text says so) its returner picked up himself and ran back (return
+    yards, a tackler, or out of bounds): the return's end follows the fumble. One the
+    kicking team got, or that went out of bounds loose, waits."""
+    return bool(
+        row.get("fb_muff")
+        and (
+            float(row.get("return_yards") or 0) or _ids(row, *TACKLERS) or row.get("out_of_bounds")
+        )
+        and not row.get("fumble_lost")
+        and not row.get("fumble_out_of_bounds")
+        and _ids(row, "fumble_recovery_1") == _ids(row, "punt_returner")
     )
 
 
@@ -466,6 +484,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         team = [x.model_copy(update={"unit": flip[x.unit]}) for x in team]
     pos = {pl.person: pl.pos for pl in team}
     beats: list[PartialBeat] = []
+    picked: PartialBeat | None = None  # a muff picked up: the end of its return
     dropback: bool | None = None
     wiped = False
     rusher = _ids(row, "rusher")
@@ -497,6 +516,9 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         returner = _ids(row, "punt_returner")
         if _muffed(row, p):  # off his hands: the fumble follows (below)
             beats.append(PartialBeat(kind="muff", who=returner))
+            if _picked_up(row):  # and the return's end after that, back from the catch
+                back = float(p.return_yards or 0)
+                picked = _end(row, p, out - back if out is not None else None, None)
         elif how == "fairCatch":
             beats.append(PartialBeat(kind="fairCatch", who=returner))
         elif how is not None:
@@ -626,6 +648,8 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
                 how="lost" if how in ("lost", "returned") else None,
             )
         )
+        if picked is not None:
+            beats.append(picked)
         if how == "returned":  # back toward the offense's goal, from where it came out
             hit_x = beats[-2].at.x if beats[-2].at and beats[-2].at.x is not None else 0.0
             back = float(row.get("fumble_recovery_1_yards") or 0)

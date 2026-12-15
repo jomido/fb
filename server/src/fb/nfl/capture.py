@@ -62,6 +62,8 @@ FLAGS = {
     "fb_right_upright": re.compile(r"\bright upright\b", re.IGNORECASE),
     "fb_crossbar": re.compile(r"\bcrossbar\b", re.IGNORECASE),
     "fb_short": re.compile(r"\bno good, short\b", re.IGNORECASE),
+    # A kick off the returner's hands, not a fumble on the run.
+    "fb_muff": re.compile(r"\bmuff", re.IGNORECASE),
 }
 
 

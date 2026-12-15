@@ -850,6 +850,31 @@ def test_a_muffed_punt_comes_off_his_hands_and_is_fallen_on() -> None:
         assert call.title == f"punt: muffed, {word}"
 
 
+def test_a_muff_he_picks_up_is_run_back_from_where_he_got_it_to_the_record_s_end() -> None:
+    def picked(end: PartialBeat) -> PartialCall:
+        p = returned(end, length=10.0)
+        mine = beat("fumble", who=["pr"])
+        return p.model_copy(update={"beats": [p.beats[0], beat("muff", who=["pr"]), mine, end]})
+
+    p = picked(beat("tackle", who=["cv"], at=Spot(x=36.0)))
+    call = done(p)
+    assert not problems(call)
+    assert [b.kind for b in call.beats] == ["punt", "muff", "fumble", "tackle"]
+    muffed = next(b for b in call.beats if isinstance(b, Muff))
+    loose = next(b for b in call.beats if isinstance(b, Fumble))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert loose.by == "PR" and 2.0 <= math.dist(loose.lands, muffed.at) <= 5.0 + 1e-6
+    assert muffed.t < loose.t < tackle.t and tackle.at[0] == 36.0
+    assert tackle.by == [slot_of(p, "cv")]
+    assert length(call) == pytest.approx(tackle.t + 0.2, abs=0.02)
+    assert call.title == "punt: muffed, picked up and tackled, 8 yd"
+    # Run out of bounds, it came down toward that sideline.
+    out = done(picked(beat("outOfBounds", at=Spot(x=40.0))))
+    kicked = next(b for b in out.beats if isinstance(b, Punt))
+    gone = next(b for b in out.beats if isinstance(b, OutOfBounds))
+    assert not problems(out) and abs(kicked.at[1]) > 10 and abs(gone.at[1]) > 26
+
+
 def test_a_fumbled_snap_rolls_back_off_him_and_is_fallen_on() -> None:
     for gun in (True, False):
         for how, who in ((None, []), ("lost", []), ("lost", ["mlb"])):
