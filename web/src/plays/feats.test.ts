@@ -240,8 +240,19 @@ describe('a spin and a juke', () => {
     expect(s.feats.find((f) => f.kind === 'hurdle')!.label).toBe('HURDLE');
   });
 
+  it('drags the man who wraps him up a step or two, till he slides off and goes down', () => {
+    const { s, pose, k } = at('run-broken');
+    expect(pose('RB', k).state).toBe('shed');
+    expect(pose('SS', k).state).toBe('tackle');
+    const [rb, ss] = [pose('RB', k + 10), pose('SS', k + 10)];
+    expect(Math.hypot(rb.x - ss.x, rb.y - ss.y)).toBeLessThan(1.3); // still on him
+    const after = Array.from({ length: 90 }, (_, i) => pose('SS', k + i).state);
+    expect(after).toContain('down');
+    expect(s.feats.find((f) => f.kind === 'brokenTackle')!.label).toBe('BROKEN TACKLE');
+  });
+
   it('squares the man up to the carrier as he comes to meet him', () => {
-    for (const id of ['run-down', 'run-spin', 'run-juke', 'run-hurdle']) {
+    for (const id of ['run-down', 'run-spin', 'run-juke', 'run-hurdle', 'run-broken']) {
       const { pose, k } = at(id);
       for (const t of [k - 30, k - 12]) {
         const [me, rb] = [pose('SS', t), pose('RB', t)];

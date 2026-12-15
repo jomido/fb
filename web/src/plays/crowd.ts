@@ -64,6 +64,7 @@ const CONTACT: ReadonlySet<string> = new Set([
   'rushMove',
   'offBalance',
   'stiffArm',
+  'shed',
   'tackle',
   'diveTackle',
   'tackled',

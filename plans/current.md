@@ -338,7 +338,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [ ] A star the camera has left: a QB HIT lands as the camera follows
       the ball downfield, so it is off screen (show it at the frame's
       edge, or hold the camera a beat?)
-- [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, broken tackle, diving
+- [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, ~~broken tackle~~, diving
       and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
@@ -997,3 +997,11 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   diagonals), then pulled in; star ONE-HANDED. 2023: 183 (311 diving, 854
   leaping; the toe tap, first, takes some of each). Lab: pass-one-hand
   (pass-short is now the slant helper). Build v27.
+- 2026-12-14: the broken tackle, a fifth evasion (a fill; shares now
+  broken tackle 25%, stiff arm 28, juke 22, spin 17, hurdle 8). The man
+  wraps him (tackle) as they meet, is dragged 14 ticks (SHED_DRAG), slides
+  off (tackled), goes down, gets up and chases; the carrier drives on
+  through it (new pose shed: leaning, shoulders twisting, ball tucked).
+  crowd.ts: shed is contact, so the pair may touch. Star BROKEN TACKLE.
+  2023: 128 broken tackles, 149 stiff arms, 108 jukes, 97 spins, 43
+  hurdles; clean 95.0%. Lab: run-broken. Build v28.

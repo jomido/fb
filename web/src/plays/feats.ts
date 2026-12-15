@@ -87,6 +87,7 @@ export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
     spin: 'SPIN MOVE',
     juke: 'JUKE',
     hurdle: 'HURDLE',
+    brokenTackle: 'BROKEN TACKLE',
     leapingCatch: 'LEAPING CATCH',
     divingCatch: 'DIVING CATCH',
     oneHandedCatch: 'ONE-HANDED',

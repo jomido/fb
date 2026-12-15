@@ -338,6 +338,11 @@ export const EXAMPLES: readonly PlayCall[] = [
   runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
   runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),
   runDown('run-hurdle', 'Inside zone, 26 yards: over the strong safety as he dives', 'hurdle'),
+  runDown(
+    'run-broken',
+    "Inside zone, 26 yards: through the strong safety's tackle",
+    'brokenTackle',
+  ),
   call('run-dive', 'Goal to go from the 1: punched in with a dive', {
     formation: 'singleback',
     front: 'nickel',

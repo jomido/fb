@@ -240,6 +240,8 @@ const DIVE_BAT = 14;
 const HURDLE_DIVE = 16;
 /** ...and the carrier takes off this many before, to be at the top of it over him. */
 const HURDLE_LEAD = 10;
+/** A broken tackle: he hangs on, dragged, this many ticks after they meet. */
+const SHED_DRAG = 14;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
 const DIVE_LEAD = 18;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
@@ -1785,7 +1787,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     // stumbles on past, gets up and chases on.
     for (const f of call.feats ?? []) {
       const got =
-        f.kind === 'stiffArm' || f.kind === 'spin' || f.kind === 'juke' || f.kind === 'hurdle';
+        f.kind === 'stiffArm' ||
+        f.kind === 'spin' ||
+        f.kind === 'juke' ||
+        f.kind === 'hurdle' ||
+        f.kind === 'brokenTackle';
       if (!got || !carrier) continue;
       const k = tickOf(f.t);
       const meet = spotAt(carrier.at, carrierLegs(), carrier.from, k);
@@ -1870,6 +1876,34 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         },
         { end: k, follow: { at: toward, speed: top, near: 0.9 }, face: { toward } },
       );
+      if (f.kind === 'brokenTackle') {
+        // He wraps him up and is dragged on a step or two, then slides off and goes down; the
+        // carrier drives on through it.
+        const off = k + SHED_DRAG;
+        const fall = off + durationOf('tackled', build);
+        const up = fall + 20;
+        const upright = up + durationOf('getUp', build);
+        plan.legs.push(
+          { end: off, follow: { at: toward, speed: top, near: 0.7 }, face: { toward } },
+          { end: fall, to: spotAt(carrier.at, carrierLegs(), carrier.from, off) ?? meet },
+          { end: upright },
+        );
+        plan.acts.push(
+          { from: k - 8, to: off, state: 'tackle', since: k - 8 },
+          { from: off, to: fall, state: 'tackled', since: off },
+          { from: fall, to: up, state: 'down' },
+          { from: up, to: upright, state: 'getUp' },
+        );
+        if (upright < (endTick ?? whistle)) pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+        plan.legs.push({ end: ticks });
+        carrierPlan.acts.push({
+          from: k - 2,
+          to: k - 2 + durationOf('shed', alignOf(carrier.id).build),
+          state: 'shed',
+          since: k - 2,
+        });
+        continue;
+      }
       if (f.kind === 'spin') {
         // He reaches for him, grabs air as the carrier spins out of it, and stumbles past.
         const lost = k + 24;
@@ -2190,7 +2224,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const span = { from: arrive, to: arrive + 6 };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
       }
-      if (f.kind === 'stiffArm' || f.kind === 'spin' || f.kind === 'juke' || f.kind === 'hurdle') {
+      if ('on' in f) {
         const k = tickOf(f.t);
         const span = { from: k - STIFF_REACH, to: k };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];

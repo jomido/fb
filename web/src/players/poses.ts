@@ -1240,6 +1240,16 @@ const SECOND = {
       { figure: crouch(b), ticks: 10 },
     ],
   },
+  shed: {
+    title: 'breaking a tackle (driving on, twisting out of it, ball tucked)',
+    loop: false,
+    frames: (b) => [
+      { figure: { ...carryFigure(b, 0), lean: 3, twist: 0.4 }, ticks: 6 },
+      { figure: { ...carryFigure(b, 2), lean: 3, twist: -0.4 }, ticks: 6 },
+      { figure: { ...carryFigure(b, 4), lean: 2.5, twist: 0.3 }, ticks: 6 },
+      { figure: { ...carryFigure(b, 0), lean: 2 }, ticks: 6 },
+    ],
+  },
   hurdle: {
     title: 'hurdling a man (ball tucked, legs split)',
     loop: false,
