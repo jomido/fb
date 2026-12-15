@@ -15,7 +15,16 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from fb.nfl import evidence, transform
-from fb.nfl.call import Attempt, Foul, OutOfBounds, PartialCall, PlayCall, Touchdown
+from fb.nfl.call import (
+    Attempt,
+    Dead,
+    FairCatch,
+    Foul,
+    OutOfBounds,
+    PartialCall,
+    PlayCall,
+    Touchdown,
+)
 from fb.nfl.complete import PLAY_ENDS, Completed, Styles, complete, length
 from fb.nfl.models import RosterEntry
 
@@ -38,7 +47,7 @@ def next_spot(p: PartialCall, call: PlayCall) -> float | None:
     if p.wiped or (foul is not None and foul.dead and foul.t <= 0):
         return here  # enforced from the previous spot
     end = next(b for b in call.beats if b.kind in PLAY_ENDS)
-    if isinstance(end, Touchdown | Attempt):
+    if isinstance(end, Touchdown | Attempt | FairCatch | Dead):
         return None
     if isinstance(end, OutOfBounds):
         return HASH if end.at[1] > 0 else -HASH

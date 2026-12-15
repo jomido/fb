@@ -27,11 +27,13 @@ export type FlightKind =
   | 'touch'
   | 'lob'
   | 'snap'
+  | 'longSnap'
   | 'pitch'
   | 'punt'
   | 'fieldGoal'
   | 'shortKick'
   | 'carom'
+  | 'bounce'
   | 'kickoff'
   | 'loose'
   | 'flag';
@@ -55,6 +57,7 @@ export const FLIGHTS: Readonly<Record<FlightKind, Flight>> = {
   touch: { title: 'touch pass', apex: 4, speed: 19, spin: 'spiral', from: 2, to: 1.5 },
   lob: { title: 'deep lob', apex: 11, speed: 16, spin: 'spiral', from: 2, to: 1.5 },
   snap: { title: 'shotgun snap', apex: 0.5, speed: 14, spin: 'spiral', from: 0.3, to: 1.3 },
+  longSnap: { title: 'long snap', apex: 0.6, speed: 20, spin: 'spiral', from: 0.3, to: 1.3 },
   pitch: { title: 'pitch', apex: 1, speed: 9, spin: 'tumble', from: 1.2, to: 1.2 },
   punt: { title: 'punt', apex: 16, speed: 13, spin: 'spiral', from: 0.8, to: 1.5 },
   fieldGoal: { title: 'field goal', apex: 9, speed: 19, spin: 'tumble', from: 0, to: 3.5 },
@@ -65,6 +68,15 @@ export const FLIGHTS: Readonly<Record<FlightKind, Flight>> = {
     speed: 7,
     spin: 'tumble',
     from: 3.5,
+    to: 0,
+    hops: 3,
+  },
+  bounce: {
+    title: 'punt bouncing on',
+    apex: 1.2,
+    speed: 7,
+    spin: 'tumble',
+    from: 1.5,
     to: 0,
     hops: 3,
   },

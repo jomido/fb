@@ -4,7 +4,7 @@ import { BUILDS, STATES, type StateName } from '../players/poses';
 import { beatOf, problems, provenance } from './call';
 import { SET, choreograph } from './choreo';
 import { EXAMPLES } from './examples';
-import { KICK_SPOT } from './formations';
+import { KICK_SPOT, PUNT_SPOT } from './formations';
 import type { ActionStrip, Track } from './strip';
 import { crowding, idleStretches, sample } from './strip';
 
@@ -307,6 +307,53 @@ describe('a kick at the posts', () => {
           `${c.id}: ${id}`,
         ).toBe(true);
       }
+    }
+  });
+});
+
+describe('a punt nobody returns', () => {
+  const punts = EXAMPLES.filter((c) => beatOf(c, 'punt'));
+
+  it('goes from the long snap to the punter, off his foot, and down where the call says', () => {
+    expect(punts.length).toBeGreaterThan(0);
+    for (const c of punts) {
+      const s = stripOf(c.id);
+      const punt = beatOf(c, 'punt')!;
+      const kick = tickOf(punt.t);
+      expect(s.ball[kick - 1]!.holder, c.id).toBe('P');
+      expect(trackOf(s, 'P').poses[kick]!.state, c.id).toBe('punt');
+      expect([s.ball[kick]!.x, s.ball[kick]!.y], c.id).toEqual([PUNT_SPOT[0], PUNT_SPOT[1]]);
+      const down = s.ball.findIndex(
+        (b, t) => t > kick && Math.hypot(b.x - punt.at[0], b.y - punt.at[1]) < 0.05,
+      );
+      expect(down, c.id).toBeGreaterThan(kick);
+      const fair = beatOf(c, 'fairCatch');
+      const dead = beatOf(c, 'dead');
+      if (fair) {
+        expect(s.ball[down]!.holder, c.id).toBe(fair.by);
+        const wave = trackOf(s, fair.by).poses.findIndex((p) => p.state === 'fairCatch');
+        expect(wave, c.id).toBeGreaterThan(kick);
+        expect(wave, c.id).toBeLessThan(down);
+      }
+      if (dead) {
+        const at = s.ball[tickOf(dead.t)]!;
+        expect([at.holder, at.x, at.y], c.id).toEqual([null, dead.at[0], dead.at[1]]);
+        if (dead.by) {
+          const p = trackOf(s, dead.by).poses[tickOf(dead.t)]!;
+          expect(p.state, c.id).toBe('downBall');
+          expect(Math.hypot(p.x - dead.at[0], p.y - dead.at[1]), c.id).toBeLessThan(1.2);
+        }
+      }
+    }
+  });
+
+  it('never has the returner touch a ball he lets go', () => {
+    for (const c of punts.filter((c) => beatOf(c, 'dead'))) {
+      const s = stripOf(c.id);
+      expect(
+        s.ball.some((b) => b.holder === 'PR'),
+        c.id,
+      ).toBe(false);
     }
   });
 });

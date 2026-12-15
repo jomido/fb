@@ -3,9 +3,11 @@
 Scrimmage downs become PartialCalls: runs, passes (with sacks and
 scrambles), kneels, spikes, two-point tries and no-play fouls; so do kicks at
 the posts (field goals and extra points), with how they missed from the
-description's keywords (capture.py flags). Punts, kickoffs, blocked kicks,
-fumbles and laterals are `Skip`s with a reason (plans/current.md: later), and
-rows that are not plays at all (timeouts, quarter ends) are None.
+description's keywords (capture.py flags), and punts nobody returned (fair
+caught, downed, out of bounds, touchbacks: the record's `kick_distance` is
+where). Punt returns, kickoffs, blocked kicks, fumbles and laterals are
+`Skip`s with a reason (plans/current.md: later), and rows that are not plays
+at all (timeouts, quarter ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -30,10 +32,11 @@ The people in a PartialCall are gsis ids: it never leaves the server.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from fb.nfl import transform
 from fb.nfl.call import (
+    DeadHow,
     KickResult,
     Lane,
     Look,
@@ -254,6 +257,8 @@ def _good(p: Play) -> bool:
 def _concept(row: Row, p: Play) -> str | None:
     if p.play_type in AT_POSTS:
         return AT_POSTS[p.play_type]
+    if p.play_type == "punt":
+        return "punt"
     if p.qb_kneel:
         return "kneel"
     if p.qb_spike:
@@ -283,11 +288,27 @@ def _kick(row: Row, p: Play) -> tuple[KickResult, Lane | None] | None:
     return "wide", side
 
 
+def _unreturned(row: Row, p: Play) -> DeadHow | Literal["fairCatch"] | None:
+    """How a punt nobody returned ended; None when it was returned (or blocked)."""
+    if row.get("punt_blocked"):
+        return None
+    if row.get("punt_fair_catch"):
+        return "fairCatch"
+    if row.get("punt_downed"):
+        return "downed"
+    if row.get("punt_out_of_bounds"):
+        return "outOfBounds"
+    if p.touchback:
+        return "touchback"
+    return None
+
+
 def _skip(row: Row, p: Play) -> Skip | None:
     at_posts = p.play_type in AT_POSTS
-    if (p.play_type in KICKS and not at_posts) or p.play_type_nfl in (
+    if p.play_type == "punt" and not p.fumble and _unreturned(row, p) is None:
+        return Skip("blocked kick" if row.get("punt_blocked") else "punt return")
+    if (p.play_type in KICKS and not at_posts and p.play_type != "punt") or p.play_type_nfl in (
         "KICK_OFF",
-        "PUNT",
         "FREE_KICK",
     ):
         return Skip("kick")
@@ -336,6 +357,14 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             kind="attempt", who=_ids(row, "kicker"), result=result, at=Spot(lane=side)
         )
         beats.append(attempt)
+    elif p.play_type == "punt":
+        how = _unreturned(row, p)
+        out = float(p.kick_distance) if p.kick_distance is not None else None
+        beats.append(PartialBeat(kind="punt", who=_ids(row, "punter"), at=Spot(x=out)))
+        if how == "fairCatch":
+            beats.append(PartialBeat(kind="fairCatch", who=_ids(row, "punt_returner")))
+        else:
+            beats.append(PartialBeat(kind="dead", how=how or "downed"))
     elif p.qb_kneel:
         beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
     elif p.qb_spike:

@@ -25,6 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from fb.nfl import evidence, tendencies
+from fb.nfl.call import ENDS as call_ends
 from fb.nfl.call import (
     Alignment,
     Assignment,
@@ -34,10 +35,13 @@ from fb.nfl.call import (
     BuildName,
     Burst,
     Catch,
+    Cover,
+    Dead,
     Defense,
     Drop,
     Evasion,
     EvasionKind,
+    FairCatch,
     Feat,
     FlightKind,
     Foul,
@@ -60,9 +64,11 @@ from fb.nfl.call import (
     Point,
     Pressure,
     Protect,
+    Punt,
     Qb,
     QbLocation,
     Read,
+    Return,
     Route,
     Rush,
     Sack,
@@ -73,15 +79,19 @@ from fb.nfl.call import (
     Tackle,
     Throw,
     Touchdown,
+    Unit,
     Zone,
 )
 from fb.nfl.formations import (
     KICK_SPOT,
+    PUNT_SPOT,
     Spot,
     defense,
     field_goal,
     field_goal_block,
     offense,
+    punt,
+    punt_return,
     room,
     victory,
 )
@@ -135,16 +145,14 @@ HASH = evidence.HASH
 # choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
 # after a dead foul, after an incomplete pass lands, after a spike lands.
 HZ = 60
-WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50}
+WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50, "dead": 10}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
 STEPS = [i / 10 for i in range(11)]  # how far along a job is bent toward the spot, in turn
 WEAVE_PACE = 0.7  # a carrier with time to spare runs at this share of his carrying speed...
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
 LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
-PLAY_ENDS = (
-    "tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike", "attempt",
-)  # fmt: skip
+PLAY_ENDS = call_ends  # every beat that ends a play (call.py ENDS)
 KICKS = ("field goal", "extra point")  # concepts drawn by `complete_kick`
 KICK_T = (1.25, 1.4)  # seconds from the snap to the kick (a fill)
 KICK_SPEED = 19.0  # ball.ts FLIGHTS.fieldGoal (and .shortKick)
@@ -152,6 +160,12 @@ WHISTLE_AFTER_KICK = 40  # ticks from the ball reaching the posts to the whistle
 POST = 3.08  # yards from the middle of the crossbar to an upright (18 ft 6 in apart)
 WIDE = (0.6, 2.5)  # yards a kick wide misses the upright by
 SHORT = (2.0, 6.0)  # yards short of the end line a short kick comes down
+PUNT_T = (1.95, 2.15)  # seconds from the snap to the punt (a fill)
+PUNT_SPEED = 13.0  # ball.ts FLIGHTS.punt
+BOUNCE_SPEED = 7.0  # ball.ts FLIGHTS.bounce: a punt bouncing on
+PUNT_DISTANCE = (38.0, 50.0)  # yards, when the record has none
+WHISTLE_AFTER_FAIR = 12  # ticks from a fair catch to the whistle
+DEAD_SETTLE = 0.15  # seconds from the ball stopping to it being dead (downed: touched)
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
 NORM_WEIGHT = {
     "T": 315, "G": 315, "C": 305, "DT": 305, "DE": 270, "NT": 330, "QB": 220, "TE": 250,
@@ -216,6 +230,10 @@ def length(call: PlayCall) -> float:
         return (
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
         ) / HZ
+    if isinstance(end, FairCatch):
+        punted = next(b for b in call.beats if isinstance(b, Punt))
+        lands = ticks(punted.t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, punted.at)
+        return (lands + WHISTLE_AFTER_FAIR) / HZ
     if isinstance(end, Attempt):
         return (
             ticks(end.t) + flight_ticks(KICK_SPEED, KICK_SPOT, end.at) + WHISTLE_AFTER_KICK
@@ -466,6 +484,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     play before, plan.py): used, but not a fact."""
     if p.concept in KICKS:
         return complete_kick(p, seed, spot)
+    if p.concept == "punt":
+        return complete_punt(p, seed, spot)
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
@@ -1435,45 +1455,26 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     return Completed(call=call, people=people, notes=notes)
 
 
-def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
-    """A field goal or an extra point: the kick unit against the block unit (formations.py),
-    the line holding up the rush, the holder and the kicker, and the ball to the posts as
-    the record says it went. A foul on the kick is not drawn."""
-    rng = rng_for(seed)
-    facts: list[str] = []
-    notes: list[str] = []
-    for path, v in (("down", p.down), ("distance", p.distance), ("yardline", p.yardline),
-                    ("hash", p.hash)):  # fmt: skip
-        if v is not None:
-            facts.append(f"situation.{path}")
-    down, distance, yardline = p.down or 1, p.distance or 10, p.yardline or 85
-    extra_point = p.concept == "extra point"
-    hash_ = (
-        p.hash if p.hash is not None
-        else spot if spot is not None
-        else 0.0 if extra_point
-        else rng.choice((-HASH, 0.0, HASH))
-    )  # fmt: skip
-    attempt = _beat(p, "attempt")
-    if _beat(p, "foul"):
-        notes.append("a foul on the kick is not drawn")
-
-    to_goal = float(100 - yardline)
-    spots_o = field_goal()
-    spots_d = field_goal_block(min(12.0, to_goal + 8.0))
-    off_people = [(x.person, x.pos) for x in p.players if x.unit == "offense"]
-    def_people = [(x.person, x.pos) for x in p.players if x.unit == "defense"]
+def special_teams(
+    p: PartialCall,
+    seed: str,
+    spots_o: list[Spot],
+    spots_d: list[Spot],
+    named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]],
+) -> tuple[list[Alignment], list[Alignment], dict[str, str]]:
+    """A kicking play's people into its places: those `named` first (a slot, his unit, and
+    who fits it: the first that does, a slot taken once), the rest by group."""
+    pool: dict[Unit, list[tuple[str, str | None]]] = {
+        u: [(x.person, x.pos) for x in p.players if x.unit == u] for u in ("offense", "defense")
+    }
     people: dict[str, str] = {}
-    # The kicker, the holder (the punter, or else a QB) and the long snapper by name.
-    kicker = attempt.who[0] if attempt and attempt.who else None
-    for slot, take in (("K", lambda q: q[0] == kicker), ("H", lambda q: q[1] == "P"),
-                       ("H", lambda q: q[1] == "QB"), ("C", lambda q: q[1] == "LS")):  # fmt: skip
-        who = next((q for q in off_people if take(q)), None)
+    for slot, unit, fits in named:
+        who = next((q for q in pool[unit] if fits(q)), None)
         if who and slot not in people:
             people[slot] = who[0]
-            off_people.remove(who)
-    left = [sp for sp in spots_o if sp.slot not in people]
-    people |= place(left, off_people, {}) | place(spots_d, def_people, {})
+            pool[unit].remove(who)
+    for spots, unit in ((spots_o, "offense"), (spots_d, "defense")):
+        people |= place([sp for sp in spots if sp.slot not in people], pool[unit], {})
     weight = {x.person: x.weight for x in p.players}
 
     def align(sp: Spot) -> Alignment:
@@ -1489,7 +1490,57 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
             stance=sp.stance,
         )
 
-    o_align, d_align = [align(sp) for sp in spots_o], [align(sp) for sp in spots_d]
+    return [align(sp) for sp in spots_o], [align(sp) for sp in spots_d], people
+
+
+def players_known(p: PartialCall) -> list[str]:
+    """The units whose eleven the record names (participation)."""
+    return [
+        f"{u}.players" for u in ("offense", "defense") if sum(x.unit == u for x in p.players) == 11
+    ]
+
+
+def kick_situation(
+    p: PartialCall, rng: random.Random, spot: float | None, middle: bool
+) -> tuple[Situation, list[str]]:
+    """A kick's situation, and which of it is fact; the ball across the field from the record,
+    else chained, else the middle (`middle`: a try is spotted there) or a hash."""
+    known = {"down": p.down, "distance": p.distance, "yardline": p.yardline, "hash": p.hash}
+    facts = [f"situation.{path}" for path, v in known.items() if v is not None]
+    hash_ = (
+        p.hash if p.hash is not None
+        else spot if spot is not None
+        else 0.0 if middle
+        else rng.choice((-HASH, 0.0, HASH))
+    )  # fmt: skip
+    yardline = p.yardline or 85
+    return Situation(
+        down=p.down or 1, distance=p.distance or 10, yardline=yardline, hash=hash_
+    ), facts
+
+
+def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
+    """A field goal or an extra point: the kick unit against the block unit (formations.py),
+    the line holding up the rush, the holder and the kicker, and the ball to the posts as
+    the record says it went. A foul on the kick is not drawn."""
+    rng = rng_for(seed)
+    notes: list[str] = []
+    situation, facts = kick_situation(p, rng, spot, p.concept == "extra point")
+    yardline, hash_ = situation.yardline, situation.hash
+    attempt = _beat(p, "attempt")
+    if _beat(p, "foul"):
+        notes.append("a foul on the kick is not drawn")
+
+    to_goal = float(100 - yardline)
+    spots_o = field_goal()
+    spots_d = field_goal_block(min(12.0, to_goal + 8.0))
+    # The kicker, the holder (the punter, or else a QB) and the long snapper by name.
+    kicker = attempt.who[0] if attempt and attempt.who else None
+    named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
+        ("K", "offense", lambda q: q[0] == kicker), ("H", "offense", lambda q: q[1] == "P"),
+        ("H", "offense", lambda q: q[1] == "QB"), ("C", "offense", lambda q: q[1] == "LS"),
+    ]  # fmt: skip
+    o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
     at_of = {a.slot: a.at for a in [*o_align, *d_align]}
     blockers = ["LT", "LG", "C", "RG", "RT", "TE", "TE2", "W", "W2"]
     rushers = [sp.slot for sp in spots_d if sp.slot != "S"]
@@ -1513,14 +1564,12 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
         facts.append("beats.attempt.result")
     if kicker:
         facts.append("beats.attempt.by")
-    for unit in ("offense", "defense"):
-        if sum(x.unit == unit for x in p.players) == 11:
-            facts.append(f"{unit}.players")
+    facts += players_known(p)
     kick_t = round(rng.uniform(*KICK_T), 2)
     call = PlayCall(
         id=p.id,
         title=title(p, p.concept or "field goal"),
-        situation=Situation(down=down, distance=distance, yardline=yardline, hash=hash_),
+        situation=situation,
         offense=Offense(personnel="kick", formation="field goal", players=o_align),
         defense=Defense(
             personnel="block", front="field goal block", coverage="none", players=d_align
@@ -1528,6 +1577,88 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
         concept=p.concept or "field goal",
         assignments=jobs,
         beats=[Attempt(t=kick_t, by="K", result=result, at=r2(at))],
+        facts=sorted(set(facts)),
+    )
+    return Completed(call=call, people=people, notes=notes)
+
+
+def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
+    """A punt nobody returns: the spread punt against the return (formations.py), the line
+    holding up the rush, the gunners away at the snap with two on each, the punter, and the
+    ball down the field to where the record says it ended: fair caught there, or landing
+    short of it and bouncing on to be downed, to go out of bounds, or into the end zone. A
+    foul on the punt is not drawn."""
+    rng = rng_for(seed)
+    notes = ["a foul on the punt is not drawn"] if _beat(p, "foul") else []
+    situation, facts = kick_situation(p, rng, spot, False)
+    hash_, to_goal = situation.hash, float(100 - situation.yardline)
+    kicked, fair, dead = _beat(p, "punt"), _beat(p, "fairCatch"), _beat(p, "dead")
+    how = dead.how if dead and dead.how else "downed"
+    known = kicked.at.x if kicked and kicked.at and kicked.at.x is not None else None
+    if known is not None:
+        facts.append("beats.punt.at.0")
+    x = min(to_goal, known if known is not None else rng.uniform(*PUNT_DISTANCE))
+    lo, hi = sideline(-1, hash_) + 3, sideline(1, hash_) - 3
+    y = clamp(-hash_ + rng.uniform(-8.0, 8.0), lo, hi)
+    # Where it dies, and where it came down short of that to bounce on.
+    if fair:
+        lands = end_at = (x, y)
+    elif how == "outOfBounds":
+        side = 1 if y > -hash_ else -1
+        end_at = (x, side * (room(side, hash_) + 0.5))
+        lands = (x - rng.uniform(2.0, 5.0), end_at[1] - side * rng.uniform(2.0, 5.0))
+    elif how == "touchback":
+        end_at = (to_goal + rng.uniform(3.0, 8.0), y)
+        lands = (to_goal + rng.uniform(-3.0, 2.0), y + rng.uniform(-1.5, 1.5))
+    else:
+        end_at = (x, y)
+        lands = (x - rng.uniform(3.0, 8.0), y + rng.uniform(-2.0, 2.0))
+    deep = clamp(lands[0] + rng.uniform(1.0, 4.0), 10.0, to_goal + 8.0)
+    back = (deep, clamp(lands[1] + rng.uniform(-3.0, 3.0), lo, hi))
+
+    spots_o = punt(hash_)
+    spots_d = punt_return(spots_o, back)
+    punter = kicked.who[0] if kicked and kicked.who else None
+    returner = fair.who[0] if fair and fair.who else None
+    named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
+        ("P", "offense", lambda q: q[0] == punter), ("P", "offense", lambda q: q[1] == "P"),
+        ("C", "offense", lambda q: q[1] == "LS"), ("PR", "defense", lambda q: q[0] == returner),
+    ]  # fmt: skip
+    o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
+    facts += players_known(p)
+    at_of = {a.slot: a.at for a in [*o_align, *d_align]}
+    shield = ["LT", "LG", "C", "RG", "RT", "W", "W2"]
+    rushers = [f"DL{i}" for i in range(1, 7)]
+    pairs = pair_up(shield, rushers, at_of)
+    jobs: dict[str, Assignment] = {s: Protect(on=pairs.get(s)) for s in shield}
+    jobs |= {"PP": Protect(), "G": Cover(), "G2": Cover(), "P": Kick(), "PR": Return()}
+    jobs |= {s: Rush() for s in rushers}
+    jobs |= {"V1": Man(on="G"), "V2": Man(on="G"), "V3": Man(on="G2"), "V4": Man(on="G2")}
+
+    t = round(rng.uniform(*PUNT_T), 2)
+    beats: list[Beat] = [Punt(t=t, by="P", at=r2(lands))]
+    if fair:
+        beats.append(FairCatch(by="PR"))
+        facts.append("beats.fairCatch")
+    else:
+        down = ticks(t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, lands)
+        stop = down + flight_ticks(BOUNCE_SPEED, lands, end_at)
+        by = None
+        if how == "downed":  # the gunner nearer it gets there
+            by = min(("G", "G2"), key=lambda g: abs(at_of[g][1] - end_at[1]))
+        beats.append(Dead(t=round(stop / HZ + DEAD_SETTLE, 2), at=r2(end_at), how=how, by=by))
+        facts.append("beats.dead.how")
+    if punter:
+        facts.append("beats.punt.by")
+    call = PlayCall(
+        id=p.id,
+        title=title(p, "punt"),
+        situation=situation,
+        offense=Offense(personnel="punt", formation="punt", players=o_align),
+        defense=Defense(personnel="return", front="punt return", coverage="none", players=d_align),
+        concept="punt",
+        assignments=jobs,
+        beats=beats,
         facts=sorted(set(facts)),
     )
     return Completed(call=call, people=people, notes=notes)
@@ -1546,6 +1677,14 @@ def title(p: PartialCall, concept: str) -> str:
     )
     foul = _beat(p, "foul")
     attempt = _beat(p, "attempt")
+    kicked = _beat(p, "punt")
+    if kicked is not None:
+        dead = _beat(p, "dead")
+        how = "fair catch" if _beat(p, "fairCatch") else {
+            "downed": "downed", "outOfBounds": "out of bounds", "touchback": "touchback",
+        }[dead.how if dead and dead.how else "downed"]  # fmt: skip
+        x = kicked.at.x if kicked.at and kicked.at.x is not None else None
+        return f"punt: {how}" + (f", {x:.0f} yd" if x is not None else "")
     if attempt is not None:
         how = {
             "good": "good", "wide": "no good, wide", "upright": "no good, off the upright",

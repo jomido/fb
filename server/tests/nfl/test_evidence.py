@@ -123,7 +123,11 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
 
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
-    assert partial(row(play_type="punt", play_type_nfl="PUNT"), ROSTER) == Skip("kick")
+    punted = row(play_type="punt", play_type_nfl="PUNT", return_yards=8.0)
+    assert partial(punted, ROSTER) == Skip("punt return")
+    assert partial(row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0), ROSTER) == Skip(
+        "blocked kick"
+    )
     blocked = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked")
     assert partial(blocked, ROSTER) == Skip("blocked kick")
     never = row(play_type="extra_point", play_type_nfl="XP_KICK", extra_point_result=None)
@@ -239,3 +243,18 @@ def test_a_kick_at_the_posts_keeps_the_kicker_and_how_it_went() -> None:
     xp = of(play_type="extra_point", play_type_nfl="XP_KICK", down=None, ydstogo=None,
             yardline_100=15.0, extra_point_result="failed", fb_wide_right=1)  # fmt: skip
     assert xp.concept == "extra point" and xp.beats[0].result == "wide"
+
+
+def test_a_punt_nobody_returned_keeps_where_it_ended_and_how() -> None:
+    def punted(**over: Any) -> PartialCall:
+        return of(play_type="punt", play_type_nfl="PUNT", down=4.0, yardline_100=60.0,
+                  kick_distance=44.0, punter_player_id=QB, **over)  # fmt: skip
+
+    fair = punted(punt_fair_catch=1.0, punt_returner_player_id=CB)
+    assert fair.concept == "punt" and kinds(fair) == ["punt", "fairCatch"]
+    assert fair.beats[0].who == [QB] and fair.beats[0].at and fair.beats[0].at.x == 44
+    assert fair.beats[1].who == [CB]
+    for flag, how in (("punt_downed", "downed"), ("punt_out_of_bounds", "outOfBounds"),
+                      ("touchback", "touchback")):  # fmt: skip
+        p = punted(**{flag: 1.0})
+        assert kinds(p) == ["punt", "dead"] and p.beats[1].how == how

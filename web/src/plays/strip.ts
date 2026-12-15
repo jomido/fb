@@ -145,6 +145,9 @@ const BUSY = new Set([
   'holdReady',
   'hold',
   'kick',
+  'punt',
+  'fairCatch',
+  'downBall',
 ]);
 
 /**

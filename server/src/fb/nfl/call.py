@@ -29,12 +29,12 @@ Point = tuple[float, float]
 Stance = Literal["stance3", "stance2", "underCenter", "shotgun", "idle", "holdReady"]
 BuildName = Literal["light", "normal", "heavy"]
 FlightKind = Literal["bullet", "touch", "lob"]
-Lane = Literal["left", "middle", "right"]
+Lane = Literal["left", "middle", "right"]  # from the offense's side, as nflverse charts it
 # How a kick at the posts ends: good, wide of an upright, off an upright or the crossbar, or
 # short. Which side is in where it goes (`Attempt.at`; a partial's `lane`).
-KickResult = Literal[
-    "good", "wide", "upright", "crossbar", "short"
-]  # from the offense's side, as nflverse charts it
+KickResult = Literal["good", "wide", "upright", "crossbar", "short"]
+# How a punt nobody returns dies: downed by the kicking team, out of bounds, or in the end zone.
+DeadHow = Literal["downed", "outOfBounds", "touchback"]
 QbLocation = Literal["under center", "shotgun", "pistol"]
 
 
@@ -106,11 +106,38 @@ class Hold(BaseModel):
 
 
 class Kick(BaseModel):
+    """The kicker: a place kick off the hold, or the punter (the beats say which)."""
+
     kind: Literal["kick"] = "kick"
 
 
+class Cover(BaseModel):
+    """Down the field after a punt: a gunner from the snap, the shield once it is away."""
+
+    kind: Literal["cover"] = "cover"
+
+
+class Return(BaseModel):
+    """The punt returner, deep."""
+
+    kind: Literal["return"] = "return"
+
+
 Assignment = Annotated[
-    Block | Protect | Route | Qb | Mesh | Rush | Man | Zone | Read | Stay | Hold | Kick,
+    Block
+    | Protect
+    | Route
+    | Qb
+    | Mesh
+    | Rush
+    | Man
+    | Zone
+    | Read
+    | Stay
+    | Hold
+    | Kick
+    | Cover
+    | Return,
     Field(discriminator="kind"),
 ]
 
@@ -221,6 +248,33 @@ class Attempt(BaseModel):
     at: Point
 
 
+class Punt(BaseModel):
+    """`by` punts at `t`; the ball comes down at `at` (caught there, or where it lands)."""
+
+    kind: Literal["punt"] = "punt"
+    t: float
+    by: str
+    at: Point
+
+
+class FairCatch(BaseModel):
+    """The returner `by` waves for a fair catch and catches the punt where it comes down."""
+
+    kind: Literal["fairCatch"] = "fairCatch"
+    by: str
+
+
+class Dead(BaseModel):
+    """A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed
+    by `by`, out of bounds, or in the end zone."""
+
+    kind: Literal["dead"] = "dead"
+    t: float
+    at: Point
+    how: DeadHow
+    by: str | None = None
+
+
 class Foul(BaseModel):
     kind: Literal["foul"] = "foul"
     t: float
@@ -231,7 +285,7 @@ class Foul(BaseModel):
 
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
-    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Foul,
+    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | FairCatch | Dead | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -342,7 +396,8 @@ class PlayCall(BaseModel):
 
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
-    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "foul",
+    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "fairCatch", "dead",
+    "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 
@@ -366,6 +421,7 @@ class PartialBeat(BaseModel):
     foul: str | None = None  # the foul's name, lower case
     dead: bool | None = None  # a foul that stops play before the snap
     result: KickResult | None = None  # a kick at the posts: how it ended
+    how: DeadHow | None = None  # a punt nobody returned: how it died
 
 
 class PartialPlayer(BaseModel):
@@ -406,7 +462,7 @@ class PartialCall(BaseModel):
     hash: float | None = None
     look: Look = Look()
     players: list[PartialPlayer] = []  # all 22 when participation has them, else those named
-    # kneel, spike, play action, rpo, screen, sneak, trick, field goal, extra point
+    # kneel, spike, play action, rpo, screen, sneak, trick, field goal, extra point, punt
     concept: str | None = None
     dropback: bool | None = None  # the QB drops to pass (a pass, sack or scramble)
     gap: Literal["end", "tackle", "guard"] | None = None  # a run's hole, beside the lane
@@ -427,6 +483,7 @@ class PartialCall(BaseModel):
 
 ENDS = (
     "tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike", "attempt",
+    "fairCatch", "dead",
 )  # fmt: skip
 
 

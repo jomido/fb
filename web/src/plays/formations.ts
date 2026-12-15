@@ -92,6 +92,30 @@ export const fieldGoal = (): Alignment[] => [
   player('K', 'K', 'light', [KICK_SPOT[0] - 3.2, -1.3], 'idle', 0),
 ];
 
+/** Where the punter's foot meets the ball, and where he takes the long snap. */
+export const PUNT_SPOT: Point = [-13, 0];
+export const PUNTER_AT: Point = [-14.5, 0];
+
+/** Half the field's width, yards. */
+const HALF = 160 / 6;
+/** A gunner's place across (formations.py `gunner_y`): wide, five yards inside the sideline at most. */
+export const gunnerY = (side: 1 | -1, hash: number): number =>
+  Math.round(side * Math.min(18, HALF - side * hash - 5) * 100) / 100;
+
+/**
+ * The spread punt (formations.py `punt`): five on the line, a wing outside each tackle, the
+ * personal protector behind the center, a gunner wide on each side and the punter deep.
+ */
+export const punt = (hash: number): Alignment[] => [
+  ...line(1.5),
+  player('W', 'TE', 'normal', [-1.5, 4.4], 'stance2', 3),
+  player('W2', 'TE', 'normal', [-1.5, -4.4], 'stance2', 1),
+  player('PP', 'FB', 'normal', [-5.5, 0.6], 'stance2', 2),
+  player('G', 'WR', 'light', [-0.9, gunnerY(1, hash)], 'stance2', 0),
+  player('G2', 'WR', 'light', [-0.9, gunnerY(-1, hash)], 'stance2', 3),
+  player('P', 'P', 'light', PUNTER_AT, 'shotgun', 1),
+];
+
 export type OffenseFormation = keyof typeof OFFENSE;
 
 const slotOf = (offense: readonly Alignment[], slot: string): Point =>
@@ -149,6 +173,29 @@ export const fieldGoalBlock = (deep: number): Alignment[] => [
   player('EDGE', 'LB', 'normal', [1.2, -6.2], 'stance2', 1),
   player('EDGE2', 'LB', 'normal', [1.2, 6.2], 'stance2', 3),
   player('S', 'S', 'light', [deep, 0], 'idle', 2),
+];
+
+/**
+ * Against the punt (formations.py `punt_return`): six on the line, two on each gunner (the
+ * vise) and the returner deep at `returner`.
+ */
+export const puntReturn = (offense: readonly Alignment[], returner: Point): Alignment[] => [
+  ...[-5, -3, -1, 1, 3, 5].map((y, i) =>
+    player(`DL${i + 1}`, Math.abs(y) > 4 ? 'DE' : 'DT', 'heavy', [0.9, y], 'stance3', i % 4),
+  ),
+  ...(
+    [
+      ['G', 'V1', 'V2'],
+      ['G2', 'V3', 'V4'],
+    ] as const
+  ).flatMap(([g, a, b], i) => {
+    const y = slotOf(offense, g)[1];
+    return [
+      player(a, 'CB', 'light', [1.2, y - 1], 'stance2', i * 2),
+      player(b, 'CB', 'light', [1.2, y + 1], 'stance2', i * 2 + 1),
+    ];
+  }),
+  player('PR', 'WR', 'light', returner, 'idle', 2),
 ];
 
 export type DefenseFront = keyof typeof DEFENSE;

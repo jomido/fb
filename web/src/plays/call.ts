@@ -30,6 +30,9 @@ export type Stance = 'stance3' | 'stance2' | 'underCenter' | 'shotgun' | 'idle' 
  */
 export type KickResult = 'good' | 'wide' | 'upright' | 'crossbar' | 'short';
 
+/** How a punt nobody returns dies: downed by the kicking team, out of bounds, or in the end zone. */
+export type DeadHow = 'downed' | 'outOfBounds' | 'touchback';
+
 export type Alignment = {
   /** The player's place in this call: LT, C, QB, RB, X, DE1, MLB, CB1, FS... */
   readonly slot: string;
@@ -76,8 +79,12 @@ export type Assignment =
   | { readonly kind: 'stay' }
   /** The holder: takes the long snap kneeling and puts the ball down for the kick. */
   | { readonly kind: 'hold' }
-  /** The kicker. */
-  | { readonly kind: 'kick' };
+  /** The kicker: a place kick off the hold, or the punter (the beats say which). */
+  | { readonly kind: 'kick' }
+  /** Down the field after a punt: a gunner from the snap, the shield once it is away. */
+  | { readonly kind: 'cover' }
+  /** The punt returner, deep. */
+  | { readonly kind: 'return' };
 
 /** What the QB does after the snap, besides the beats. */
 export type Drop = {
@@ -138,6 +145,21 @@ export type Beat =
       readonly by: string;
       readonly result: KickResult;
       readonly at: Point;
+    }
+  /** `by` punts at `t`; the ball comes down at `at` (caught there, or where it lands). */
+  | { readonly kind: 'punt'; readonly t: number; readonly by: string; readonly at: Point }
+  /** The returner `by` waves for a fair catch and catches the punt where it comes down. */
+  | { readonly kind: 'fairCatch'; readonly by: string }
+  /**
+   * A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed by
+   * `by`, out of bounds, or in the end zone.
+   */
+  | {
+      readonly kind: 'dead';
+      readonly t: number;
+      readonly at: Point;
+      readonly how: DeadHow;
+      readonly by?: string | null;
     }
   /** A foul at `t` by `by`; `dead` fouls stop play before the snap (t < 0 is before it). */
   | {
@@ -289,6 +311,8 @@ export const problems = (call: PlayCall): string[] => {
       'kneel',
       'spike',
       'attempt',
+      'fairCatch',
+      'dead',
     ].includes(b.kind),
   );
   const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);

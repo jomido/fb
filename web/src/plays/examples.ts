@@ -16,6 +16,7 @@ import type {
   Beat,
   Evasion,
   Feat,
+  DeadHow,
   KickResult,
   LeadBlock,
   PlayCall,
@@ -29,6 +30,8 @@ import {
   type OffenseFormation,
   fieldGoal,
   fieldGoalBlock,
+  punt,
+  puntReturn,
 } from './formations';
 
 type Jobs = Record<string, Assignment>;
@@ -347,6 +350,61 @@ const kick = (
     assignments: jobs,
     beats: [{ kind: 'attempt', t: 1.3, by: 'K', result, at }],
     facts: ['beats.attempt.result', 'situation.yardline'],
+  };
+};
+
+/**
+ * A punt nobody returns, from `yardline` on `hash`: it comes down at `lands` (the returner
+ * starts at `back`) and ends there in a fair catch, or bounces on to die at `dead`.
+ */
+const punted = (
+  id: string,
+  title: string,
+  yardline: number,
+  hash: number,
+  back: Point,
+  lands: Point,
+  end: { fair: true } | { t: number; at: Point; how: DeadHow; by?: string },
+): PlayCall => {
+  const offense = punt(hash).map(own);
+  const shield: Readonly<Record<string, string>> = {
+    W2: 'DL1', LT: 'DL2', LG: 'DL3', RG: 'DL4', RT: 'DL5', W: 'DL6',
+  }; // prettier-ignore
+  const jobs: Jobs = {
+    ...Object.fromEntries(
+      Object.entries(shield).map(([b, on]): [string, Assignment] => [b, { kind: 'protect', on }]),
+    ),
+    C: { kind: 'protect' },
+    PP: { kind: 'protect' },
+    G: { kind: 'cover' },
+    G2: { kind: 'cover' },
+    P: { kind: 'kick' },
+    ...everyone(Object.values(shield), { kind: 'rush' }),
+    V1: { kind: 'man', on: 'G' },
+    V2: { kind: 'man', on: 'G' },
+    V3: { kind: 'man', on: 'G2' },
+    V4: { kind: 'man', on: 'G2' },
+    PR: { kind: 'return' },
+  };
+  const last: Beat =
+    'fair' in end
+      ? { kind: 'fairCatch', by: 'PR' }
+      : { kind: 'dead', t: end.t, at: end.at, how: end.how, by: end.by ?? null };
+  return {
+    id,
+    title,
+    situation: { down: 4, distance: 8, yardline, hash },
+    offense: { personnel: 'punt', formation: 'punt', players: offense },
+    defense: {
+      personnel: 'return',
+      front: 'punt return',
+      coverage: 'none',
+      players: puntReturn(offense, back).map(own),
+    },
+    concept: 'punt',
+    assignments: jobs,
+    beats: [{ kind: 'punt', t: 2.05, by: 'P', at: lands }, last],
+    facts: ['beats.punt.at.0'],
   };
 };
 
@@ -746,4 +804,23 @@ export const EXAMPLES: readonly PlayCall[] = [
     'short',
     [47, -2.6],
   ),
+  punted('punt-fair', 'Punt, 44 yards: fair catch', 30, 3.1, [46, -2], [44, -4.5], { fair: true }),
+  // Each dies as the ball stops: down at 2.05 s plus its flight (13 yd/s from PUNT_SPOT), then
+  // its bounce on (7 yd/s), and 0.15 s to settle (complete.py complete_punt).
+  punted('punt-downed', 'Punt, 47 yards: downed at the 6', 47, 0, [44, 2], [41, 3], {
+    t: 7.25,
+    at: [47, 1.5],
+    how: 'downed',
+    by: 'G',
+  }),
+  punted('punt-out', 'Punt, 38 yards: out of bounds', 40, 3.1, [44, -12], [35, -26], {
+    t: 7.15,
+    at: [38, -30.3],
+    how: 'outOfBounds',
+  }),
+  punted('punt-touchback', 'Punt into the end zone: touchback', 55, -3.1, [42, 3], [44, 4], {
+    t: 7.47,
+    at: [50, 5],
+    how: 'touchback',
+  }),
 ];

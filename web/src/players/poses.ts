@@ -1247,6 +1247,42 @@ const SECOND = {
       ];
     },
   },
+  fairCatch: {
+    title: 'waving for a fair catch',
+    loop: true,
+    frames: (b) => {
+      const wave = (out: number): Figure => ({
+        head: [1.5, 0],
+        right: { elbow: [1, b.pad - 1], hand: [2.5, out], high: true },
+        left: hanging(b, -1, 2.5),
+        feet: standFeet,
+      });
+      return [
+        { figure: wave(2.5), ticks: 10 },
+        { figure: wave(5.5), ticks: 10 },
+      ];
+    },
+  },
+  downBall: {
+    title: 'downing a punt',
+    loop: true,
+    frames: (b) => [
+      {
+        figure: {
+          lean: 2,
+          head: [4.5, 0],
+          right: { elbow: [5, b.pad - 2], hand: [10, 2] },
+          left: hanging(b, -1, 3),
+          feet: [
+            [1, 3.5],
+            [-2.5, -3.5],
+          ],
+          height: 22,
+        },
+        ticks: 60,
+      },
+    ],
+  },
   batDown: {
     title: 'batting a pass down',
     loop: false,

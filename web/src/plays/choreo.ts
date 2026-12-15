@@ -69,7 +69,7 @@ import {
   type Track,
 } from './strip';
 import { separate } from './crowd';
-import { KICK_SPOT } from './formations';
+import { KICK_SPOT, PUNTER_AT, PUNT_SPOT } from './formations';
 import { featLabel } from './feats';
 
 /** Art px per yard, for stride timing. */
@@ -498,6 +498,8 @@ const ENDS = [
   'kneel',
   'spike',
   'attempt',
+  'fairCatch',
+  'dead',
 ] as const;
 type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
 
@@ -511,6 +513,15 @@ const KICK_APPROACH = 44;
 const KICK_HOLD = 20;
 /** Then each man walks on up his lane watching it, yd/s. */
 const KICK_DRIFT = 1.2;
+
+/** Ticks from a fair catch to the whistle (complete.py WHISTLE_AFTER_FAIR). */
+const FAIR_AFTER = 12;
+/** Ticks from a punt dying to the whistle (complete.py WHISTLE_AFTER, dead). */
+const DEAD_AFTER = 10;
+/** The returner waves for a fair catch from this long before it comes down, ticks. */
+const FAIR_WAVE = 70;
+/** Coverage after a punt closes in to these distances from where it dies, yards. */
+const COVER_RING = [2, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5];
 
 /** Ticks a beaten man takes to slip half past the blocker who grabs him (holding). */
 const SLIP = 30;
@@ -604,6 +615,27 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     const f = flightAt(kickFlight, KICK_SPOT, attempt.at, 1, t - kickTick);
     return [f.x, f.y];
   };
+  // A punt: the long snap to the punter, the punt, the ball down the field to where it dies.
+  const punted = beatOf(call, 'punt');
+  const fair = beatOf(call, 'fairCatch');
+  const dead = beatOf(call, 'dead');
+  const punter = punted ? alignOf(punted.by) : undefined;
+  const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
+  const puntCaught =
+    punted && snap !== null ? snap + flightTicks('longSnap', longSnapFrom, puntHands, 1) : null;
+  const puntTick = punted ? tickOf(punted.t) : null;
+  const puntDown =
+    punted && puntTick !== null ? puntTick + flightTicks('punt', PUNT_SPOT, punted.at, 1) : null;
+  /** Where the punted ball is at a tick: in flight, then bouncing on to where it dies. */
+  const puntBall: At = (t) => {
+    if (!punted || puntTick === null || puntDown === null || t < puntTick) return PUNT_SPOT;
+    if (t < puntDown || !dead) {
+      const f = flightAt('punt', PUNT_SPOT, punted.at, 1, t - puntTick);
+      return [f.x, f.y];
+    }
+    const f = flightAt('bounce', punted.at, dead.at, 1, t - puntDown);
+    return [f.x, f.y];
+  };
 
   // Who has the ball after the snap, and from when: the carrier at the end.
   const carrier: { id: string; from: number; at: Point } | null =
@@ -625,25 +657,31 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ? tickOf(deadFoul.t) + 20
     : kickArrive !== null
       ? kickArrive + KICK_AFTER
-      : end?.kind === 'incomplete'
-        ? landTick! + 10
-        : end?.kind === 'spike'
-          ? spikeRelease! + flightTicks('loose', add(qbSet, [0.6, 0]), spikeLand, 1) + 10
-          : end?.kind === 'kneel'
-            ? endTick! + 50
-            : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
-              ? endTick! + 6
-              : endTick! + 12;
+      : fair && puntDown !== null
+        ? puntDown + FAIR_AFTER
+        : end?.kind === 'dead'
+          ? endTick! + DEAD_AFTER
+          : end?.kind === 'incomplete'
+            ? landTick! + 10
+            : end?.kind === 'spike'
+              ? spikeRelease! + flightTicks('loose', add(qbSet, [0.6, 0]), spikeLand, 1) + 10
+              : end?.kind === 'kneel'
+                ? endTick! + 50
+                : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
+                  ? endTick! + 6
+                  : endTick! + 12;
   const ticks = whistle + AFTER;
   /** Where the play ended: the dead-ball spot. */
   const deadSpot: Point =
     end?.kind === 'attempt'
       ? [0, 0]
-      : end && 'at' in end
-        ? end.at
-        : end?.kind === 'incomplete'
-          ? [0, 0]
-          : qbSet;
+      : end?.kind === 'fairCatch' && punted
+        ? punted.at
+        : end && 'at' in end
+          ? end.at
+          : end?.kind === 'incomplete'
+            ? [0, 0]
+            : qbSet;
 
   const done = new Map<string, readonly Pose<string>[]>();
   const poseAt = (id: string, t: number): Pose<string> | null => {
@@ -2215,8 +2253,204 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     }
   };
 
+  /**
+   * A punt nobody returns: the line holds up the rush and then covers, the gunners are away
+   * at the snap with two on each, the punter takes the long snap, steps up and punts; the
+   * returner waves for a fair catch and makes it, or gets away from a ball he lets go, and
+   * the man nearest downs it where it stops.
+   */
+  const planPunt = (
+    kick: number,
+    caught: number,
+    down: number,
+    p: Alignment,
+    lands: Point,
+    end: Point,
+  ): void => {
+    const s = SET;
+    const relax = kick + 10;
+    const watch: Face = { toward: puntBall };
+    const stop = whistle;
+    /** A spot kept inside the sidelines, with room for a body. */
+    const inField = ([x, y]: Point): Point => {
+      const [edge, hash] = [HALF_WIDTH - 0.7, call.situation.hash];
+      return [x, Math.max(-edge - hash, Math.min(edge - hash, y))];
+    };
+    /** Coverage: down the field to his place round where it dies, watching it. */
+    let ring = 0;
+    const cover = (plan: Plan, from: number, top: number, pace: number): void => {
+      const i = ring++;
+      const r = COVER_RING[Math.min(i, COVER_RING.length - 1)]!;
+      const angle = ((i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 9;
+      const place = inField(add(end, [-r * Math.cos(angle), r * Math.sin(angle)]));
+      plan.legs.push(
+        { end: from },
+        // There early, he keeps his feet alive on the spot (a read step, as a zone defender).
+        {
+          end: stop,
+          follow: { at: (t) => shuffle(place, t), speed: top * pace, near: 0 },
+          face: { toward: (t) => (t < down ? place : puntBall(t)) },
+        },
+        { end: ticks, face: watch },
+      );
+    };
+    // The punter: the snap, two steps up with it, the punt; then he watches it.
+    {
+      const plan = planOf(p.slot);
+      const go = kick - ballMoment('punt', p.build, false);
+      const foot: Point = add(PUNT_SPOT, [-0.72, 0]);
+      plan.legs.push(
+        { end: caught + 4, face: 'E' },
+        { end: go, to: add(foot, [-0.5, 0]), face: 'E' },
+        { end: kick, to: foot, face: 'E' },
+        { end: go + durationOf('punt', p.build), to: add(foot, [0.5, 0]), face: 'E' },
+        { end: stop, follow: { at: puntBall, speed: 2, near: 30 }, face: watch },
+        { end: ticks, face: watch },
+      );
+      plan.acts.push(
+        { from: s, to: caught, state: 'shotgun' },
+        { from: caught, to: go, state: 'drop' },
+        { from: go, to: go + durationOf('punt', p.build), state: 'punt' },
+      );
+    }
+    const blocked = new Set<string>();
+    for (const a of call.offense.players) {
+      if (a.slot === p.slot) continue;
+      const job = call.assignments[a.slot]!;
+      const plan = planOf(a.slot);
+      const top = topOf(a.slot);
+      if (a.slot === center.slot)
+        plan.acts.push({
+          from: s,
+          to: s + 6,
+          state: 'snap',
+          since: s - ballMoment('snap', a.build, false),
+        });
+      if (job.kind === 'cover') {
+        // A gunner: away at the snap, flat out; the one nearest a ball let go downs it.
+        if (dead?.by === a.slot) {
+          const deadTick = tickOf(dead.t);
+          const over: Point = add(end, [-0.6, 0]);
+          plan.legs.push(
+            { end: s + 4 },
+            { end: deadTick - 4, to: over },
+            { end: ticks, face: { toward: () => end } },
+          );
+          plan.acts.push({ from: deadTick - 4, to: whistle + 30, state: 'downBall' });
+        } else cover(plan, s + 4, top, 0.95);
+        continue;
+      }
+      const on = job.kind === 'protect' ? job.on : null;
+      let set: Point = add(a.at, [-0.4, 0]);
+      if (on) {
+        blocked.add(on);
+        const d = alignOf(on);
+        set = add(a.at, [-0.3, (d.at[1] - a.at[1]) * 0.3]);
+        const dSpot = add(set, [GAP, 0]);
+        const travel = Math.max(dist(a.at, set), dist(d.at, dSpot));
+        const meet = s + Math.max(12, Math.round((travel / 4.5) * HZ));
+        plan.legs.push({ end: meet, to: set, face: 'E' }, { end: relax, face: 'E' });
+        plan.acts.push({ from: meet, to: relax, state: 'block' });
+        const rush = planOf(on);
+        rush.legs.push({ end: meet, to: dSpot, face: 'W' }, { end: relax, face: 'W' });
+        rush.acts.push({ from: meet, to: relax, state: 'drive' });
+        const mid = lerp(set, dSpot, 0.5);
+        bouts.push({
+          blocker: a.slot,
+          rusher: on,
+          builds: [a.build, d.build],
+          from: meet,
+          to: relax,
+          centre: () => mid,
+          gap: GAP,
+          pass: true,
+        });
+        // Then back up the field to wall off a return that never comes.
+        const wall: Point = [end[0] - 14, end[1] + (d.at[1] - end[1]) * 0.4];
+        rush.legs.push(
+          { end: stop, follow: { at: () => wall, speed: 4, near: 0 }, face: 'travel' },
+          { end: ticks, face: watch },
+        );
+      } else {
+        plan.legs.push({ end: s + 12, to: set, face: 'E' }, { end: relax });
+        plan.acts.push({ from: s + 6, to: relax, state: 'block' });
+      }
+      cover(plan, relax, top, a.pos === 'T' || a.pos === 'G' || a.pos === 'C' ? 0.75 : 0.85);
+    }
+    for (const d of call.defense.players) {
+      const job = call.assignments[d.slot]!;
+      const plan = planOf(d.slot);
+      if (blocked.has(d.slot)) continue;
+      if (job.kind === 'man') {
+        // The vise: on the gunner's hip all the way down.
+        const gunner = ref(plan, job.on);
+        const side = sign(d.at[1] - alignOf(job.on).at[1]);
+        const hip: At = (t) => {
+          const g = gunner(t);
+          return g ? inField(add(g, [0.6, side * 1.1])) : null;
+        };
+        plan.legs.push(
+          { end: s + 2 },
+          { end: stop, follow: { at: hip, speed: topOf(d.slot), near: 0 }, face: 'travel' },
+          { end: ticks, face: watch },
+        );
+        continue;
+      }
+      if (job.kind === 'return') {
+        const b = d.build;
+        if (fair) {
+          // Under it, the wave, the catch.
+          const catchAt = down - ballMoment('catch', b, true);
+          const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
+          plan.legs.push(
+            { end: s + 20, face: watch },
+            { end: catchAt - 30, follow: { at: under, speed: 2, near: 0 }, face: watch },
+            { end: catchAt, to: lands, face: watch },
+            { end: ticks, face: watch },
+          );
+          plan.acts.push(
+            { from: catchAt - FAIR_WAVE, to: catchAt - 6, state: 'fairCatch' },
+            { from: catchAt, to: catchAt + durationOf('catch', b), state: 'catch' },
+            {
+              from: catchAt + durationOf('catch', b),
+              to: whistle + 30,
+              state: 'takeSnap',
+              frame: 2,
+            },
+          );
+        } else {
+          // He lets it go: off to the side of where it comes down, out of its way.
+          const clear: Point = add(lands, [3, (d.at[1] >= lands[1] ? 1 : -1) * 3]);
+          const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
+          plan.legs.push(
+            { end: s + 20, face: watch },
+            { end: down - 50, follow: { at: under, speed: 2, near: 0 }, face: watch },
+            { end: down - 10, to: clear, face: watch },
+            { end: stop, follow: { at: () => add(end, [6, 0]), speed: 2, near: 0 }, face: watch },
+            { end: ticks, face: watch },
+          );
+        }
+        continue;
+      }
+      // A rusher nobody blocks: at the punter, and up with his arms as it goes.
+      const go = s + 6;
+      const leap = kick - 6;
+      const want: Point = add(PUNT_SPOT, [2.2, sign(d.at[1]) * 1.2]);
+      const most = (topOf(d.slot) * 0.95 * (leap - go)) / HZ;
+      const to = dist(d.at, want) <= most ? want : add(d.at, scale(unit(sub(want, d.at)), most));
+      plan.legs.push(
+        { end: go },
+        { end: leap, to, face: { toward: () => PUNT_SPOT } },
+        { end: ticks, face: watch },
+      );
+      plan.acts.push({ from: leap, to: leap + durationOf('batDown', d.build), state: 'batDown' });
+    }
+  };
+
   if (deadFoul) planFoul(deadFoul);
   else if (kickTick !== null && holder) planKick(kickTick);
+  else if (punted && punter && puntTick !== null && puntCaught !== null && puntDown !== null)
+    planPunt(puntTick, puntCaught, puntDown, punter, punted.at, dead?.at ?? punted.at);
   else planSnap();
 
   // The struggle on the line, then simulate in dependency order.
@@ -2277,6 +2511,34 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       short: 'no good: short',
     };
     say(kickArrive!, 'attempt', words[attempt.result] ?? attempt.result);
+  }
+  if (snap !== null && punted && punter && puntCaught !== null && puntTick !== null) {
+    say(snap, 'snap', 'snap');
+    holds.push(
+      { from: snap, kind: 'air', flight: 'longSnap', a: longSnapFrom, b: puntHands },
+      { from: puntCaught, kind: 'held', id: punter.slot },
+      { from: puntTick, kind: 'air', flight: 'punt', a: PUNT_SPOT, b: punted.at },
+    );
+    say(puntTick, 'punt', `punted by ${punted.by}`);
+    if (fair && puntDown !== null) {
+      holds.push({ from: puntDown, kind: 'held', id: fair.by });
+      say(puntDown, 'fairCatch', `fair catch by ${fair.by}`);
+    } else if (dead && puntDown !== null) {
+      holds.push(
+        { from: puntDown, kind: 'air', flight: 'bounce', a: punted.at, b: dead.at },
+        {
+          from: puntDown + flightTicks('bounce', punted.at, dead.at, 1),
+          kind: 'ground',
+          at: dead.at,
+        },
+      );
+      const words: Readonly<Record<string, string>> = {
+        downed: `downed by ${dead.by ?? 'the coverage'}`,
+        outOfBounds: 'out of bounds',
+        touchback: 'touchback',
+      };
+      say(endTick!, 'dead', words[dead.how] ?? dead.how);
+    }
   }
   if (snap !== null && qb) {
     say(snap, 'snap', 'snap');
@@ -2346,6 +2608,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   // The first tackler is pinned; a second one makes room beside him.
   if (end?.kind === 'tackle' && end.by[0]) pinned.set(end.by[0], ticks);
   if (end?.kind === 'sack') pinned.set(end.by, ticks);
+  if (end?.kind === 'dead' && end.by) pinned.set(end.by, ticks);
   const moved = separate(
     plans.map((plan) => ({
       team: (plan.actor as PlayerActor).team,
@@ -2405,6 +2668,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         o.facing = 'W';
         o.role = 'post';
       } else o.role = 'back';
+    }
+  }
+  const returner = call.defense.players.find((p) => call.assignments[p.slot]?.kind === 'return');
+  if (punted && returner) {
+    // A punt: the deep three back with the returner, the referee behind the punter.
+    const back = Math.min(returner.at[0], 100 - call.situation.yardline + 8);
+    for (const o of crew) {
+      if (o.id === 'BJ') o.at = [back + 5, returner.at[1] + 2];
+      if (o.id === 'SJ') o.at = [back - 4, sideTop + 0.5];
+      if (o.id === 'FJ') o.at = [back - 4, sideBottom - 0.5];
+      if (o.id === 'R') o.at = [PUNTER_AT[0] - 2.5, 3.5];
     }
   }
   const ballAt = (t: number): Point => {
@@ -2484,7 +2758,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       end &&
       'at' in end &&
       end.kind !== 'touchdown' &&
-      end.kind !== 'attempt'
+      end.kind !== 'attempt' &&
+      !punted
     )
       signal(first ? 'firstDown' : 'spot', whistle + 70, whistle + 120);
     return plan;

@@ -29,7 +29,8 @@ milestone 2, the server side. Suggested order:
    timing gap is mostly closed (94.6% clean; see the log). Now:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
    heroism) is done but for a star the camera has left. Now: milestone 5,
-   kicks: tries and kicks at the posts are drawn; punts next.
+   kicks: tries, kicks at the posts and punts nobody returns are drawn;
+   punt returns next.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -379,8 +380,10 @@ its own formation, beats and poses:
 - [x] Field goals and extra points: the snap to the holder, the hold, the
       kick, the ball through the posts or not (2026-12-14: build v32);
       blocked kicks wait for rare plays
-- [ ] Punts: the long snap, the punt, coverage; fair catch, return,
-      downed, out of bounds, touchback
+- [x] Punts nobody returns: the long snap, the punt, coverage; fair
+      catch, downed, out of bounds, touchback (2026-12-14: build v33)
+- [ ] Punt returns (924 in 2023): the catch, the return, coverage
+      tackling him; a returner's carry like an interception's
 - [ ] Kickoffs: the kicking line, the kick, coverage and return,
       touchback, fair catch, onside
 
@@ -1073,3 +1076,20 @@ its own formation, beats and poses:
   ball. A foul on a kick is noted, not drawn; blocked and aborted kicks
   are skipped. 2023: 40,192 downs drawn (87.4%), clean 95.2%. Lab:
   kick-good, kick-wide, kick-upright, kick-short. Build v32.
+- 2026-12-14: punts nobody returns drawn (fair catch, downed, out of
+  bounds, touchback; the record's kick_distance is where it ended, the
+  goal line for a touchback). The spread punt (five on the line, two
+  wings, the personal protector, two gunners, the punter 14.5 deep)
+  against the return (six on the line, a vise of two on each gunner, the
+  returner). Beats `punt` (where it comes down), `fairCatch`, `dead` (how:
+  downed by the nearer gunner, out of bounds, touchback; where and when it
+  stops, after bouncing on from where it landed); jobs `cover`, `return`
+  (`kick` is the punter too). The line holds, then covers to places round
+  where it dies; the return line shadows them back up the field; the
+  returner waves and catches, or gets out of the way of a ball he lets go.
+  Flights longSnap and bounce; poses fairCatch and downBall. Officials:
+  the deep three back with the returner, no first-down signal. A foul on a
+  punt is noted, not drawn (73); punt returns are skipped (924), muffs are
+  fumbles. 2023: 41,535 downs drawn (90.3%), clean 95.2%. Lab: punt-fair,
+  punt-downed, punt-out, punt-touchback. Build v33. Also: call.py's Lane
+  comment, moved onto KickResult by the last slice, put back.

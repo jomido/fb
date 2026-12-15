@@ -330,6 +330,76 @@
         "title": "ClockState",
         "type": "object"
       },
+      "Cover": {
+        "description": "Down the field after a punt: a gunner from the snap, the shield once it is away.",
+        "properties": {
+          "kind": {
+            "const": "cover",
+            "default": "cover",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Cover",
+        "type": "object"
+      },
+      "Dead": {
+        "description": "A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed\nby `by`, out of bounds, or in the end zone.",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "By"
+          },
+          "how": {
+            "enum": [
+              "downed",
+              "outOfBounds",
+              "touchback"
+            ],
+            "title": "How",
+            "type": "string"
+          },
+          "kind": {
+            "const": "dead",
+            "default": "dead",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "at",
+          "how"
+        ],
+        "title": "Dead",
+        "type": "object"
+      },
       "Defense": {
         "properties": {
           "coverage": {
@@ -641,6 +711,26 @@
         "title": "Evasion",
         "type": "object"
       },
+      "FairCatch": {
+        "description": "The returner `by` waves for a fair catch and catches the punt where it comes down.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fairCatch",
+            "default": "fairCatch",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "FairCatch",
+        "type": "object"
+      },
       "Foul": {
         "properties": {
           "by": {
@@ -907,6 +997,7 @@
         "type": "object"
       },
       "Kick": {
+        "description": "The kicker: a place kick off the hold, or the punter (the beats say which).",
         "properties": {
           "kind": {
             "const": "kick",
@@ -1413,6 +1504,22 @@
             ],
             "title": "Foul"
           },
+          "how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "downed",
+                  "outOfBounds",
+                  "touchback"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
+          },
           "kind": {
             "enum": [
               "handoff",
@@ -1428,6 +1535,9 @@
               "outOfBounds",
               "touchdown",
               "attempt",
+              "punt",
+              "fairCatch",
+              "dead",
               "foul"
             ],
             "title": "Kind",
@@ -1780,6 +1890,7 @@
               "discriminator": {
                 "mapping": {
                   "block": "#/components/schemas/Block",
+                  "cover": "#/components/schemas/Cover",
                   "hold": "#/components/schemas/Hold",
                   "kick": "#/components/schemas/Kick",
                   "man": "#/components/schemas/Man",
@@ -1787,6 +1898,7 @@
                   "protect": "#/components/schemas/Protect",
                   "qb": "#/components/schemas/Qb",
                   "read": "#/components/schemas/Read",
+                  "return": "#/components/schemas/Return",
                   "route": "#/components/schemas/Route",
                   "rush": "#/components/schemas/Rush",
                   "stay": "#/components/schemas/Stay",
@@ -1830,6 +1942,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/Kick"
+                },
+                {
+                  "$ref": "#/components/schemas/Cover"
+                },
+                {
+                  "$ref": "#/components/schemas/Return"
                 }
               ]
             },
@@ -1842,6 +1960,8 @@
                 "mapping": {
                   "attempt": "#/components/schemas/Attempt",
                   "catch": "#/components/schemas/Catch",
+                  "dead": "#/components/schemas/Dead",
+                  "fairCatch": "#/components/schemas/FairCatch",
                   "foul": "#/components/schemas/Foul",
                   "handoff": "#/components/schemas/Handoff",
                   "incomplete": "#/components/schemas/Incomplete",
@@ -1849,6 +1969,7 @@
                   "kneel": "#/components/schemas/Kneel",
                   "outOfBounds": "#/components/schemas/OutOfBounds",
                   "pressure": "#/components/schemas/Pressure",
+                  "punt": "#/components/schemas/Punt",
                   "sack": "#/components/schemas/Sack",
                   "scramble": "#/components/schemas/Scramble",
                   "spike": "#/components/schemas/Spike",
@@ -1900,6 +2021,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/Attempt"
+                },
+                {
+                  "$ref": "#/components/schemas/Punt"
+                },
+                {
+                  "$ref": "#/components/schemas/FairCatch"
+                },
+                {
+                  "$ref": "#/components/schemas/Dead"
                 },
                 {
                   "$ref": "#/components/schemas/Foul"
@@ -2373,6 +2503,46 @@
         "title": "Protect",
         "type": "object"
       },
+      "Punt": {
+        "description": "`by` punts at `t`; the ball comes down at `at` (caught there, or where it lands).",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "punt",
+            "default": "punt",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "at"
+        ],
+        "title": "Punt",
+        "type": "object"
+      },
       "Qb": {
         "properties": {
           "kind": {
@@ -2395,6 +2565,19 @@
           }
         },
         "title": "Read",
+        "type": "object"
+      },
+      "Return": {
+        "description": "The punt returner, deep.",
+        "properties": {
+          "kind": {
+            "const": "return",
+            "default": "return",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Return",
         "type": "object"
       },
       "Route": {

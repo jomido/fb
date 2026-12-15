@@ -10,7 +10,9 @@ from fb.nfl.call import (
     BeatKind,
     Block,
     Burst,
+    Dead,
     Evasion,
+    FairCatch,
     Foul,
     Handoff,
     Interception,
@@ -18,6 +20,7 @@ from fb.nfl.call import (
     Lane,
     LeadBlock,
     Look,
+    Man,
     Moment,
     OutOfBounds,
     PartialBeat,
@@ -26,6 +29,7 @@ from fb.nfl.call import (
     PlayCall,
     Pressure,
     Protect,
+    Punt,
     QbLocation,
     Sack,
     Spot,
@@ -47,7 +51,7 @@ from fb.nfl.complete import (
     title,
     top_speed,
 )
-from fb.nfl.formations import KICK_SPOT, defense, offense, room
+from fb.nfl.formations import KICK_SPOT, PUNT_SPOT, defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
            ("lt", "T"), ("lg", "G"), ("c", "C"), ("rg", "G"), ("rt", "T")]  # fmt: skip
@@ -638,3 +642,41 @@ def test_a_kick_has_its_unit_against_the_block_and_reads_how_it_went() -> None:
     xp = kick("upright", concept="extra point", yardline=85, down=None, distance=None)
     assert title(xp, "extra point") == "extra point: no good, off the upright"
     assert done(xp).situation.yardline == 85
+
+
+def punted(end: PartialBeat, x: float | None = 44.0, **over: Any) -> PartialCall:
+    kick_ = beat("punt", who=["pt"], at=Spot(x=x))
+    base: dict[str, Any] = {"concept": "punt", "down": 4, "yardline": 30, "hash": 0.0}
+    people = [PartialPlayer(person="pt", unit="offense", pos="P"),
+              PartialPlayer(person="pr", unit="defense", pos="WR")]  # fmt: skip
+    return partial(kick_, end, players=people, **(base | over))
+
+
+def test_a_punt_nobody_returns_ends_where_the_record_says() -> None:
+    fair = done(punted(beat("fairCatch", who=["pr"])))
+    kicked = next(b for b in fair.beats if isinstance(b, Punt))
+    assert fair.offense.formation == "punt" and kicked.by == "P" and kicked.at[0] == 44
+    assert any(isinstance(b, FairCatch) and b.by == "PR" for b in fair.beats)
+    assert slot_of(punted(beat("fairCatch", who=["pr"])), "pr") == "PR"
+    flight = math.dist(PUNT_SPOT, kicked.at) / 13 * 60
+    assert length(fair) == pytest.approx((round(kicked.t * 60) + round(flight) + 12) / 60)
+    for how in ("downed", "outOfBounds", "touchback"):
+        call = done(punted(beat("dead", how=how)))
+        kicked = next(b for b in call.beats if isinstance(b, Punt))
+        dead = next(b for b in call.beats if isinstance(b, Dead))
+        assert dead.how == how and dead.t > kicked.t
+        assert length(call) == pytest.approx((round(dead.t * 60) + 10) / 60)
+        if how == "downed":
+            assert dead.at[0] == 44 and dead.by in ("G", "G2") and kicked.at[0] < 44
+        if how == "outOfBounds":  # past a sideline
+            assert abs(dead.at[1]) > 160 / 6
+        if how == "touchback":
+            assert dead.at[0] > 70  # in the end zone, from the 30
+    jobs = fair.assignments
+    assert jobs["G"].kind == "cover" and jobs["PR"].kind == "return"
+    assert {j.on for j in jobs.values() if isinstance(j, Man)} == {"G", "G2"}
+
+
+def test_a_punt_reads_how_it_ended() -> None:
+    assert title(punted(beat("fairCatch")), "punt") == "punt: fair catch, 44 yd"
+    assert title(punted(beat("dead", how="touchback"), x=None), "punt") == "punt: touchback"

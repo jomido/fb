@@ -293,6 +293,46 @@ export interface components {
             /** Running */
             running: boolean;
         };
+        /**
+         * Cover
+         * @description Down the field after a punt: a gunner from the snap, the shield once it is away.
+         */
+        Cover: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cover";
+        };
+        /**
+         * Dead
+         * @description A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed
+         *     by `by`, out of bounds, or in the end zone.
+         */
+        Dead: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * By
+             * @default null
+             */
+            by: string | null;
+            /**
+             * How
+             * @enum {string}
+             */
+            how: "downed" | "outOfBounds" | "touchback";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "dead";
+            /** T */
+            t: number;
+        };
         /** Defense */
         Defense: {
             /** Coverage */
@@ -415,6 +455,19 @@ export interface components {
             on: string;
             /** T */
             t: number;
+        };
+        /**
+         * FairCatch
+         * @description The returner `by` waves for a fair catch and catches the punt where it comes down.
+         */
+        FairCatch: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fairCatch";
         };
         /** Foul */
         Foul: {
@@ -545,7 +598,10 @@ export interface components {
              */
             type: "join";
         };
-        /** Kick */
+        /**
+         * Kick
+         * @description The kicker: a place kick off the hold, or the punter (the beats say which).
+         */
         Kick: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -748,11 +804,13 @@ export interface components {
             dead?: boolean | null;
             /** Foul */
             foul?: string | null;
+            /** How */
+            how?: ("downed" | "outOfBounds" | "touchback") | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "foul";
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "fairCatch" | "dead" | "foul";
             /** Result */
             result?: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
             /** T */
@@ -858,10 +916,10 @@ export interface components {
         PlayCall: {
             /** Assignments */
             assignments: {
-                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"];
+                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"] | components["schemas"]["Cover"] | components["schemas"]["Return"];
             };
             /** Beats */
-            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Foul"])[];
+            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["FairCatch"] | components["schemas"]["Dead"] | components["schemas"]["Foul"])[];
             /** Concept */
             concept: string;
             defense: components["schemas"]["Defense"];
@@ -1004,6 +1062,26 @@ export interface components {
              */
             on: string | null;
         };
+        /**
+         * Punt
+         * @description `by` punts at `t`; the ball comes down at `at` (caught there, or where it lands).
+         */
+        Punt: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "punt";
+            /** T */
+            t: number;
+        };
         /** Qb */
         Qb: {
             /**
@@ -1019,6 +1097,17 @@ export interface components {
              * @enum {string}
              */
             kind: "read";
+        };
+        /**
+         * Return
+         * @description The punt returner, deep.
+         */
+        Return: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "return";
         };
         /** Route */
         Route: {

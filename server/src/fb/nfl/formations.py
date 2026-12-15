@@ -212,3 +212,51 @@ def field_goal_block(deep: float) -> list[Spot]:
         Spot("S", "S", "DB", (deep, 0.0), "idle"),
     ]
     return out
+
+
+PUNT_SPOT = (-13.0, 0.0)  # where the punter's foot meets the ball (formations.ts)
+PUNTER_AT = (-14.5, 0.0)  # where he takes the long snap
+
+
+def punt(hash_: float) -> list[Spot]:
+    """The spread punt: five on the line, a wing outside each tackle, the personal
+    protector behind the center, a gunner wide on each side and the punter deep
+    (formations.ts `punt`)."""
+    line = [
+        Spot(slot, pos, "OL", (-0.6 if slot == "C" else LINE_X, y), "stance3")
+        for slot, pos, y in (
+            ("LT", "T", -3.0), ("LG", "G", -1.5), ("C", "C", 0.0), ("RG", "G", 1.5),
+            ("RT", "T", 3.0),
+        )
+    ]  # fmt: skip
+    return [
+        *line,
+        Spot("W", "TE", "TE", (-1.5, 4.4), "stance2"),
+        Spot("W2", "TE", "TE", (-1.5, -4.4), "stance2"),
+        Spot("PP", "FB", "RB", (-5.5, 0.6), "stance2"),
+        Spot("G", "WR", "WR", (-0.9, gunner_y(1, hash_)), "stance2"),
+        Spot("G2", "WR", "WR", (-0.9, gunner_y(-1, hash_)), "stance2"),
+        Spot("P", "P", "P", PUNTER_AT, "shotgun"),
+    ]
+
+
+def gunner_y(side: int, hash_: float) -> float:
+    """A gunner's place across: well wide, five yards inside the sideline at most."""
+    return round(side * min(18.0, room(side, hash_) - 5.0), 2)
+
+
+def punt_return(against: list[Spot], returner: Point) -> list[Spot]:
+    """Against the punt: six on the line, two on each gunner (the vise) and the returner
+    deep at `returner` (formations.ts `puntReturn`)."""
+    out = [
+        Spot(f"DL{i + 1}", "DE" if abs(y) > 4 else "DT", "DL", (0.9, y), "stance3")
+        for i, y in enumerate((-5.0, -3.0, -1.0, 1.0, 3.0, 5.0))
+    ]
+    at = {sp.slot: sp.at for sp in against}
+    for gunner, names in (("G", ("V1", "V2")), ("G2", ("V3", "V4"))):
+        y = at[gunner][1]
+        out += [
+            Spot(n, "CB", "DB", (1.2, y + d), "stance2")
+            for n, d in zip(names, (-1.0, 1.0), strict=True)
+        ]
+    return [*out, Spot("PR", "WR", "DB", returner, "idle")]
