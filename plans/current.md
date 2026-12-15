@@ -1332,3 +1332,18 @@ its own formation, beats and poses:
   within the rules. 2023: 45,906 downs drawn (99.8%), clean 94.1%. Lab:
   pass-bobble. Contract gains a bobble then a catch and one then an
   incomplete pass; the contract now has to cover bobble. Build v45.
+- 2026-12-15: timing quality (Jon's pick). Of the late downs, most were a
+  named tackler who couldn't get there: (1) a run's tackler being blocked
+  was timed free 0.9 s after the handoff, though choreo.ts lets him win his
+  bout and go 30 ticks before the tackle; now both sides agree: complete.py
+  `freed` (the bout's start, `engagement`, plus ENGAGE_TIP) and the run to
+  the tackle at TACKLE_PACE, at least TACKLE_LEAD; choreo.ts lets him go in
+  time to get there at that pace (`reachIn`). A pass rusher still sheds
+  his protector PASS_SHED after the catch. The old shed also counted man
+  coverage as a block (a defender on a receiver): fixed. (2) The record's
+  tackler of a catch, in man coverage on someone else: he was on the
+  target (he and the target's defender swap men). Sweeps of 400 runs and
+  400 passes break the rules on the same 4 plays each as before. 2023:
+  clean 94.1% to 95.2%; late-tackle notes 1,119 to 575. Left: a carrier
+  the record has faster than flat out (catches, scrambles), zone tacklers
+  far from a catch, interceptions. Build v46.

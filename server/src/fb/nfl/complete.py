@@ -126,6 +126,12 @@ CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat).
 CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
+GAP = 1.4  # yards between the two men in a block (choreo.ts GAP)
+ENGAGE_BLOCK = 14  # ticks at least from the snap to a run block (choreo.ts engagement)
+PASS_SHED = 0.9  # seconds after a catch a pass rusher a protector has is free
+ENGAGE_TIP = 24  # ticks a won bout takes to tip before he is let go (choreo.ts resultOf)
+TACKLE_LEAD = 0.5  # seconds at least a freed tackler has to get to the tackle (choreo.ts)
+TACKLE_PACE = 0.9  # ...at this share of his top speed
 ROLL_WIDE = 5.5  # yards: a throw out of the pocket rolls out this far at most...
 ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
 ROLL_WIND = 34 / 60  # seconds he is set before a throw (choreo.ts: 6 ticks, then a 28 wind-up)
@@ -815,9 +821,20 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         def ready_from(s: str, post: Point) -> float:
             """When this pursuer can be at the spot, his job having taken him to
             `post`. The choreographer's pursuers keep to their jobs until the ball
-            changes hands, then chase."""
+            changes hands, then chase; one being blocked wins his bout and is let go
+            in time to get there (`freed`)."""
+            held = freed(s)
+            if held is not None:
+                free_t, spot = held
+                run_t = max(TACKLE_LEAD, dist(spot, at) / (speed_of[s] * TACKLE_PACE))
+                return max(reach(s, at, CLOSE), free_t + run_t) + 0.25
             from_job = start_t + dist(post, at) / (speed_of[s] * CLOSE)
-            shed = 0.9 if any(getattr(j, "on", None) == s for j in jobs.values()) else 0.0
+            # A pass rusher a protector has sheds him once the ball is caught.
+            shed = (
+                PASS_SHED
+                if any(isinstance(j, Protect) and j.on == s for j in jobs.values())
+                else 0.0
+            )
             return max(reach(s, at, CLOSE), from_job) + shed + 0.25
 
         def ready(s: str) -> float:
@@ -1031,6 +1048,21 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             # On a run he steps into his block (choreo.ts); on a pass he gets upfield.
             return (here[0] - 1.2, here[1]) if running() else (-3.0, here[1] * 0.5)
         return here
+
+    def freed(s: str) -> tuple[float, Point] | None:
+        """When and where a man a run blocker has can first be let go to make a tackle
+        (choreo.ts `engagement` and `resultOf`): his bout begins, at its spot, and tips
+        ENGAGE_TIP later. None when no run blocker has him (a pass rusher sheds his
+        protector once the ball is caught: PASS_SHED)."""
+        b = next((k for k, j in jobs.items() if isinstance(j, Block) and j.on == s), None)
+        if b is None:
+            return None
+        a, d = at_of[b], at_of[s]
+        o: Point = ((a[0] + d[0]) / 2 - GAP / 2, (a[1] + d[1]) / 2)
+        spot = (o[0] + GAP, o[1])
+        travel = max(dist(a, o), dist(d, spot))
+        meet = max(ENGAGE_BLOCK, round(travel / 4.5 * HZ))
+        return (meet + ENGAGE_TIP) / HZ, spot
 
     def running() -> bool:
         """choreo.ts `running`: a handoff, or a designed QB run (an early scramble
@@ -1370,6 +1402,17 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             )
             target = targets[0]
             fact("beats.throw.to", throw.who if throw and not invented else None)
+            tackler = next(iter(slots_named(end)), None) if _beat(p, "catch") else None
+            mine = jobs.get(tackler) if tackler else None
+            if tackler and isinstance(mine, Man) and mine.on != target and not invented:
+                # In man coverage the record's tackler of a catch was on the target: he takes
+                # him, and whoever had him takes the tackler's man.
+                had = next(
+                    (k for k, j in jobs.items() if isinstance(j, Man) and j.on == target), None
+                )
+                if had:
+                    jobs[had] = Man(on=mine.on)
+                jobs[tackler] = Man(on=target)
             lo, hi = lane_band(lane, hash_)
             y = clamp(at_of[target][1] + rng.uniform(-3, 3), lo, hi)
             # Caught and out of bounds with no more than a yard after: he caught it at the

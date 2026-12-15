@@ -80,6 +80,10 @@ export const SET = 45;
 export const AFTER = 150;
 /** Between two engaged players' centres, yards: pads meet, arms overlap. */
 const GAP = 1.4;
+/** A blocked tackler is let go this long before the tackle at least, ticks (complete.py). */
+const TACKLE_LEAD = 30;
+/** ...and in time to get there at this share of his top speed (complete.py TACKLE_PACE). */
+const TACKLE_PACE = 0.9;
 /** Half the field's width, yards. */
 const HALF_WIDTH = 160 / 6;
 /** A zone defender leans toward the receiver nearest his spot, but strays no further than this. */
@@ -948,6 +952,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
      * (`decide`), when they part (`release`), and which way the winner goes (`side`), with where
      * each is meanwhile on the plan (`oAt`, `dAt`) and at the parting (`oEnd`, `dEnd`).
      */
+    /** Ticks for a freed tackler to get from `from` to the tackle, at TACKLE_PACE (complete.py). */
+    const reachIn = (slot: string, from: Point): number =>
+      end && 'at' in end ? Math.ceil((dist(from, end.at) / (topOf(slot) * TACKLE_PACE)) * HZ) : 0;
     const resultOf = (rusher: string) => {
       const blocker = blockerOf.get(rusher);
       if (!blocker) return null;
@@ -972,7 +979,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           : presser
             ? pressTick! - 45
             : tackles
-              ? Math.min(endTick! - 30, possession + 30)
+              ? Math.min(
+                  endTick! - Math.max(TACKLE_LEAD, reachIn(rusher, e.dSpot)),
+                  possession + 30,
+                )
               : pancake
                 ? Math.min(whistle, (running ? possession : e.tick) + 40)
                 : offenseCarries

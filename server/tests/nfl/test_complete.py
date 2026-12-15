@@ -428,6 +428,46 @@ def test_a_bobbled_snap_is_gathered_in_before_he_drops_and_throws() -> None:
     assert any("after the bobble" in n for n in out.notes)
 
 
+def test_in_man_coverage_the_record_s_tackler_of_a_catch_was_on_the_target() -> None:
+    covering = 0
+    for catcher in ("x", "z", "sl", "te"):
+        for who in ("cb1", "cb2", "nb", "mlb", "wlb"):
+            p = PASS.model_copy(
+                update={
+                    "beats": [
+                        beat("throw", t=2.4, who=[catcher], at=Spot(x=8, lane="left")),
+                        beat("catch", who=[catcher]),
+                        beat("tackle", who=[who], at=Spot(x=13, lane="left")),
+                    ],
+                    "look": Look(man=True),
+                }
+            )
+            call = done(p)
+            job = call.assignments[slot_of(p, who)]
+            if isinstance(job, Man):
+                covering += 1
+                assert job.on == slot_of(p, catcher), (catcher, who)
+    assert covering > 0
+
+
+def test_a_run_s_tackler_being_blocked_beats_his_man_in_time_for_the_record() -> None:
+    # Stopped at the line by a lineman his blocker had: he gets off it to make the tackle at
+    # the record's time.
+    for who, x in (("dt1", 1.0), ("de1", 0.0)):
+        p = RUN.model_copy(
+            update={
+                "beats": [RUN.beats[0], beat("tackle", who=[who], at=Spot(x=x, lane="middle"))],
+                "length": 2.8,
+                "gap": "guard",
+            }
+        )
+        out = complete(p, Styles(), "game:101")
+        s = slot_of(p, who)
+        assert any(isinstance(j, Block) and j.on == s for j in out.call.assignments.values())
+        tackle = next(b for b in out.call.beats if isinstance(b, Tackle))
+        assert tackle.t == pytest.approx(2.6) and not out.notes
+
+
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
     call = done(PASS)
     throw = next(b for b in call.beats if isinstance(b, Throw))
