@@ -312,13 +312,28 @@ def _unreturned(row: Row, p: Play) -> DeadHow | Literal["fairCatch"] | None:
 Loose = Literal["recovered", "outOfBounds", "lost", "returned"]
 
 
+def _muffed(row: Row, p: Play) -> bool:
+    """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, and
+    it was neither run back nor fair caught (one he picks up and is tackled with waits)."""
+    returner = _ids(row, "punt_returner")
+    return bool(
+        p.play_type == "punt"
+        and returner
+        and _ids(row, "fumbled_1") == returner
+        and not row.get("forced_fumble_player_1_player_id")
+        and not float(row.get("return_yards") or 0)
+        and not row.get("punt_fair_catch")
+        and not _ids(row, *TACKLERS)
+    )
+
+
 def _loose(row: Row, p: Play) -> Loose | None:
     """A fumble by whoever had the ball (the runner, the catch, the sacked passer), fallen on
     where it came to rest by the offense or the defense (`lost`), out of bounds, or picked up
     by the defense and run back (`returned`, to a tackle or a touchdown): how it ended; None
     for any other (a second fumble, a lateral, the offense running on with it, a muff...).
-    On a kick, a returner's fumble forced on his return (a muff, unforced, waits), `lost` to
-    the kicking team."""
+    On a kick, a returner's fumble forced on his return, or a punt muffed (`_muffed`), `lost`
+    to the kicking team; a muff picked up and run on waits."""
     kick = p.play_type in ("punt", "kickoff")
     returner = _ids(row, "punt_returner" if p.play_type == "punt" else "kickoff_returner")
     forced = bool(row.get("forced_fumble_player_1_player_id"))
@@ -327,8 +342,9 @@ def _loose(row: Row, p: Play) -> Loose | None:
         if p.play_type == "punt"
         else not (row.get("kickoff_fair_catch") or p.touchback or row.get("kickoff_out_of_bounds"))
     )
+    muffed = _muffed(row, p)
     holder = (
-        (returner if forced and fielded else []) if kick
+        (returner if (forced and fielded) or muffed else []) if kick
         else _ids(row, "passer") if p.sack
         else _ids(row, "receiver") if p.complete_pass
         else _ids(row, "rusher") if p.play_type == "run"
@@ -347,6 +363,8 @@ def _loose(row: Row, p: Play) -> Loose | None:
         return None if p.sack or lost else "outOfBounds"
     moved = abs(float(row.get("fumble_recovery_1_yards") or 0))
     if not _ids(row, "fumble_recovery_1"):
+        return None
+    if muffed and (scored or moved > MOVED):
         return None
     if lost and (scored or moved > MOVED):
         theirs = row.get("fumble_recovery_1_team") in (None, row.get("defteam"))
@@ -431,7 +449,9 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         out = float(p.kick_distance) if p.kick_distance is not None else None
         beats.append(PartialBeat(kind="punt", who=_ids(row, "punter"), at=Spot(x=out)))
         returner = _ids(row, "punt_returner")
-        if how == "fairCatch":
+        if _muffed(row, p):  # off his hands: the fumble follows (below)
+            beats.append(PartialBeat(kind="muff", who=returner))
+        elif how == "fairCatch":
             beats.append(PartialBeat(kind="fairCatch", who=returner))
         elif how is not None:
             beats.append(PartialBeat(kind="dead", how=how))

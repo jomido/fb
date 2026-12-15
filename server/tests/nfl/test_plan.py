@@ -80,6 +80,17 @@ def test_after_a_fumble_run_back_the_ball_is_where_the_return_ended() -> None:
     assert call(after).situation.hash == pytest.approx(-want, abs=0.01)  # seen from CHI
 
 
+def test_after_a_muffed_punt_the_ball_is_where_it_was_fallen_on() -> None:
+    muff = {"play_type": "punt", "play_type_nfl": "PUNT", "punter_player_id": QB,
+            "kick_distance": 44.0, "return_yards": 0.0, "fumble": 1.0,
+            "punt_returner_player_id": LB, "fumbled_1_player_id": LB,
+            "fumble_recovery_1_player_id": LB}  # fmt: skip
+    kept, after = plan(row(**muff), row(**RUN, posteam="CHI", defteam="LV"))
+    lands = next(b.lands for b in call(kept).beats if isinstance(b, Fumble))
+    want = max(-HASH, min(HASH, call(kept).situation.hash + lands[1]))
+    assert call(after).situation.hash == pytest.approx(-want, abs=0.01)  # seen from CHI
+
+
 def test_a_change_of_possession_sees_the_spot_from_the_other_side() -> None:
     _, theirs = plan(row(**OUT_RIGHT), row(**RUN, posteam="CHI", defteam="LV"))
     assert call(theirs).situation.hash == -HASH

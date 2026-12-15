@@ -520,6 +520,7 @@ const ENDS = [
   'spike',
   'attempt',
   'fairCatch',
+  'muff',
   'dead',
 ] as const;
 type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
@@ -708,6 +709,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const bootFlight: FlightKind = punted ? 'punt' : fair ? 'skyKick' : 'kickoff';
   const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
+  /** A kick off the returner's hands as it comes down: a fumble follows, from there. */
+  const muff = beatOf(call, 'muff');
   const punter = punted ? alignOf(punted.by) : undefined;
   const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
   const puntCaught =
@@ -746,7 +749,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             : scramble && qb
               ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
               : null;
-  const endTick = end && 't' in end ? tickOf(end.t) : null;
+  // A muff is when the boot comes down, as its flight has it.
+  const endTick = muff && bootDown !== null ? bootDown : end && 't' in end ? tickOf(end.t) : null;
   /** How a punt return ends. */
   const returnEnd = fielded ? end : undefined;
   const landTick =
@@ -2745,8 +2749,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           );
           plan.acts.push({ from: catchAt, to: catchAt + durationOf('catch', b), state: 'catch' });
           ret.finish(plan, b);
-        } else if (fair) {
-          // Under it, the wave, the catch.
+        } else if (fair || muff) {
+          // Under it, the wave, the catch; muffed, it is off his hands as he goes to catch it
+          // (and the loose ball is planned after, planFumble).
           const catchAt = down - ballMoment('catch', b, true);
           const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
           plan.legs.push(
@@ -2755,16 +2760,18 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             { end: catchAt, to: lands, face: watch },
             { end: ticks, face: watch },
           );
-          plan.acts.push(
-            { from: catchAt - FAIR_WAVE, to: catchAt - 6, state: 'fairCatch' },
-            { from: catchAt, to: catchAt + durationOf('catch', b), state: 'catch' },
-            {
-              from: catchAt + durationOf('catch', b),
-              to: whistle + 30,
-              state: 'takeSnap',
-              frame: 2,
-            },
-          );
+          if (muff) plan.acts.push({ from: catchAt, to: down + 4, state: 'catch' });
+          else
+            plan.acts.push(
+              { from: catchAt - FAIR_WAVE, to: catchAt - 6, state: 'fairCatch' },
+              { from: catchAt, to: catchAt + durationOf('catch', b), state: 'catch' },
+              {
+                from: catchAt + durationOf('catch', b),
+                to: whistle + 30,
+                state: 'takeSnap',
+                frame: 2,
+              },
+            );
         } else {
           // He lets it go: off to the side of where it comes down, out of its way.
           const clear: Point = add(lands, [3, (d.at[1] >= lands[1] ? 1 : -1) * 3]);
@@ -3337,7 +3344,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     // It comes out the tick after the hit: the carrier has it as he is hit.
     holds.push({ from: endTick + 1, kind: 'air', flight: 'loose', a: from, b: fumble.lands });
     holds.push({ from: endTick + 1 + lands, kind: 'ground', at: fumble.lands });
-    say(endTick, 'fumble', 'fumble');
+    say(endTick, 'fumble', muff ? `muffed by ${muff.by}` : 'fumble');
     if (fumble.by) {
       holds.push({ from: fumbleHeld, kind: 'held', id: fumble.by });
       say(fumbleHeld, 'recovered', `${runBack ? 'scooped up' : 'recovered'} by ${fumble.by}`);

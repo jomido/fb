@@ -400,8 +400,8 @@ its own formation, beats and poses:
 - [x] Fumbles the defense falls on (2026-12-15: build v37)
 - [x] Fumbles returned (2026-12-15: build v38)
 - [x] Kick returners stripped on the return (2026-12-15: build v39)
-- [ ] Muffs (punts and kickoffs, about 50 in 2023): no hit, the ball off
-      the returner's hands
+- [x] Muffed punts (2026-12-15: build v40)
+- [ ] Muffed kickoffs, and muffs picked up and run on or tackled
 
 ## Progress log
 
@@ -1229,3 +1229,17 @@ its own formation, beats and poses:
   45,699 downs drawn (99.3%), clean 94.2%. Lab: punt-return-fumble.
   Contract gains a punt return stripped and kept, a kickoff return
   stripped and lost. Build v39.
+- 2026-12-15: muffed punts. Evidence: a punt its returner fumbled, nobody
+  forced, not run back, fair caught or tackled (`_muffed`) is a `muff`
+  beat (a new end, on both sides), then the fumble kept, lost or out of
+  bounds; one picked up and run on or tackled still waits, as do kickoff
+  muffs. Completion (`complete_muff`): the punt as if fair caught, then
+  off his hands MUFF_BOUNCE (2 to 5 yd), fallen on by the record's man,
+  else the returner (kept) or the nearer gunner (lost); a gunner, his
+  vise or the returner is timed to it as a tackler (KICK_CLOSE), the
+  shield trails, the rush is jogging back from the punter at MUFF_JOG.
+  Client: the returner waits under it and it comes loose there; the
+  fumble machinery does the rest. Sweep: all 67 kick fumbles drawn within
+  the rules. 2023: 45,740 downs drawn (99.4%), clean 94.2%. Lab:
+  punt-muff. Contract gains a muff lost and a muff kept by a teammate.
+  Build v40.

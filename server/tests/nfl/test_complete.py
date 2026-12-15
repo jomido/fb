@@ -25,6 +25,7 @@ from fb.nfl.call import (
     Look,
     Man,
     Moment,
+    Muff,
     OutOfBounds,
     PartialBeat,
     PartialCall,
@@ -796,6 +797,28 @@ def test_a_returner_stripped_on_his_return_is_drawn_as_a_fumble_on_a_run() -> No
     assert loose.t > tackle.t and length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
     # The record's time after the hit is the scramble for it, up to KICK_SCRAMBLE.
     assert loose.t - tackle.t <= KICK_SCRAMBLE + 0.01
+
+
+def test_a_muffed_punt_comes_off_his_hands_and_is_fallen_on() -> None:
+    muff = beat("muff", who=["pr"])
+    for how, who in ((None, ["pr"]), ("lost", ["cv"]), ("lost", []), ("outOfBounds", [])):
+        p = returned(beat("fumble", who=who, how=how), length=11.0)
+        p = p.model_copy(update={"beats": [p.beats[0], muff, p.beats[2]]})
+        call = done(p)
+        assert [b.kind for b in call.beats] == ["punt", "muff", "fumble"]
+        kicked = next(b for b in call.beats if isinstance(b, Punt))
+        muffed = next(b for b in call.beats if isinstance(b, Muff))
+        loose = next(b for b in call.beats if isinstance(b, Fumble))
+        assert muffed.by == "PR" and muffed.at == kicked.at and loose.t > muffed.t
+        if how == "outOfBounds":
+            assert loose.by is None and abs(loose.lands[1]) > 26
+        else:
+            assert 2.0 <= math.dist(loose.lands, muffed.at) <= 5.0 + 1e-6
+            want = slot_of(p, "cv") if who == ["cv"] else "PR" if how is None else None
+            assert loose.by == want if want else loose.by in ("G", "G2")
+        assert length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
+        word = {None: "kept", "lost": "lost", "outOfBounds": "out of bounds"}[how]
+        assert call.title == f"punt: muffed, {word}"
 
 
 def kicked_off(*after: PartialBeat, x: float | None = 65.0, **over: Any) -> PartialCall:

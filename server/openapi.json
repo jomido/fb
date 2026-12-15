@@ -1491,6 +1491,46 @@
         "title": "Moment",
         "type": "object"
       },
+      "Muff": {
+        "description": "The kick comes down at `at` at `t` onto the returner `by`, and off his hands: a\n`fumble` follows (where it bounces, who falls on it).",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "muff",
+            "default": "muff",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "at"
+        ],
+        "title": "Muff",
+        "type": "object"
+      },
       "Offense": {
         "properties": {
           "formation": {
@@ -1650,6 +1690,7 @@
               "kickoff",
               "fielded",
               "fairCatch",
+              "muff",
               "dead",
               "fumble",
               "foul"
@@ -2084,6 +2125,7 @@
                   "interception": "#/components/schemas/Interception",
                   "kickoff": "#/components/schemas/Kickoff",
                   "kneel": "#/components/schemas/Kneel",
+                  "muff": "#/components/schemas/Muff",
                   "outOfBounds": "#/components/schemas/OutOfBounds",
                   "pressure": "#/components/schemas/Pressure",
                   "punt": "#/components/schemas/Punt",
@@ -2150,6 +2192,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/FairCatch"
+                },
+                {
+                  "$ref": "#/components/schemas/Muff"
                 },
                 {
                   "$ref": "#/components/schemas/Dead"

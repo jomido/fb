@@ -129,14 +129,15 @@ describe('the beats are where and when the record says', () => {
     }
   });
 
-  it('a fumble comes out on the hit, and is fallen on, or out, by the whistle', () => {
+  it('a fumble comes out on the hit (or a muff), and is fallen on, or out, by the whistle', () => {
     const fumbles = EXAMPLES.filter((c) => beatOf(c, 'fumble'));
     expect(fumbles.length).toBeGreaterThanOrEqual(4);
     for (const c of fumbles) {
       const f = beatOf(c, 'fumble')!;
       const s = stripOf(c.id);
       const hit = c.beats.find(
-        (b) => b.kind === 'tackle' || b.kind === 'sack' || b.kind === 'outOfBounds',
+        (b) =>
+          b.kind === 'tackle' || b.kind === 'sack' || b.kind === 'outOfBounds' || b.kind === 'muff',
       )!;
       expect(sample(s, tickOf(hit.t) + 2).ball.holder, c.id).toBeNull();
       const back = c.beats
