@@ -336,7 +336,8 @@ def _fumbled_snap(row: Row, p: Play) -> bool:
 def _muffed(row: Row, p: Play) -> bool:
     """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, it
     was not fair caught, and either nothing came after but the scramble for it, or the
-    record says he muffed it and he picked it up himself and ran on (`_picked_up`)."""
+    record says he muffed it and he picked it up himself and ran on (`_picked_up`), or the
+    kicking team fell on it and was touched down there (`_touched_down`)."""
     returner = _ids(row, "punt_returner")
     return bool(
         p.play_type == "punt"
@@ -347,7 +348,21 @@ def _muffed(row: Row, p: Play) -> bool:
         and (
             (not float(row.get("return_yards") or 0) and not _ids(row, *TACKLERS))
             or _picked_up(row)
+            or _touched_down(row)
         )
+    )
+
+
+def _touched_down(row: Row) -> bool:
+    """A muff (the record's text says so) the kicking team fell on and was touched down where
+    he lay: the record names a tackler, but the recovery went nowhere. One it scored waits."""
+    return bool(
+        row.get("fb_muff")
+        and row.get("fumble_lost")
+        and row.get("fumble_recovery_1_team") == row.get("posteam")
+        and abs(float(row.get("fumble_recovery_1_yards") or 0)) <= MOVED
+        and not row.get("touchdown")
+        and not row.get("fumble_out_of_bounds")
     )
 
 
@@ -400,8 +415,8 @@ def _loose(row: Row, p: Play) -> Loose | None:
         return None
     if _ids(row, "fumbled_1") != holder:
         return None
-    if row.get("fumble_out_of_bounds"):  # driven out with it; a sacked passer is not (later)
-        return None if p.sack or lost else "outOfBounds"
+    if row.get("fumble_out_of_bounds"):  # driven out with it, or a sacked passer's rolling out
+        return None if lost else "outOfBounds"
     moved = abs(float(row.get("fumble_recovery_1_yards") or 0))
     if not _ids(row, "fumble_recovery_1"):
         return None

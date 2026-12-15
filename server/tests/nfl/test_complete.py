@@ -152,6 +152,18 @@ def test_a_fumble_kept_comes_loose_on_the_hit_and_is_fallen_on_or_goes_out() -> 
     assert "beats.fumble.how" in out.facts
 
 
+def test_a_sacked_passer_whose_fumble_goes_out_was_flushed_toward_that_sideline() -> None:
+    sacked = partial(beat("sack", who=["de2"], at=Spot(x=-8)), beat("fumble", how="outOfBounds"),
+                     players=ALL_22, dropback=True, hash=3.1, length=6.3)  # fmt: skip
+    call = done(sacked)
+    sack = next(b for b in call.beats if isinstance(b, Sack))
+    gone = next(b for b in call.beats if isinstance(b, Fumble))
+    assert call.qb is not None and call.qb.out == sack.at  # he carries it out to the sack
+    side = 1 if gone.lands[1] > 0 else -1
+    assert sack.at[1] * side > 0 and abs(gone.lands[1] - sack.at[1]) < 8  # a short way out
+    assert gone.t - sack.t < 2.0 and length(call) <= 6.3 + 0.5  # in the record's time
+
+
 def test_a_fumble_run_back_is_scooped_up_off_the_hit_and_returned_to_the_record_end() -> None:
     def returned(end: PartialBeat) -> PartialCall:
         hit = beat("tackle", who=["mlb"], at=Spot(x=6, lane="right"))

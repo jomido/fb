@@ -131,6 +131,7 @@ GAP = 1.4  # yards between the two men in a block (choreo.ts GAP)
 ENGAGE_BLOCK = 14  # ticks at least from the snap to a run block (choreo.ts engagement)
 PASS_SHED = 0.9  # seconds after a catch a pass rusher a protector has is free
 ENGAGE_TIP = 24  # ticks a won bout takes to tip before he is let go (choreo.ts resultOf)
+FREED_AT = 1.0  # seconds from the snap: a blocked rusher is free of his man no sooner
 TACKLE_LEAD = 0.5  # seconds at least a freed tackler has to get to the tackle (choreo.ts)
 TACKLE_PACE = 0.9  # ...at this share of his top speed
 ROLL_WIDE = 5.5  # yards: a throw out of the pocket rolls out this far at most...
@@ -199,6 +200,7 @@ KICKOFF_SKY_SPEED = 15.0  # ball.ts FLIGHTS.skyKick: a kickoff fair caught was k
 KICKOFF_DEEP = 2.0  # yards: the returner waits this far into the field from his goal line
 COVER_GO = 0.25  # seconds before the kick the kicking team sets off in stride
 FUMBLE_AFTER = 1.0  # seconds from the hit to a fumble fallen on, when the record times it
+SQUIRT = 6.0  # yards short of the sideline a flushed passer is sacked, his fumble going out
 FUMBLE_BOUNCE = (1.8, 2.6)  # yards a loose ball bounces, clear of the men going down
 FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has it
 FUMBLE_PACE = 0.85  # the share of top speed a teammate gets to it at (choreo.ts recover)
@@ -2028,6 +2030,9 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     x, y = hit.at
     if loose.how == "outOfBounds":  # it squirts out ahead of him, over the sideline
         side = 1 if y > -hash_ else -1
+        if isinstance(hit, Sack) and call.qb is not None:
+            call, hit = _flushed(call, hit, side, notes)
+            x, y = hit.at
         lands = (x + rng.uniform(0.5, far), side * (room(side, hash_) + 1.0))
     else:  # any way, off the pile; back in from a sideline
         way, r = rng.uniform(0, 2 * math.pi), rng.uniform(near, far)
@@ -2104,6 +2109,33 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
             facts.append(f"beats.{back.kind}.by")
     call = call.model_copy(update={"beats": beats, "facts": sorted(set(facts))})
     return Completed(call=call, people=done.people, notes=notes)
+
+
+def _flushed(call: PlayCall, sack: Sack, side: int, notes: list[str]) -> tuple[PlayCall, Sack]:
+    """A sacked passer whose fumble goes out of bounds was flushed toward that sideline: he
+    runs it out from his set (choreo.ts: `Drop.out`, carrying it to the sack) and is sacked
+    SQUIRT short of it, so the ball has a short way to go. The sack waits until he and the
+    sacker (flat out, or freed of his man and running at TACKLE_PACE) can be there."""
+    assert call.qb is not None
+    at = (sack.at[0], side * (room(side, call.situation.hash) - SQUIRT))
+    men = {a.slot: a for a in [*call.offense.players, *call.defense.players]}
+    passer, sacker = men["QB"], men[sack.by]
+    pace = (sacker.speed or SPEED.get(sacker.pos, 7.0)) * TACKLE_PACE
+    blocked = any(getattr(j, "on", None) == sack.by for j in call.assignments.values())
+    ready = max(
+        call.qb.t + dist(call.qb.set, at) / min(ROLL_PACE, passer.speed or ROLL_PACE),
+        (FREED_AT if blocked else 0.0) + dist(sacker.at, at) / pace + 0.25,
+    )
+    t = max(sack.t, ready)
+    if t > sack.t + ON_TIME:
+        notes.append(
+            f"flushed to the sideline, the sack needs {t:.1f}s; the record has {sack.t:.1f}s"
+        )
+    moved = sack.model_copy(update={"t": round(t, 2), "at": r2(at)})
+    beats = [moved if b is sack else b for b in call.beats]
+    qb = call.qb.model_copy(update={"out": r2(at)})
+    facts = [f for f in call.facts if t == sack.t or f != "beats.sack.t"]
+    return call.model_copy(update={"beats": beats, "qb": qb, "facts": facts}), moved
 
 
 def _at_the_muff(call: PlayCall, slot: str, kicked: Punt, catch_t: float) -> Point:

@@ -977,7 +977,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const winner: 'blocker' | 'rusher' | null =
         sacker || tackles || presser ? 'rusher' : pancake && !held ? 'blocker' : null;
       let release = sacker
-        ? tickOf(sack.t) - 45
+        ? tickOf(sack.t) - Math.max(45, reachIn(rusher, e.dSpot))
         : held
           ? grab!
           : presser
@@ -1561,8 +1561,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const k = tickOf(sack.t);
         plan.legs.push({ end: set, to: qbSet, face: 'E' });
         plan.acts.push({ from: after, to: set, state: 'drop' });
-        plan.legs.push(...pocket(qbSet, sack.at, set, k));
-        plan.acts.push({ from: set, to: k, state: 'pocket' });
+        if (call.qb?.out) {
+          // Flushed: he runs it out toward the sideline and is caught there.
+          plan.legs.push({ end: k, to: sack.at, face: 'travel', ball: true });
+          plan.acts.push({ from: set, to: k, state: 'carry' });
+        } else {
+          plan.legs.push(...pocket(qbSet, sack.at, set, k));
+          plan.acts.push({ from: set, to: k, state: 'pocket' });
+        }
         finish(plan, b);
       } else if (scramble && carrier) {
         const set = call.qb ? tickOf(call.qb.t) : after + 30;
@@ -1703,6 +1709,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
               end: whistle,
               follow: { at: () => pass.at, speed: 3, near: 8 },
               face: { toward: () => pass.at },
+            });
+          } else if (sack && r.release + 30 < whistle) {
+            // Beaten on a sack: back to his feet, and after the passer.
+            plan.legs.push({ end: r.release + 30, face: 'E' });
+            plan.legs.push({
+              end: whistle,
+              follow: { at: () => sack.at, speed: 4, near: 3 },
+              face: { toward: () => sack.at },
             });
           }
         } else {

@@ -1387,3 +1387,19 @@ its own formation, beats and poses:
   fumbles. The test game's two kicks the kicking team gets back are onside
   kicks now; `pbp_rows(undrawn=True)` keeps the deep kicks, for the field's
   handling of a down with no call.
+- 2026-12-15: fumbles, first pass. Of 118 fumble skips in 2023 and 2019:
+  two-fumble chains 24 (19 shapes), handoffs and direct snaps gone wrong 18,
+  sack fumbles out of bounds 15, punt muffs the kicking team fell on 13,
+  others in ones and twos. Done here: a muff the kicking team fell on and
+  was touched down where he lay (`_touched_down`; one it scored waits); a
+  sacked passer's fumble out of bounds: he was flushed toward that
+  sideline, carrying it out (`Drop.out`, choreo.ts), sacked SQUIRT (6 yd)
+  short of it, the sack late enough for him and the sacker
+  (`complete._flushed`, FREED_AT); choreo.ts lets a blocked sacker go in
+  time to get there (reachIn), and a beaten protector goes after the
+  passer. The contract's glued rule counts the sacker as a tackler. All 26
+  newly drawn within the rules; 400 passes as before. Contract gains a sack
+  fumble out of bounds and a muff fallen on. Proposed games that play in
+  full: 2023 62 to 65 of 93, 2019 54 to 57 of 84. Next: a bobbled snap
+  before any play (a handoff, a punt, a sack), then exchanges gone wrong.
+  Build v49.

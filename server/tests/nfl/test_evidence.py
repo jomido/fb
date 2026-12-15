@@ -218,6 +218,11 @@ def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
     scored = of(**back, return_touchdown=1.0, yardline_100=60.0)
     assert kinds(scored) == ["handoff", "tackle", "fumble", "touchdown"]
     assert scored.beats[3].at and scored.beats[3].at.x == -40.0
+    # A sacked passer's, rolling out of bounds: the sack, then the fumble going out.
+    sacked = of(play_type="pass", play_type_nfl="SACK", sack=1.0, sack_player_id=DE,
+                passer_player_id=QB, yards_gained=-7.0, fumble=1.0, fumbled_1_player_id=QB,
+                fumble_out_of_bounds=1.0)  # fmt: skip
+    assert kinds(sacked) == ["sack", "fumble"] and sacked.beats[1].how == "outOfBounds"
     # Run on by the offense, picked up and moved, or fumbled by someone else: later.
     moved = row(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=8.0)
     assert partial(moved, ROSTER) == Skip("fumble")
@@ -405,6 +410,15 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
                fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
                solo_tackle_1_player_id=WR)  # fmt: skip
     assert partial(gone, ROSTER) == Skip("fumble lost")
+    # The kicking team falls on it and is touched down where he lies: the muff fallen on,
+    # lost. One it scores waits.
+    touched = punted(**muff, fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
+                     fumble_recovery_1_team="LV", solo_tackle_1_player_id=CB)  # fmt: skip
+    assert kinds(touched) == ["punt", "muff", "fumble"] and touched.beats[2].how == "lost"
+    scored = row(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
+                 fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
+                 fumble_recovery_1_team="LV", touchdown=1.0)  # fmt: skip
+    assert partial(scored, ROSTER) == Skip("fumble lost")
 
 
 def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:

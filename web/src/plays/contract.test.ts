@@ -84,14 +84,17 @@ describe('calls the server completed', () => {
     );
     expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
 
-    // Nobody but a tackler stays on a running carrier: whoever catches him would tackle him.
+    // Nobody but a tackler (or the sacker) stays on a running carrier: whoever catches him would
+    // tackle him.
     const holder = s.ball.map((b) => b.holder).findLast((h) => h !== null);
     // From when he last took it (a center may snap it, then fall on a fumble).
     const from = holder
       ? s.ball.findLastIndex((b, i) => b.holder === holder && s.ball[i - 1]?.holder !== holder)
       : -1;
     const run = s.tracks.find((t) => t.actor.id === holder);
-    const tacklers = call.beats.flatMap((b) => (b.kind === 'tackle' ? b.by : []));
+    const tacklers = call.beats.flatMap((b) =>
+      b.kind === 'tackle' ? b.by : b.kind === 'sack' ? [b.by] : [],
+    );
     if (run && run.actor.kind === 'player' && from >= 0) {
       const team = run.actor.team;
       const ran = (i: number) => run.poses[i]!;
