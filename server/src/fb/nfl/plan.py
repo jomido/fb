@@ -57,7 +57,12 @@ def _next_spot(p: PartialCall, call: PlayCall) -> float | None:
     if isinstance(end, Touchdown | Attempt | FairCatch | Dead):
         return None
     loose = next((b for b in call.beats if isinstance(b, Fumble)), None)
-    if loose is not None:  # where it was fallen on, or the side it went out
+    back = next((b for b in call.beats if b.kind in PLAY_ENDS and b is not end), None)
+    if loose is not None and back is not None:  # run back: where the return ended
+        end = back
+        if isinstance(end, Touchdown):
+            return None
+    elif loose is not None:  # where it was fallen on, or the side it went out
         y = loose.lands[1]
         if loose.by is None:
             return HASH if y > 0 else -HASH

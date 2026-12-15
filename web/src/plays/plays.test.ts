@@ -139,6 +139,22 @@ describe('the beats are where and when the record says', () => {
         (b) => b.kind === 'tackle' || b.kind === 'sack' || b.kind === 'outOfBounds',
       )!;
       expect(sample(s, tickOf(hit.t) + 2).ball.holder, c.id).toBeNull();
+      const back = c.beats
+        .slice(c.beats.indexOf(f))
+        .find((b) => b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown');
+      if (back && 'at' in back) {
+        // Run back: scooped up, and his to where the record ends it.
+        expect(s.whistle, c.id).toBe(tickOf(back.t) + (back.kind === 'tackle' ? 12 : 6));
+        const at = sample(s, tickOf(back.t)).ball;
+        expect(at.holder, c.id).toBe(f.by);
+        expect(Math.hypot(at.x - back.at[0], at.y - back.at[1]), c.id).toBeLessThan(0.5);
+        if (back.kind === 'tackle') {
+          const p = trackOf(s, back.by[0]!).poses[tickOf(back.t)]!;
+          expect(Math.hypot(p.x - at.x, p.y - at.y), c.id).toBeLessThan(1.2);
+          expect(p.state, c.id).toBe('tackle');
+        }
+        continue;
+      }
       expect(s.whistle, c.id).toBe(tickOf(f.t) + 12);
       const at = sample(s, s.whistle).ball;
       expect(at.holder, c.id).toBe(f.by ?? null);

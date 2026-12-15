@@ -112,12 +112,17 @@ describe('calls the server completed', () => {
       expect(glued).toEqual([]);
     }
 
-    // A fumble fallen on is his by the whistle, where it came to rest.
+    // A fumble fallen on is his by the whistle, where it came to rest; run back, where the
+    // return ends (a step on, over a line).
     const fumble = beatOf(call, 'fumble');
     if (fumble?.by) {
+      const back = call.beats
+        .slice(call.beats.indexOf(fumble))
+        .find((b) => b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown');
       const at = s.ball[s.whistle - 1]!;
+      const spot = back && 'at' in back ? back.at : fumble.lands;
       expect(at.holder).toBe(fumble.by);
-      expect(Math.hypot(at.x - fumble.lands[0], at.y - fumble.lands[1])).toBeLessThan(0.5);
+      expect(Math.hypot(at.x - spot[0], at.y - spot[1])).toBeLessThan(back ? 1.2 : 0.5);
     }
 
     // Teammates keep their own space (crowd.ts); a brush in passing is all.

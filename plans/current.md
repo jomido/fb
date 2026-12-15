@@ -393,12 +393,13 @@ its own formation, beats and poses:
 ### Later
 
 - [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
-      fumble returns, safeties, onside kicks and squibs (43 in 2023, a
+      safeties, onside kicks and squibs (43 in 2023, a
       kickoff under `evidence.SHORT_KICK`), free kicks
 - [x] Fumbles the offense keeps (recovered, or out of bounds)
       (2026-12-15: build v36)
 - [x] Fumbles the defense falls on (2026-12-15: build v37)
-- [ ] Fumbles returned (93 in 2023, some for touchdowns), and muffs
+- [x] Fumbles returned (2026-12-15: build v38)
+- [ ] Muffs (punts and kickoffs)
 
 ## Progress log
 
@@ -1185,3 +1186,25 @@ its own formation, beats and poses:
   choreography). 2023: 45,633 downs drawn (99.2%), clean 94.4%; 202 noted
   as fallen on later than the record's second; laterals counted 79 (lost
   fumbles with a lateral now reach that check). Lab: fumble-lost. Build v37.
+- 2026-12-15: fumbles the defense runs back. Evidence draws a lost fumble
+  run back (further than MOVED, or for a touchdown) as the hit, the
+  fumble `how="lost"`, then an end of its own: a tackle by the offense's
+  tacklers (`_ids_by`, by the record's team columns), out of bounds, or a
+  touchdown; `problems` on both sides allows one end after a fumble.
+  Completion: `complete_return` (as kicks) from where it lands, the
+  offense the coverage; a fumble return runs at no less than
+  RETURN_SLOWEST of a carrier's pace (the rest of the record's time is
+  dead, noted); the scoop is timed FUMBLE_SCOOP later than a fall; a
+  defender is timed from his zone, a pass protector from his set
+  (`_at_the_hit`). Client: the returner, early, comes on to it no sooner
+  than lets him run it back at RETURN_PACE; `chaseBack`: named tacklers
+  take an angle from him to where the record has him down; the rest of
+  the offense goes round the ball till he has it, then trails him (a mark
+  behind him, so one he runs at comes round), and one he passes clear of
+  the pile dives and misses (MISS_*); his side escorts ahead. Chasers
+  read him without depending on him and are drawn again after him. Sweep:
+  all 196 kept and 227 of 233 lost draw within the rules (the rest are
+  the plain down's crowding and speed, and one late rusher). 2023: 45,672
+  downs drawn (99.3%), clean 94.3%. Lab: fumble-return,
+  fumble-scoop-score. Contract gains a run returned and a sack scooped
+  and scored. Build v38.

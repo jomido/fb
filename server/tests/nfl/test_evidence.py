@@ -137,7 +137,7 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
 
-def test_a_fumble_fallen_on_by_either_side_is_drawn_and_one_returned_waits() -> None:
+def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
     run = {"rusher_player_id": RB, "yards_gained": 4.0, "fumble": 1.0, "fumbled_1_player_id": RB,
            "forced_fumble_player_1_player_id": LB, "solo_tackle_1_player_id": CB}  # fmt: skip
     p = of(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=1.0)
@@ -150,10 +150,20 @@ def test_a_fumble_fallen_on_by_either_side_is_drawn_and_one_returned_waits() -> 
     lost = of(**run, fumble_lost=1.0, fumble_recovery_1_player_id=CB)
     assert kinds(lost) == ["handoff", "tackle", "fumble"]
     assert lost.beats[2].who == [CB] and lost.beats[2].how == "lost"
-    # Returned, picked up and run on, or fumbled by someone else: later.
-    returned = row(**run, fumble_lost=1.0, fumble_recovery_1_player_id=LB,
-                   fumble_recovery_1_yards=12.0)  # fmt: skip
-    assert partial(returned, ROSTER) == Skip("fumble returned")
+    # Run back: from the hit the other way, to a tackle by the offense, or a touchdown.
+    back = {**run, "fumble_lost": 1.0, "fumble_recovery_1_player_id": LB,
+            "fumble_recovery_1_yards": 12.0, "fumble_recovery_1_team": "CHI",
+            "solo_tackle_1_team": "CHI"}  # fmt: skip
+    returned = of(**back, assist_tackle_1_player_id=WR, assist_tackle_1_team="LV")
+    assert kinds(returned) == ["handoff", "tackle", "fumble", "tackle"]
+    assert returned.beats[1].who == [LB, CB]  # the return's tackler is not the hit's
+    assert returned.beats[2].who == [LB] and returned.beats[2].how == "lost"
+    end = returned.beats[3]
+    assert end.who == [WR] and end.at and end.at.x == 4.0 - 12.0
+    scored = of(**back, return_touchdown=1.0, yardline_100=60.0)
+    assert kinds(scored) == ["handoff", "tackle", "fumble", "touchdown"]
+    assert scored.beats[3].at and scored.beats[3].at.x == -40.0
+    # Run on by the offense, picked up and moved, or fumbled by someone else: later.
     moved = row(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=8.0)
     assert partial(moved, ROSTER) == Skip("fumble")
     other = row(**run | {"fumbled_1_player_id": QB}, fumble_recovery_1_player_id=RB)

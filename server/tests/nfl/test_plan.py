@@ -70,6 +70,16 @@ def test_after_a_fumble_kept_the_ball_is_where_it_was_fallen_on_or_went_out() ->
     )
 
 
+def test_after_a_fumble_run_back_the_ball_is_where_the_return_ended() -> None:
+    loose = RUN | {"fumble": 1.0, "fumbled_1_player_id": RB, "fumble_lost": 1.0,
+                   "fumble_recovery_1_player_id": LB, "fumble_recovery_1_team": "CHI",
+                   "fumble_recovery_1_yards": 15.0, "solo_tackle_1_team": "CHI"}  # fmt: skip
+    lost, after = plan(row(**loose), row(**RUN, posteam="CHI", defteam="LV"))
+    back = [b for b in call(lost).beats if isinstance(b, Tackle)][-1]
+    want = max(-HASH, min(HASH, call(lost).situation.hash + back.at[1]))
+    assert call(after).situation.hash == pytest.approx(-want, abs=0.01)  # seen from CHI
+
+
 def test_a_change_of_possession_sees_the_spot_from_the_other_side() -> None:
     _, theirs = plan(row(**OUT_RIGHT), row(**RUN, posteam="CHI", defteam="LV"))
     assert call(theirs).situation.hash == -HASH

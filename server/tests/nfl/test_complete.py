@@ -147,6 +147,28 @@ def test_a_fumble_kept_comes_loose_on_the_hit_and_is_fallen_on_or_goes_out() -> 
     assert "beats.fumble.how" in out.facts
 
 
+def test_a_fumble_run_back_is_scooped_up_off_the_hit_and_returned_to_the_record_end() -> None:
+    def returned(end: PartialBeat) -> PartialCall:
+        hit = beat("tackle", who=["mlb"], at=Spot(x=6, lane="right"))
+        loose = beat("fumble", who=["cb1"], how="lost")
+        return partial(beat("handoff", who=["rb"]), hit, loose, end, players=ALL_22,
+                       dropback=False, gap="tackle", length=9.0)  # fmt: skip
+
+    p = returned(beat("tackle", who=["c"], at=Spot(x=-6)))
+    call = done(p)
+    assert [b.kind for b in call.beats] == ["handoff", "tackle", "fumble", "tackle"]
+    hit, back = [b for b in call.beats if isinstance(b, Tackle)]
+    loose = next(b for b in call.beats if isinstance(b, Fumble))
+    assert loose.by == slot_of(p, "cb1") and back.by == [slot_of(p, "c")]
+    assert back.at[0] == -6 and hit.t < loose.t < back.t
+    assert length(call) == pytest.approx(9.0)  # the return, not the hit, takes the record's
+    assert {"beats.fumble", "beats.tackle.at.0", "beats.tackle.by"} <= set(call.facts)
+    scored = done(returned(beat("touchdown", at=Spot(x=-40))))
+    assert [b.kind for b in scored.beats][-2:] == ["fumble", "touchdown"]
+    td = next(b for b in scored.beats if isinstance(b, Touchdown))
+    assert td.at[0] < -scored.situation.yardline  # in the offense's own end zone
+
+
 def pancakes(call: PlayCall) -> list[str]:
     return [s for s, j in call.assignments.items() if isinstance(j, Block) and j.finish]
 

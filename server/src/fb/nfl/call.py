@@ -546,7 +546,11 @@ def problems(call: PlayCall) -> list[str]:
         for w in who if isinstance(who, list) else [who] if who else []:
             if w not in known:
                 out.append(f"{b.kind} names unknown {w}")
-    ends = [b for b in call.beats if b.kind in ENDS]
+    # A fumble returned: the hit ends the run, and the return has an end of its own after it.
+    loose = next((i for i, b in enumerate(call.beats) if b.kind == "fumble"), len(call.beats))
+    ends = [b for b in call.beats[:loose] if b.kind in ENDS]
+    if len([b for b in call.beats[loose:] if b.kind in ENDS]) > 1:
+        out.append("a fumble is run back to more than one end")
     dead = any(isinstance(b, Foul) and b.dead for b in call.beats)
     if len(ends) != 1 and not dead:
         out.append("a play needs exactly one way to end")

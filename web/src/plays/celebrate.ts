@@ -1,5 +1,5 @@
 /**
- * A down the field cannot draw yet (a fumble returned, a lateral...): the players of the last down it
+ * A down the field cannot draw yet (a muff, a lateral...): the players of the last down it
  * drew, back where they were set, celebrating in place while the ball is live. It stands
  * out on purpose: the field is marking a play, not showing it.
  *

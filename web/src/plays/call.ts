@@ -317,7 +317,10 @@ export const problems = (call: PlayCall): string[] => {
     for (const w of Array.isArray(who) ? who : who ? [who] : [])
       if (!known.has(w)) out.push(`${b.kind} names unknown ${w}`);
   }
-  const ends = call.beats.filter((b) =>
+  // A fumble returned: the hit ends the run, and the return has an end of its own after it.
+  const loose = call.beats.findIndex((b) => b.kind === 'fumble');
+  const before = loose < 0 ? call.beats : call.beats.slice(0, loose);
+  const isEnd = (b: Beat): boolean =>
     [
       'tackle',
       'outOfBounds',
@@ -329,8 +332,10 @@ export const problems = (call: PlayCall): string[] => {
       'attempt',
       'fairCatch',
       'dead',
-    ].includes(b.kind),
-  );
+    ].includes(b.kind);
+  const ends = before.filter(isEnd);
+  if (loose >= 0 && call.beats.slice(loose).filter(isEnd).length > 1)
+    out.push('a fumble is run back to more than one end');
   const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);
   if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
   for (const f of call.feats ?? []) {

@@ -184,7 +184,10 @@ FUMBLE_AFTER = 1.0  # seconds from the hit to a fumble fallen on, when the recor
 FUMBLE_BOUNCE = (1.8, 2.6)  # yards a loose ball bounces, clear of the men going down
 FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has it
 FUMBLE_PACE = 0.85  # the share of top speed a teammate gets to it at (choreo.ts recover)
+FUMBLE_SCOOP = 0.5  # seconds more to scoop one up and run (choreo.ts takes it in at his pace)
 RETURN_CUT = 10.0  # yards: a punt return this long cuts once on the way
+RETURN_SLOWEST = 0.6  # a fumble return runs no slower than this share of a carrier's pace:
+# past it the record's time is the ball dead, not a walk
 COVER_PACE = 0.95  # on a return the coverage runs down flat out (choreo.ts cover): a margin
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
 NORM_WEIGHT = {
@@ -253,7 +256,10 @@ def length(call: PlayCall) -> float:
     if isinstance(end, FairCatch):
         return (caught_at(call) + WHISTLE_AFTER_FAIR) / HZ
     fumble = next((b for b in call.beats if isinstance(b, Fumble)), None)
-    if fumble is not None:  # the whistle comes once it is fallen on, or out
+    if fumble is not None:  # the whistle comes once it is fallen on, or out, or run back
+        back = next((b for b in call.beats[call.beats.index(fumble) :] if b.kind in ENDS), None)
+        if isinstance(back, Tackle | OutOfBounds | Touchdown):
+            return (ticks(back.t) + WHISTLE_AFTER.get(back.kind, 12)) / HZ
         return (ticks(fumble.t) + WHISTLE_AFTER.get("tackle", 12)) / HZ
     if isinstance(end, Attempt):
         return (
@@ -1727,12 +1733,17 @@ def _dead_how(b: PartialBeat | None) -> DeadHow | None:
 
 def _at_the_hit(call: PlayCall, slot: str) -> Point:
     """Where a man may be when the ball comes out, timing him to it: on the offense a
-    route's end, else a step on from his stance; a defender, in his stance (choreo.ts has
-    him fall on it once he is there)."""
+    route's end, a pass protector set back (choreo.ts engagement: 1.2 yd, drifting), else a
+    step on from his stance; a defender, at his zone, else in his stance
+    (choreo.ts has him fall on it once he is there, and run a return back at his own pace)."""
     a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == slot)
     job = call.assignments.get(slot)
     if isinstance(job, Route) and job.path:
         return (a.at[0] + job.path[-1][0], a.at[1] + job.path[-1][1])
+    if isinstance(job, Zone):
+        return job.at
+    if isinstance(job, Protect):
+        return (a.at[0] - 2.0, a.at[1])
     defense = any(p.slot == slot for p in call.defense.players)
     return a.at if defense else (a.at[0] + 1.0, a.at[1])
 
@@ -1742,13 +1753,17 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     or sack; out of bounds, he is driven out), FUMBLE_AFTER sooner than the record's
     whistle; then the ball bounces loose from there and is fallen on by the man the record
     names (else the carrier, or lost, the first man on him), or out of bounds just past him.
-    The record's length when he can get there in time."""
+    The record's length when he can get there in time. Run back (an end after the fumble), he
+    scoops it up and returns it as a kick is returned (`complete_return`), the offense the
+    coverage; the return, not the hit, takes the record's length."""
     loose = _beat(p, "fumble")
     assert loose is not None
+    at_loose = p.beats.index(loose)
+    returned = next((b for b in p.beats[at_loose:] if b.kind in ENDS), None)
     plain = p.model_copy(
         update={
-            "beats": [b for b in p.beats if b.kind != "fumble"],
-            "length": None if p.length is None else p.length - FUMBLE_AFTER,
+            "beats": [b for b in p.beats if b is not loose and b is not returned],
+            "length": None if p.length is None or returned is not None else p.length - FUMBLE_AFTER,
         }
     )
     done = complete(plain, styles, seed, spot)
@@ -1797,14 +1812,16 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
         else:
             did = "the tackler" if lost else "the carrier"
             notes.append(f"whoever fell on the fumble is not on the field: {did} did")
-    wait = bounce + FUMBLE_DIVE
+    takes = FUMBLE_DIVE + (FUMBLE_SCOOP if returned is not None else 0.0)
+    wait = bounce + takes
     if by is not None and by not in (carrier, first):
         there = _at_the_hit(call, by)
         a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == by)
         speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
-        wait = max(wait, dist(there, lands) / speed + FUMBLE_DIVE)
-    t = hit.t + max(wait, FUMBLE_AFTER if p.length is not None else wait)
-    if p.length is not None and wait > FUMBLE_AFTER + 1 / HZ:
+        wait = max(wait, dist(there, lands) / speed + takes)
+    timed_ = p.length is not None and returned is None
+    t = hit.t + max(wait, FUMBLE_AFTER if timed_ else wait)
+    if timed_ and wait > FUMBLE_AFTER + 1 / HZ:
         notes.append(f"the fumble is fallen on {wait:.1f}s after the hit; the record has 1.0s")
     fumble = Fumble(t=round(t, 2), lands=r2(lands), by=by)
     facts.append("beats.fumble.how" if by is None else "beats.fumble")
@@ -1812,6 +1829,17 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     beats = list(call.beats)
     at = next((i for i, b in enumerate(beats) if (timed(b) or 0) > fumble.t), len(beats))
     beats.insert(max(at, beats.index(hit) + 1), fumble)
+    if returned is not None and by is not None:
+        chasers = {a.slot: hit.t for a in call.offense.players if a.slot != carrier}
+        back = complete_return(
+            p.model_copy(update={"beats": [returned]}), rng, call.situation, lands,
+            fumble.t, by, chasers, call.offense.players, call.defense.players, done.people,
+            notes, RETURN_SLOWEST,
+        )  # fmt: skip
+        beats.insert(beats.index(fumble) + 1, back)
+        facts.append(f"beats.{back.kind}.at.0")
+        if returned.who and isinstance(back, Tackle):
+            facts.append(f"beats.{back.kind}.by")
     call = call.model_copy(update={"beats": beats, "facts": sorted(set(facts))})
     return Completed(call=call, people=done.people, notes=notes)
 
@@ -1920,12 +1948,14 @@ def complete_return(
     p: PartialCall, rng: random.Random, situation: Situation, catch: Point, catch_t: float,
     returner: str, go: Mapping[str, float], o_align: list[Alignment],
     d_align: list[Alignment], people: dict[str, str], notes: list[str],
+    slowest: float | None = None,
 ) -> Beat:  # fmt: skip
     """A kick return from the catch at `catch_t`: back toward the kicker the record's yards,
     to its tackle (by the record's tacklers, or the one or two of the coverage there first),
     out of bounds or a touchdown. The coverage, each away at his `go` (the rest never tackle
     unless the record says so), runs down to the catch (COVER_PACE), then closes flat out;
-    the run takes the record's length when they can make it."""
+    the run takes the record's length when they can make it, and with `slowest` no longer
+    than a run at that share of his pace (the rest is dead time) unless a tackler needs it."""
     hash_ = situation.hash
     end = next((b for b in p.beats if b.kind in ENDS), None)
     kind = end.kind if end else "tackle"
@@ -1970,8 +2000,12 @@ def complete_return(
     if p.length is not None and t > want:
         t = max(want, catch_t + run / (speed[returner] * CLOSE))
     t = max([t, *(ready(s) for s in by)])
+    latest = catch_t + run / (speed[returner] * CARRY * slowest) if slowest else math.inf
     if p.length is not None:
-        if want >= t - 1 / HZ:
+        if want > max(t, latest):
+            t = max(t, latest)
+            notes.append(f"the return is over at {t:.1f}s; the record has {want:.1f}s")
+        elif want >= t - 1 / HZ:
             t = want
         else:
             notes.append(f"the return runs {t:.1f}s to the {kind}; the record has {want:.1f}s")
