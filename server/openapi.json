@@ -786,7 +786,7 @@
         "type": "object"
       },
       "Fumble": {
-        "description": "The ball comes out as the carrier goes down (the play's tackle or sack) and bounces\nloose to `lands`, where `by` falls on it at `t`; with no `by` it bounces out of bounds\nthere. The whistle follows: it follows the end beat, and ends the play itself.",
+        "description": "The ball comes out as the carrier goes down (the play's tackle, sack or push out of\nbounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;\nwith no `by` it bounces out of bounds there. The whistle follows: it follows the end\nbeat, and ends the play itself.",
         "properties": {
           "by": {
             "anyOf": [
@@ -1619,6 +1619,10 @@
                   "outOfBounds",
                   "touchback"
                 ],
+                "type": "string"
+              },
+              {
+                "const": "lost",
                 "type": "string"
               },
               {

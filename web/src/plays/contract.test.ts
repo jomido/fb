@@ -112,6 +112,14 @@ describe('calls the server completed', () => {
       expect(glued).toEqual([]);
     }
 
+    // A fumble fallen on is his by the whistle, where it came to rest.
+    const fumble = beatOf(call, 'fumble');
+    if (fumble?.by) {
+      const at = s.ball[s.whistle - 1]!;
+      expect(at.holder).toBe(fumble.by);
+      expect(Math.hypot(at.x - fumble.lands[0], at.y - fumble.lands[1])).toBeLessThan(0.5);
+    }
+
     // Teammates keep their own space (crowd.ts); a brush in passing is all.
     const crowded = [...crowding(s, 0.7)].filter(([, ticks]) => ticks > CROWD_MAX);
     expect(crowded.map(([pair, ticks]) => `${pair} together ${ticks} ticks`)).toEqual([]);

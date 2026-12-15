@@ -526,12 +526,16 @@ const KICK_DRIFT = 1.2;
 
 /** Ticks from a fumble fallen on (or out) to the whistle (complete.py `length`). */
 const FUMBLE_AFTER = 12;
+/** He goes after a loose ball at this share of his top speed at most: room to be moved. */
+const FUMBLE_TOP = 0.85;
 /** He falls on a loose ball from this many ticks out: the dive's crouch and flight. */
 const FUMBLE_DIVE = 16;
 /** ...covering this much ground in it, yards. */
 const FUMBLE_REACH = 1.2;
 /** His dive passes this far from the man going down, yards, or he comes in from the side. */
-const FUMBLE_CLEAR = 1.0;
+const FUMBLE_CLEAR = 1.6;
+/** The man going for a loose ball is pinned (crowd.ts) from this long before his dive, ticks. */
+const FUMBLE_SETTLE = 14;
 /** A moment this long after the whistle or more was set by it (`whistle + 20`), ticks. */
 const WHISTLE_SET = 18;
 /** The rest go for a loose ball this many ticks after it comes out (and a few more). */
@@ -608,6 +612,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const fumbleTick = fumble ? tickOf(fumble.t) : null;
   /** When the man who falls on it has it: the fumble's tick, unless he is late (planSnap). */
   let fumbleHeld = fumbleTick;
+  /** Aims the man who falls on it again from where he was drawn when he went (planFumble). */
+  const recovery: { reaim: ((drawn: (id: string, t: number) => Point | null) => boolean) | null } =
+    { reaim: null };
   /** When each man leaves what he was doing for the loose ball (his struggle ends there). */
   const fumbleLeaves = new Map<string, number>();
   const holder = call.offense.players.find((p) => call.assignments[p.slot]?.kind === 'hold');
@@ -2791,46 +2798,63 @@ export const choreograph = (call: PlayCall): ActionStrip => {
    * else on his feet goes for it too, and is too late.
    */
   const planFumble = (f: NonNullable<typeof fumble>, hit: number, fTick: number): void => {
+    const hitAt: Point = end && 'at' in end ? end.at : f.lands;
     const carrierId = end?.kind === 'sack' ? qb?.slot : carrier?.id;
     if (f.by) {
       const plan = planOf(f.by);
       const build = alignOf(f.by).build;
       const self = f.by === carrierId;
       const go = leaveAt(plan, self ? Math.max(hit, fTick - FUMBLE_DIVE) : hit);
-      const from = plan.legs.findLast((l) => l.to)?.to ?? alignOf(f.by).at;
-      // He dives in from his own side, or round it if the man going down is in the way.
-      const way = unit(sub(f.lands, from));
-      const hitAt = end && 'at' in end ? end.at : f.lands;
-      const clear = (o: Point): number => {
-        const [d, u] = [sub(f.lands, o), sub(hitAt, o)];
-        const k = Math.max(
-          0,
-          Math.min(1, (u[0] * d[0] + u[1] * d[1]) / Math.max(1e-6, d[0] ** 2 + d[1] ** 2)),
+      const kept = plan.legs.length;
+      /** When the ball is still: it comes out the tick after the hit and bounces there. */
+      const still = hit + 1 + flightTicks('loose', hitAt, f.lands, 1);
+      const acts = plan.acts.length;
+      const top = topOf(f.by) * FUMBLE_TOP;
+      /** His run in and dive, from where he is when he goes (a guess, then drawn: below). */
+      const aim = (from: Point): void => {
+        plan.legs.splice(kept);
+        plan.acts.splice(acts);
+        // He dives in from his own side, or round it if the man going down is in the way.
+        const way = unit(sub(f.lands, from));
+        const clear = (o: Point): number => {
+          const [d, u] = [sub(f.lands, o), sub(hitAt, o)];
+          const k = (u[0] * d[0] + u[1] * d[1]) / Math.max(1e-6, d[0] ** 2 + d[1] ** 2);
+          return dist(hitAt, add(o, scale(d, Math.max(0, Math.min(1, k)))));
+        };
+        const sides = [way, [-way[1], way[0]] as Point, [way[1], -way[0]] as Point].map((w) =>
+          sub(f.lands, scale(w, FUMBLE_REACH)),
         );
-        return dist(hitAt, add(o, scale(d, k)));
+        const off =
+          self || dist(from, f.lands) <= FUMBLE_REACH
+            ? from
+            : (sides.find((o) => clear(o) >= FUMBLE_CLEAR) ??
+              sides.reduce((a, b) => (clear(b) > clear(a) ? b : a)));
+        // Late (his job held him), he gets there flat out: the ball waits for him. Early, he
+        // falls on it once it is still, and lies on it to the whistle; the carrier, down,
+        // lunges at the record's time.
+        const run = (pace: number): number => (self ? 0 : Math.ceil((dist(from, off) / pace) * HZ));
+        const easy = go + run(top);
+        const leaps = self
+          ? Math.max(go, fTick - FUMBLE_DIVE)
+          : easy <= fTick - FUMBLE_DIVE
+            ? Math.max(easy, still - FUMBLE_DIVE)
+            : go + run(topOf(plan.actor.id));
+        if (leaps > go) plan.legs.push({ end: leaps, to: off });
+        fumbleHeld = leaps + FUMBLE_DIVE;
+        plan.legs.push({ end: fumbleHeld, to: f.lands }, { end: ticks });
+        plan.acts.push(
+          { from: leaps, to: fumbleHeld + 20, state: 'diveTackle', since: leaps },
+          { from: fumbleHeld + 20, to: whistle + 50, state: 'down' },
+          { from: whistle + 50, to: whistle + 50 + durationOf('getUp', build), state: 'getUp' },
+        );
       };
-      const sides = [way, [-way[1], way[0]] as Point, [way[1], -way[0]] as Point].map((w) =>
-        sub(f.lands, scale(w, FUMBLE_REACH)),
-      );
-      const off = self
-        ? from
-        : (sides.find((o) => clear(o) >= FUMBLE_CLEAR) ??
-          sides.reduce((a, b) => (clear(b) > clear(a) ? b : a)));
-      // Late (his job held him), he gets there as fast as he runs: the ball waits for him.
-      const run = self ? 0 : Math.ceil((dist(from, off) / topOf(f.by)) * HZ);
-      const leaps = Math.max(fTick - FUMBLE_DIVE, go + run);
-      if (leaps > go)
-        plan.legs.push({
-          end: leaps,
-          follow: { at: () => off, speed: self ? 3 : topOf(f.by), near: 0 },
-        });
-      fumbleHeld = leaps + FUMBLE_DIVE;
-      plan.legs.push({ end: fumbleHeld, to: f.lands }, { end: ticks });
-      plan.acts.push(
-        { from: leaps, to: fumbleHeld + 20, state: 'diveTackle', since: leaps },
-        { from: fumbleHeld + 20, to: whistle + 50, state: 'down' },
-        { from: whistle + 50, to: whistle + 50 + durationOf('getUp', build), state: 'getUp' },
-      );
+      aim(plan.legs.findLast((l) => l.to)?.to ?? alignOf(f.by).at);
+      recovery.reaim = (drawn) => {
+        const p = drawn(f.by!, go);
+        if (!p) return false;
+        aim(p);
+        return true;
+      };
     }
     players.forEach((p, i) => {
       if (p.slot === f.by || p.slot === carrierId) return;
@@ -2849,7 +2873,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const spot = (t: number): Point => {
         const k = Math.max(0, Math.min(1, (t - go) / Math.max(1, whistle - go)));
         const [rr, a] = [Math.max(PILE_RING, r - PILE_CLOSE * k), i * 2.4 + (turn * (t - go)) / HZ];
-        return add(f.lands, [rr * Math.cos(a), rr * Math.sin(a)]);
+        const at = add(f.lands, [rr * Math.cos(a), rr * Math.sin(a)]);
+        // Clear of the men down where he was hit: round the far side of the ball.
+        return dist(at, hitAt) >= FUMBLE_CLEAR ? at : sub(scale(f.lands, 2), at);
       };
       plan.legs.push(
         { end: whistle, follow: { at: spot, speed: topOf(p.slot) * 0.85, near: 0 } },
@@ -2911,6 +2937,15 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   };
   plans.forEach(visit);
   for (const plan of order) done.set(plan.actor.id, simulate(plan, ticks));
+  // His run to a loose ball, from where he really was: the same up to then, so only he moves.
+  if (
+    fumble?.by &&
+    recovery.reaim?.((id, t) => {
+      const p = poseAt(id, t);
+      return p ? [p.x, p.y] : null;
+    })
+  )
+    done.set(fumble.by, simulate(planOf(fumble.by), ticks));
 
   // ---- the ball ----
   type Hold = { from: number } & (
@@ -3087,8 +3122,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       pinned.set(h.id, Math.max(pinned.get(h.id) ?? 0, holds[i + 1]?.from ?? ticks));
   });
   // The first tackler is pinned; a second one makes room beside him.
-  if (end?.kind === 'tackle' && end.by[0]) pinned.set(end.by[0], ticks);
-  if (end?.kind === 'sack') pinned.set(end.by, ticks);
+  // ...until he leaves the pile for a loose ball.
+  if (end?.kind === 'tackle' && end.by[0])
+    pinned.set(end.by[0], fumbleLeaves.get(end.by[0]) ?? ticks);
+  if (end?.kind === 'sack') pinned.set(end.by, fumbleLeaves.get(end.by) ?? ticks);
   if (end?.kind === 'dead' && end.by) pinned.set(end.by, ticks);
   const moved = separate(
     plans.map((plan) => ({
@@ -3096,7 +3133,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       poses: done.get(plan.actor.id)!,
       pinned: pinned.get(plan.actor.id) ?? 0,
       ...(fumble?.by === plan.actor.id && fumbleHeld !== null
-        ? { pinnedFrom: fumbleHeld - FUMBLE_DIVE }
+        ? { pinnedFrom: fumbleHeld - FUMBLE_DIVE - FUMBLE_SETTLE }
         : {}),
     })),
     ticks,

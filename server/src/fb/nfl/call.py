@@ -294,9 +294,10 @@ class Dead(BaseModel):
 
 
 class Fumble(BaseModel):
-    """The ball comes out as the carrier goes down (the play's tackle or sack) and bounces
-    loose to `lands`, where `by` falls on it at `t`; with no `by` it bounces out of bounds
-    there. The whistle follows: it follows the end beat, and ends the play itself."""
+    """The ball comes out as the carrier goes down (the play's tackle, sack or push out of
+    bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;
+    with no `by` it bounces out of bounds there. The whistle follows: it follows the end
+    beat, and ends the play itself."""
 
     kind: Literal["fumble"] = "fumble"
     t: float
@@ -451,7 +452,8 @@ class PartialBeat(BaseModel):
     foul: str | None = None  # the foul's name, lower case
     dead: bool | None = None  # a foul that stops play before the snap
     result: KickResult | None = None  # a kick at the posts: how it ended
-    how: DeadHow | None = None  # a kick nobody returned, or a fumble: how it died
+    # A kick nobody returned, or a fumble: how it died (a fumble `lost` to the defense).
+    how: DeadHow | Literal["lost"] | None = None
 
 
 class PartialPlayer(BaseModel):

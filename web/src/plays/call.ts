@@ -168,8 +168,8 @@ export type Beat =
     }
   /**
    * The ball comes out as the carrier goes down (the play's tackle, sack or push out of
-   * bounds) and bounces loose to `lands`, where `by` falls on it at `t`; with no `by` it
-   * bounces out of bounds there. The whistle follows it.
+   * bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by
+   * `t`; with no `by` it bounces out of bounds there. The whistle follows it.
    */
   | {
       readonly kind: 'fumble';

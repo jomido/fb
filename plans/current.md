@@ -30,8 +30,8 @@ milestone 2, the server side. Suggested order:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
    heroism) is done but for a star the camera has left. Milestone 5
    (kicks) is done but for onside kicks and squibs, now rare plays: 98.4%
-   of 2023's downs are drawn. Kept fumbles are done too. Next: the Later
-   list (lost fumbles are most of what is left).
+   of 2023's downs are drawn. Fumbles fallen on, by either side, are done
+   too (99.2% drawn). Next: the Later list (returned fumbles, laterals).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -397,7 +397,8 @@ its own formation, beats and poses:
       kickoff under `evidence.SHORT_KICK`), free kicks
 - [x] Fumbles the offense keeps (recovered, or out of bounds)
       (2026-12-15: build v36)
-- [ ] Fumbles the defense takes (`fumble lost`), and muffs
+- [x] Fumbles the defense falls on (2026-12-15: build v37)
+- [ ] Fumbles returned (93 in 2023, some for touchdowns), and muffs
 
 ## Progress log
 
@@ -1165,3 +1166,22 @@ its own formation, beats and poses:
   sweep. 2023: 45,439 downs drawn (98.8%), clean 94.6%; 312 lost fumbles
   and 112 others (muffs, moved recoveries, fumbled by another) skipped.
   Lab: fumble-self, fumble-mate, fumble-sack, fumble-out. Build v36.
+- 2026-12-15: fumbles the defense falls on. Evidence draws a lost fumble
+  as it does a kept one (the holder alone, one recoverer, within MOVED),
+  marked `how="lost"`; one run back further, or for a touchdown, is
+  skipped as `fumble returned`. Completion: a recoverer the record names
+  who is not on the field is the first man on the carrier; a defender is
+  timed to the ball from his stance (`_at_the_hit`). The ball bounces 1.8
+  to 2.6 yd off the pile now. Client: the recoverer is aimed twice, from a
+  guess and then from where he was drawn when he went (`recovery.reaim`:
+  only he is simulated again, the same up to then); early, he falls on it
+  once it is still and lies on it; late, flat out; he eases back onto his
+  path from the crowd's push (`crowd.Body.pinnedFrom`, SETTLE). The ring
+  round the ball keeps clear of the hit; a tackler or sacker who leaves
+  for it is no longer pinned. The contract test checks the ball is his
+  where it lay by the whistle. Sweep: 189 of 194 lost and 195 of 196 kept
+  draw within the rules: two rushers and one guard reach it after the
+  whistle, and three plays crowd the same without their fumble (old
+  choreography). 2023: 45,633 downs drawn (99.2%), clean 94.4%; 202 noted
+  as fallen on later than the record's second; laterals counted 79 (lost
+  fumbles with a lateral now reach that check). Lab: fumble-lost. Build v37.

@@ -89,7 +89,17 @@ describe('strips', () => {
   });
 
   it('draw the ball in the hands of whoever holds it while the ball is live', () => {
-    const exempt = new Set(['tackled', 'down', 'getUp', 'cut', 'idle', 'snap', 'kneel']);
+    // On the ground (diving on a loose ball too) the ball is under him.
+    const exempt = new Set([
+      'tackled',
+      'down',
+      'diveTackle',
+      'getUp',
+      'cut',
+      'idle',
+      'snap',
+      'kneel',
+    ]);
     for (const [id, s] of strips) {
       const until = s.whistle - 12;
       for (let tick = s.snap ?? s.ticks; tick < until; tick++) {

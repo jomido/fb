@@ -126,12 +126,20 @@ def test_a_fumble_kept_comes_loose_on_the_hit_and_is_fallen_on_or_goes_out() -> 
     tackle = next(b for b in call.beats if isinstance(b, Tackle))
     loose = next(b for b in call.beats if isinstance(b, Fumble))
     assert call.beats[-1] is loose and loose.by == slot_of(mine, "rb")
-    assert 1.2 <= math.dist(loose.lands, tackle.at) <= 2.2  # off the pile
+    assert 1.8 <= math.dist(loose.lands, tackle.at) <= 2.6  # off the pile
     assert loose.t - tackle.t == pytest.approx(1.0, abs=0.05)  # in the record's time
     assert length(call) == pytest.approx(7.0)
     assert "beats.fumble.by" in call.facts
     mate = done(fumbled("tackle", beat("fumble", who=["c"])))
     assert next(b for b in mate.beats if isinstance(b, Fumble)).by == "C"
+    # Lost: the man the record names falls on it, else the first man on the carrier.
+    theirs = done(fumbled("tackle", beat("fumble", who=["cb1"], how="lost")))
+    assert next(b for b in theirs.beats if isinstance(b, Fumble)).by == "CB1"
+    gone = fumbled("tackle", beat("fumble", who=["gone"], how="lost"))
+    nobody = complete(gone, Styles(), "game:101")
+    first = next(b for b in nobody.call.beats if isinstance(b, Tackle)).by[0]
+    assert next(b for b in nobody.call.beats if isinstance(b, Fumble)).by == first
+    assert "the tackler did" in nobody.notes[-1]
     out = done(fumbled("outOfBounds", beat("fumble", how="outOfBounds")))
     gone = next(b for b in out.beats if isinstance(b, Fumble))
     pushed = next(b for b in out.beats if isinstance(b, OutOfBounds))

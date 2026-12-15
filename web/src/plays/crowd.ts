@@ -31,6 +31,8 @@ const GIVE = 0.12;
 const TOP = 9.5 / 60;
 /** How far a body drifts back toward his path each tick, yards (0.9 yd/s): slower than a push. */
 const DRIFT = 0.015;
+/** A body pinned from a tick is back on his own path this many ticks after it. */
+const SETTLE = 30;
 /** The furthest a body is held off his path, yards. */
 const REACH = 4;
 
@@ -76,7 +78,10 @@ export type Body = {
   readonly poses: readonly Pose<string>[];
   /** Never moved before this tick: the play is pinned to him (he holds the ball, or makes the tackle). */
   readonly pinned: number;
-  /** ...and from this tick on (a man diving on a loose ball). */
+  /**
+   * ...and from this tick on (a man going for a loose ball), easing back onto his own path
+   * by SETTLE ticks later, where the play puts the ball.
+   */
   readonly pinnedFrom?: number;
 };
 
@@ -131,6 +136,13 @@ export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[]
         if (r > REACH) [ox, oy] = [(ox * REACH) / r, (oy * REACH) / r];
         off[i] = [ox, oy];
       }
+    }
+    // One pinned from now eases back onto his own path.
+    for (let i = 0; i < n; i++) {
+      const from = bodies[i]!.pinnedFrom;
+      if (from === undefined || t < from) continue;
+      const k = 1 / Math.max(1, from + SETTLE - t);
+      off[i] = [off[i]![0] * (1 - k), off[i]![1] * (1 - k)];
     }
     // A push may lengthen a body's step by GIVE, but not past TOP; one already faster keeps his.
     if (t > 0)

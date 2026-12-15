@@ -828,6 +828,34 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by', 'beats.fumble.by'],
   }),
+  call('fumble-lost', 'Inside zone, 6 yards: it comes out, the will linebacker falls on it', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      {
+        kind: 'tackle',
+        t: 2.4,
+        by: ['MLB', 'SS'],
+        at: [6, 3.2],
+        via: [
+          [-1, 1.8],
+          [1.5, 2.4],
+        ],
+      },
+      { kind: 'fumble', t: 3.6, lands: [7.4, 1.4], by: 'WLB' },
+    ],
+    facts: ['beats.tackle.at', 'beats.tackle.by', 'beats.fumble.by'],
+  }),
   call('fumble-sack', 'Sacked, and it comes out: the left tackle falls on it', {
     formation: 'shotgun',
     front: 'nickel',

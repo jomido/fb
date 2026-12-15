@@ -501,9 +501,10 @@ export interface components {
         };
         /**
          * Fumble
-         * @description The ball comes out as the carrier goes down (the play's tackle or sack) and bounces
-         *     loose to `lands`, where `by` falls on it at `t`; with no `by` it bounces out of bounds
-         *     there. The whistle follows: it follows the end beat, and ends the play itself.
+         * @description The ball comes out as the carrier goes down (the play's tackle, sack or push out of
+         *     bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;
+         *     with no `by` it bounces out of bounds there. The whistle follows: it follows the end
+         *     beat, and ends the play itself.
          */
         Fumble: {
             /**
@@ -865,7 +866,7 @@ export interface components {
             /** Foul */
             foul?: string | null;
             /** How */
-            how?: ("downed" | "outOfBounds" | "touchback") | null;
+            how?: ("downed" | "outOfBounds" | "touchback") | "lost" | null;
             /**
              * Kind
              * @enum {string}

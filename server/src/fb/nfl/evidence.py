@@ -7,10 +7,11 @@ description's keywords (capture.py flags), and punts: nobody returned (fair
 caught, downed, out of bounds, touchbacks: the record's `kick_distance` is
 where) or returned (`return_yards` back from there); and kickoffs, drawn from the
 kicking team's side (the record's posteam receives): fair caught, touchbacks, out of
-bounds, or returned. A fumble the offense keeps (fallen on where it came to rest, or out
-of bounds) follows its down's end. Onside tries and squibs, free kicks, blocked kicks,
-other fumbles (muffs too) and laterals are `Skip`s with a reason (plans/current.md:
-later), and rows that are not plays at all (timeouts, quarter ends) are None.
+bounds, or returned. A fumble fallen on where it came to rest, by either side (`lost` to
+the defense), or out of bounds, follows its down's end. Onside tries and squibs, free
+kicks, blocked kicks, other fumbles (returned, muffs) and laterals are `Skip`s with a
+reason (plans/current.md: later), and rows that are not plays at all (timeouts, quarter
+ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -308,17 +309,17 @@ def _unreturned(row: Row, p: Play) -> DeadHow | Literal["fairCatch"] | None:
     return None
 
 
-def _kept(row: Row, p: Play) -> Literal["recovered", "outOfBounds"] | None:
-    """A fumble the offense keeps, by whoever had the ball (the runner, the catch, the
-    sacked passer), fallen on where it came to rest or out of bounds: how it ended; None
-    for any other (lost, a second fumble, run on with, before the throw...)."""
+def _loose(row: Row, p: Play) -> Literal["recovered", "outOfBounds", "lost"] | None:
+    """A fumble by whoever had the ball (the runner, the catch, the sacked passer), fallen on
+    where it came to rest by the offense or the defense (`lost`), or out of bounds: how it
+    ended; None for any other (a second fumble, run on with, returned, before the throw...)."""
     holder = (
         _ids(row, "passer") if p.sack
         else _ids(row, "receiver") if p.complete_pass
         else _ids(row, "rusher") if p.play_type == "run"
         else []
     )  # fmt: skip
-    if row.get("fumble_lost") or p.touchdown or p.interception or not holder:
+    if p.touchdown or p.interception or not holder:
         return None
     if row.get("fumbled_2_player_id") or row.get("fumble_recovery_2_player_id"):
         return None
@@ -328,7 +329,9 @@ def _kept(row: Row, p: Play) -> Literal["recovered", "outOfBounds"] | None:
         return None if p.sack else "outOfBounds"
     moved = abs(float(row.get("fumble_recovery_1_yards") or 0))
     # A scramble for it of a step or three is in the record's spot: fallen on there.
-    return "recovered" if _ids(row, "fumble_recovery_1") and moved <= MOVED else None
+    if not _ids(row, "fumble_recovery_1") or moved > MOVED:
+        return None
+    return "lost" if row.get("fumble_lost") else "recovered"
 
 
 def _skip(row: Row, p: Play) -> Skip | None:
@@ -348,8 +351,8 @@ def _skip(row: Row, p: Play) -> Skip | None:
             if "blocked" in (p.field_goal_result, p.extra_point_result)
             else "aborted kick"
         )
-    if p.fumble and _kept(row, p) is None:
-        return Skip("fumble lost" if row.get("fumble_lost") else "fumble")
+    if p.fumble and _loose(row, p) is None:
+        return Skip("fumble returned" if row.get("fumble_lost") else "fumble")
     if any(row.get(k) for k in row if k.startswith("lateral_")):
         return Skip("lateral")
     return None
@@ -470,9 +473,9 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             )
     else:
         return Skip(f"unknown {p.play_type}")
-    if p.fumble:  # kept (`_skip`): hit and down where it came out, then the loose ball
+    if p.fumble:  # fallen on, or out (`_skip`): hit and down where it came out, then loose
         # Out of bounds, he was driven out and it came loose going; else he went down.
-        how = _kept(row, p)
+        how = _loose(row, p)
         end = beats[-1]
         if how == "outOfBounds" and end.kind == "tackle":
             beats[-1] = end.model_copy(update={"kind": "outOfBounds", "who": []})
@@ -485,7 +488,11 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(
             PartialBeat(kind="fumble", how="outOfBounds")
             if how == "outOfBounds"
-            else PartialBeat(kind="fumble", who=_ids(row, "fumble_recovery_1"))
+            else PartialBeat(
+                kind="fumble",
+                who=_ids(row, "fumble_recovery_1"),
+                how="lost" if how == "lost" else None,
+            )
         )
     if p.penalty and p.play_type != "no_play":
         beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
