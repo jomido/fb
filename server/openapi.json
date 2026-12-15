@@ -237,6 +237,51 @@
         "title": "Blocked",
         "type": "object"
       },
+      "Bobble": {
+        "description": "The snap comes off the quarterback `by`'s hands as it reaches him at `t` and drops at\n`at`, a step from him; he bends and has it again at `gathered`, then drops back as on\nany pass. Not a fumble: nobody else plays it, and the down goes on.",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "gathered": {
+            "title": "Gathered",
+            "type": "number"
+          },
+          "kind": {
+            "const": "bobble",
+            "default": "bobble",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "at",
+          "gathered"
+        ],
+        "title": "Bobble",
+        "type": "object"
+      },
       "Burst": {
         "description": "A feat: `by` runs flat out, quicker than before and after, from `start` to `end`\n(seconds). It shapes his pace between beats, never where or when they land. A chase-down\nmay end in a `shoestring` tackle: he dives at the carrier's ankles (a fill).",
         "properties": {
@@ -1732,6 +1777,7 @@
               "fairCatch",
               "muff",
               "blocked",
+              "bobble",
               "dead",
               "fumble",
               "foul"
@@ -2156,6 +2202,7 @@
                 "mapping": {
                   "attempt": "#/components/schemas/Attempt",
                   "blocked": "#/components/schemas/Blocked",
+                  "bobble": "#/components/schemas/Bobble",
                   "catch": "#/components/schemas/Catch",
                   "dead": "#/components/schemas/Dead",
                   "fairCatch": "#/components/schemas/FairCatch",
@@ -2240,6 +2287,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Blocked"
+                },
+                {
+                  "$ref": "#/components/schemas/Bobble"
                 },
                 {
                   "$ref": "#/components/schemas/Dead"

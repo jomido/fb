@@ -405,6 +405,7 @@ its own formation, beats and poses:
 - [x] Muffed punts (2026-12-15: build v40)
 - [x] Fumbled snaps (2026-12-15: build v41)
 - [x] Punt muffs picked up and run back (2026-12-15: build v44)
+- [x] Snaps bobbled and gathered in before a throw (2026-12-15: build v45)
 - [ ] Handoffs and pitches fumbled at the exchange; punt-formation snaps;
       kick fumbles lost after a return (3); returners who drop it unforced
       on the run (4); kickoffs had no muffs in 2023
@@ -1316,3 +1317,18 @@ its own formation, beats and poses:
   shield timing). 2023: 45,885 downs drawn (99.8%), clean 94.1%. Lab:
   punt-muff-return. Contract gains a muff picked up and tackled, and one
   run out of bounds. Build v44.
+- 2026-12-15: bobbled snaps. A pass whose snap the quarterback (or the
+  center) fumbled and he gathered in himself where it fell, nobody forcing
+  it, then threw (`_bobbled`), is a new beat, `bobble`: not an end and
+  not a fumble, so nobody else plays it. Completion: the snap off his
+  hands as it reaches him drops BOBBLE_DROP away; he has it BOBBLE_GATHER
+  after it is still, then drops at BOBBLE_PACE (BOBBLE_SET at least); a
+  record's throw too soon for that is moved later and noted. choreo.ts:
+  he steps to it and bends (downBall); the ball held, loose, on the
+  ground, held again. Found on the way: ROLL_WIND was 0.3 s, but the
+  client sets the passer 34 ticks before a throw (6, then a 28 wind-up),
+  so roll-outs were drawn too fast: now 34/60. Of 300 2023 roll-outs, 16
+  broke a rule before and 8 now (all among the 16). Sweep: all 21 drawn
+  within the rules. 2023: 45,906 downs drawn (99.8%), clean 94.1%. Lab:
+  pass-bobble. Contract gains a bobble then a catch and one then an
+  incomplete pass; the contract now has to cover bobble. Build v45.

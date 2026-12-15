@@ -588,6 +588,28 @@ export const EXAMPLES: readonly PlayCall[] = [
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   }),
   slant('pass-short', 'Slant to the slot, 13 yards'),
+  // The snap off his hands at his feet: he bends and gathers it in, then sets and throws late.
+  call('pass-bobble', 'The snap bobbled, gathered in: slant to the slot, 13 yards', {
+    formation: 'shotgun',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'quick game',
+    qb: { set: [-5.8, 0], t: 1.3 },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      SL: { kind: 'route', path: [[3, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'bobble', t: 0.35, by: 'QB', at: [-5.7, 0.9], gathered: 0.95 },
+      { kind: 'throw', t: 1.75, to: 'SL', flight: 'bullet', at: [8, -7] },
+      { kind: 'catch', by: 'SL' },
+      { kind: 'tackle', t: 3.1, by: ['WLB'], at: [11, -5.5] },
+    ],
+    facts: ['beats.bobble', 'beats.throw.to', 'beats.throw.at', 'beats.tackle.at'],
+  }),
   slant('pass-one-hand', 'Slant to the slot, one hand out for it: 13 yards', [
     { kind: 'oneHandedCatch', by: 'SL' },
   ]),

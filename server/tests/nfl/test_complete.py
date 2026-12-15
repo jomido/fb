@@ -10,6 +10,7 @@ from fb.nfl.call import (
     BeatKind,
     Block,
     Blocked,
+    Bobble,
     Burst,
     Dead,
     Evasion,
@@ -399,11 +400,32 @@ def test_out_of_the_pocket_he_rolls_out_toward_the_throw_and_escapes_pressure() 
     assert not any(isinstance(f, Moment) for f in out.feats)  # out, but not pressed
     quick = done(PASS.model_copy(update={"out_of_pocket": True, "pressure": True}))
     assert not any(isinstance(f, Moment) for f in quick.feats)  # no time to escape anyone
-    later = [PASS.beats[0].model_copy(update={"t": 3.4}), *PASS.beats[1:]]
+    later = [PASS.beats[0].model_copy(update={"t": 3.8}), *PASS.beats[1:]]
     slow = PASS.model_copy(update={"out_of_pocket": True, "pressure": True, "beats": later})
     assert [(f.kind, f.by) for f in done(slow).feats if isinstance(f, Moment)] == [
         ("escape", slot_of(PASS, "qb"))
     ]
+
+
+def test_a_bobbled_snap_is_gathered_in_before_he_drops_and_throws() -> None:
+    bobbled = PASS.model_copy(update={"beats": [beat("bobble", who=["qb"]), *PASS.beats]})
+    call = done(bobbled)
+    assert not problems(call)
+    bobble = next(b for b in call.beats if isinstance(b, Bobble))
+    throw = next(b for b in call.beats if isinstance(b, Throw))
+    qb = next(a for a in call.offense.players if a.slot == "QB")
+    assert bobble.by == "QB" and bobble.t < bobble.gathered < throw.t
+    assert 0.6 - 1e-6 <= math.dist(bobble.at, qb.at) <= 1.4 + 1e-6
+    assert call.qb is not None and call.qb.t >= bobble.gathered + 0.3 - 0.01
+    assert throw.t == 2.4 and "beats.throw.t" in call.facts  # time to set and throw
+    assert call.title == "dropback: the snap bobbled, then tackled, +13"
+    # The record's throw too soon for that: as soon as he can, and noted.
+    quick = [beat("bobble", who=["qb"]), PASS.beats[0].model_copy(update={"t": 0.9}),
+             *PASS.beats[1:]]  # fmt: skip
+    out = complete(PASS.model_copy(update={"beats": quick}), Styles(), "game:101")
+    late = next(b for b in out.call.beats if isinstance(b, Throw))
+    assert late.t > 0.9 and "beats.throw.t" not in out.call.facts
+    assert any("after the bobble" in n for n in out.notes)
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:

@@ -170,6 +170,18 @@ export type Beat =
    */
   | { readonly kind: 'blocked'; readonly t: number; readonly by: string; readonly at: Point }
   /**
+   * The snap comes off the quarterback `by`'s hands as it reaches him at `t` and drops at
+   * `at`, a step from him; he bends and has it again at `gathered`, then drops back as on
+   * any pass. Not a fumble: nobody else plays it, and the down goes on.
+   */
+  | {
+      readonly kind: 'bobble';
+      readonly t: number;
+      readonly by: string;
+      readonly at: Point;
+      readonly gathered: number;
+    }
+  /**
    * A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
    * downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is a
    * touchback, through the end zone or caught in it by `by`, who takes a knee.

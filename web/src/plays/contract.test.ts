@@ -46,6 +46,7 @@ describe('calls the server completed', () => {
       'outOfBounds',
       'touchdown',
       'fumble',
+      'bobble',
     ])
       expect(kinds, k).toContain(k);
   });

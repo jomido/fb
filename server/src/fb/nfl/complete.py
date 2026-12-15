@@ -33,6 +33,7 @@ from fb.nfl.call import (
     Beat,
     Block,
     Blocked,
+    Bobble,
     BuildName,
     Burst,
     Catch,
@@ -127,7 +128,7 @@ CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
 CHASE_TRAIL = 2.0  # yards: he trails the carrier by this before it (choreo.ts CHASE_TRAIL)
 ROLL_WIDE = 5.5  # yards: a throw out of the pocket rolls out this far at most...
 ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
-ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
+ROLL_WIND = 34 / 60  # seconds he is set before a throw (choreo.ts: 6 ticks, then a 28 wind-up)
 ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
 ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
 LEAD_RUN = 20.0  # a run this long may have a lead block in space (a fill)...
@@ -198,6 +199,10 @@ MUFF_CHASE = 0.9  # the share of his top speed a tackler closes on a muff picked
 SNAP_SPEED = 14.0  # ball.ts FLIGHTS.snap: a shotgun snap
 TAKE_SNAP = 8  # ticks under center from the snap to the ball in his hands (choreo.ts takeSnap)
 SNAP_BOUNCE = (1.0, 3.0)  # yards a fumbled snap rolls off him, back from the line
+BOBBLE_DROP = (0.6, 1.4)  # yards a bobbled snap drops from him (a step)
+BOBBLE_GATHER = (0.3, 0.5)  # seconds from it still to it in his hands again
+BOBBLE_SET = 0.3  # seconds at least from gathering it to set (choreo.ts drop)
+BOBBLE_PACE = 5.5  # yards a second he drops back at from there (as on any drop)
 SNAP_SCRAMBLE = 3.0  # seconds a scramble for a fumbled snap lasts at most
 ONSIDE_SPEED = 11.0  # ball.ts FLIGHTS.onside: along the ground, a big hop, rolling
 ONSIDE_ACROSS = (6.0, 16.0)  # yards toward a sideline an onside kick goes (a fill)
@@ -1383,6 +1388,28 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 notes.append(f"time to throw {throw_t}s is impossible: filled")
                 throw_t, throw_t_known = None, False
             drop = qb_drop(throw_t)
+            if _beat(p, "bobble"):
+                # The snap off his hands as it reaches him, a step away; he bends and has it,
+                # then drops from there: the drop and the throw wait for him.
+                qb_at = at_of[qb_slot]
+                gun = alignment != "under center"
+                got = (flight_ticks(SNAP_SPEED, (0.0, 0.0), qb_at) if gun else TAKE_SNAP) / HZ
+                way, r = rng.uniform(0.3 * math.pi, 1.7 * math.pi), rng.uniform(*BOBBLE_DROP)
+                lands = (qb_at[0] + r * math.cos(way), qb_at[1] + r * math.sin(way))
+                bounce = flight_ticks(LOOSE_SPEED, qb_at, lands) / HZ
+                gathered = got + bounce + rng.uniform(*BOBBLE_GATHER)
+                back = gathered + max(BOBBLE_SET, dist(lands, drop.set) / BOBBLE_PACE)
+                drop = drop.model_copy(update={"t": round(max(drop.t, back), 2)})
+                beats.append(
+                    Bobble(t=round(got, 2), by=qb_slot, at=r2(lands), gathered=round(gathered, 2))
+                )
+                facts.append("beats.bobble")
+                if throw_t is not None and throw_t < drop.t + 0.35:
+                    notes.append(
+                        f"the throw after the bobble needs {drop.t + 0.35:.1f}s; "
+                        f"the record has {throw_t:.1f}s"
+                    )
+                    throw_t, throw_t_known = drop.t + 0.35, False
             flight: FlightKind = "bullet" if air <= 8 else "touch" if air <= 22 else "lob"
             if throw_t is None:
                 window = (
@@ -1390,7 +1417,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                     else (2.2, 2.9) if air < 20 else (2.6, 3.3)
                 )  # fmt: skip
                 throw_t = max(drop.t + 0.35, rng.uniform(*window))
-            else:
+            elif throw_t_known:
                 facts.append("beats.throw.t")
             if p.out_of_pocket and not invented:
                 # Out of the pocket (FTN): he rolls out toward the throw's side, as far as he
@@ -2595,4 +2622,5 @@ def title(p: PartialCall, concept: str) -> str:
         "tackle": "tackled", "outOfBounds": "out of bounds", "touchdown": "touchdown",
         "sack": "sacked", "incomplete": "incomplete", "kneel": "kneel", "spike": "spike",
     }  # fmt: skip
-    return f"{concept or ('pass' if p.dropback else 'run')}: {words[end.kind]}{gained}"
+    bobbled = "the snap bobbled, then " if _beat(p, "bobble") else ""
+    return f"{concept or ('pass' if p.dropback else 'run')}: {bobbled}{words[end.kind]}{gained}"

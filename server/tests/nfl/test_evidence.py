@@ -135,6 +135,23 @@ def test_a_kick_blocked_and_fallen_on_is_the_block_then_a_lost_fumble() -> None:
     assert punt.beats[0].who == [RB] and punt.beats[1].who == [DE]
 
 
+def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None:
+    def thrown(**over: Any) -> PartialCall | Skip | None:
+        r = row(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
+                receiver_player_id=WR, incomplete_pass=1.0, air_yards=12.0,
+                part_time_to_throw=2.6, fumble=1.0, fumbled_1_player_id=QB,
+                fumble_recovery_1_player_id=QB, fumble_recovery_1_yards=0.0)  # fmt: skip
+        return partial(r | over, ROSTER)
+
+    mine = thrown()
+    assert isinstance(mine, PartialCall)
+    assert kinds(mine) == ["bobble", "throw", "incomplete"] and mine.beats[0].who == [QB]
+    snapped = thrown(fumbled_1_player_id="00-0000099")  # the center's snap
+    assert isinstance(snapped, PartialCall) and kinds(snapped)[0] == "bobble"
+    assert thrown(forced_fumble_player_1_player_id=DE) == Skip("fumble")
+    assert thrown(fumble_recovery_1_player_id=DE, fumble_lost=1.0) == Skip("fumble lost")
+
+
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     back = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=50.0,
                own_kickoff_recovery=1.0)  # fmt: skip

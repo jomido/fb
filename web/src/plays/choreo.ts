@@ -741,6 +741,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   /** A kick off the returner's hands as it comes down, or a snap off the quarterback's: a
    * fumble follows, from there. */
   const muff = beatOf(call, 'muff');
+  /** A snap off the quarterback's hands, gathered in again before he drops (not a fumble). */
+  const bobble = beatOf(call, 'bobble');
   const punter = punted ? alignOf(punted.by) : undefined;
   const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
   const puntCaught =
@@ -1433,7 +1435,20 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const got = shotgun ? s + snapFlight : s;
       if (shotgun) plan.acts.push({ from: s, to: got, state: 'shotgun' });
       else plan.acts.push({ from: s, to: s + 8, state: 'takeSnap', frame: 0 });
-      const after = shotgun ? got : s + 8;
+      const took = shotgun ? got : s + 8;
+      const gathered = bobble ? Math.max(took + 12, tickOf(bobble.gathered)) : null;
+      if (bobble && gathered !== null) {
+        // Off his hands as it reaches him: he steps to it and bends to gather it in.
+        const to = sub(qb.at, bobble.at);
+        const step = add(bobble.at, scale(unit(dist(to, [0, 0]) > 0 ? to : [-1, 0]), 0.6));
+        plan.legs.push(
+          { end: took + 4 },
+          { end: gathered - 10, to: step, face: { toward: () => bobble.at } },
+          { end: gathered, face: { toward: () => bobble.at } },
+        );
+        plan.acts.push({ from: gathered - 12, to: gathered, state: 'downBall' });
+      }
+      const after = gathered ?? took;
       if (snapMuff && endTick !== null) {
         // Where he took it, till it is off his hands (the loose ball takes him from there).
         plan.legs.push({ end: endTick });
@@ -3352,6 +3367,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       });
       holds.push({ from: snap + snapFlight, kind: 'held', id: qb.slot });
     } else holds.push({ from: snap, kind: 'held', id: qb.slot });
+    if (bobble) {
+      // Off his hands as it reaches him, to his feet, and in them again.
+      const took = shotgun ? snap + snapFlight : snap + 8;
+      const off = add(qb.at, [0.4, 0]);
+      holds.push(
+        { from: took + 1, kind: 'air', flight: 'loose', a: off, b: bobble.at },
+        { from: took + 1 + flightTicks('loose', off, bobble.at, 1), kind: 'ground', at: bobble.at },
+        { from: Math.max(took + 12, tickOf(bobble.gathered)), kind: 'held', id: qb.slot },
+      );
+      say(took + 1, 'bobble', 'the snap bobbled');
+    }
     if (handoff) {
       holds.push({ from: tickOf(handoff.t), kind: 'held', id: handoff.to });
       say(tickOf(handoff.t), 'handoff', `handoff to ${handoff.to}`);

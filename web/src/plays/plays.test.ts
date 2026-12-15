@@ -141,6 +141,22 @@ describe('the beats are where and when the record says', () => {
     }
   });
 
+  it('a bobbled snap is off his hands, on the ground, and his again by the time he gathers it', () => {
+    const bobbled = EXAMPLES.filter((c) => beatOf(c, 'bobble'));
+    expect(bobbled.length).toBeGreaterThanOrEqual(1);
+    for (const c of bobbled) {
+      const b = beatOf(c, 'bobble')!;
+      const s = stripOf(c.id);
+      const throw_ = beatOf(c, 'throw')!;
+      expect(sample(s, tickOf(b.t) + 3).ball.holder, c.id).toBeNull();
+      const down = sample(s, tickOf(b.gathered) - 1).ball;
+      expect(down.holder, c.id).toBeNull();
+      expect(Math.hypot(down.x - b.at[0], down.y - b.at[1]), c.id).toBeLessThan(0.1);
+      expect(sample(s, tickOf(b.gathered) + 1).ball.holder, c.id).toBe(b.by);
+      expect(sample(s, tickOf(throw_.t) - 2).ball.holder, c.id).toBe(b.by);
+    }
+  });
+
   it('a fumble comes out on the hit (a muff, a block, an onside kick), and is fallen on, or out, by the whistle', () => {
     const fumbles = EXAMPLES.filter((c) => beatOf(c, 'fumble'));
     expect(fumbles.length).toBeGreaterThanOrEqual(4);

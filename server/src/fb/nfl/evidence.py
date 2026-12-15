@@ -416,6 +416,29 @@ def _loose(row: Row, p: Play) -> Loose | None:
     return "lost" if lost else "recovered"
 
 
+def _bobbled(row: Row, p: Play) -> bool:
+    """A pass whose snap came off the quarterback's hands (his fumble, or the center's) and
+    he gathered it in where it fell, nobody forcing it, then threw: a `bobble`, not a
+    fumble. One he was sacked or picked off after, or anyone else fell on, waits."""
+    passer = _ids(row, "passer")
+    return bool(
+        p.play_type == "pass"
+        and p.fumble
+        and passer
+        and not p.sack
+        and not p.interception
+        and not row.get("forced_fumble_player_1_player_id")
+        and not row.get("fumbled_2_player_id")
+        and not row.get("fumble_recovery_2_player_id")
+        and not row.get("fumble_lost")
+        and not row.get("fumble_out_of_bounds")
+        and _ids(row, "fumble_recovery_1") == passer
+        and _ids(row, "fumbled_1") != _ids(row, "receiver")
+        and abs(float(row.get("fumble_recovery_1_yards") or 0)) <= MOVED
+        and not any(row.get(k) for k in row if k.startswith("lateral_"))
+    )
+
+
 def _ids_by(row: Row, team: str | None, *roles: str) -> list[str]:
     """The ids in these roles the record puts on `team`'s side (any, when it does not say)."""
     return [
@@ -459,7 +482,7 @@ def _skip(row: Row, p: Play) -> Skip | None:
             if "blocked" in (p.field_goal_result, p.extra_point_result)
             else "aborted kick"
         )
-    if p.fumble and _loose(row, p) is None:
+    if p.fumble and _loose(row, p) is None and not _bobbled(row, p):
         return Skip("fumble lost" if row.get("fumble_lost") else "fumble")
     if any(row.get(k) for k in row if k.startswith("lateral_")) and not _fumbled_snap(row, p):
         return Skip("lateral")
@@ -592,6 +615,8 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         air = float(p.air_yards) if p.air_yards is not None else None
         receiver = _ids(row, "receiver")
         throw_t = _num(row, "part_time_to_throw")
+        if _bobbled(row, p):  # the snap off his hands first, gathered in again
+            beats.append(PartialBeat(kind="bobble", who=_ids(row, "passer")))
         beats.append(
             PartialBeat(kind="throw", t=throw_t, who=receiver, at=Spot(x=air, lane=pass_lane))
         )
@@ -615,7 +640,8 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             )
     else:
         return Skip(f"unknown {p.play_type}")
-    if p.fumble:  # fallen on, or out (`_skip`): hit and down where it came out, then loose
+    if p.fumble and not _bobbled(row, p):  # fallen on, or out (`_skip`): hit and down
+        # where it came out, then loose
         # Out of bounds, he was driven out and it came loose going; else he went down.
         how = _loose(row, p)
         end = beats[-1]
