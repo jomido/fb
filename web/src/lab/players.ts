@@ -462,6 +462,7 @@ const BALL_KEYS: readonly FlightKind[] = [
   'fieldGoal',
   'kickoff',
   'skyKick',
+  'onside',
   'loose',
   'flag',
 ];

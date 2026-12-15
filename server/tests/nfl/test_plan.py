@@ -91,6 +91,17 @@ def test_after_a_muffed_punt_the_ball_is_where_it_was_fallen_on() -> None:
     assert call(after).situation.hash == pytest.approx(-want, abs=0.01)  # seen from CHI
 
 
+def test_after_an_onside_kick_the_ball_is_where_it_was_fallen_on() -> None:
+    # The record's posteam (LV) receives, and keeps it.
+    onside = {"play_type": "kickoff", "play_type_nfl": "KICK_OFF", "down": None,
+              "ydstogo": None, "yardline_100": 35.0, "kick_distance": 10.0,
+              "kicker_player_id": LB}  # fmt: skip
+    kicked, after = plan(row(**onside), row(**RUN))
+    lands = next(b.lands for b in call(kicked).beats if isinstance(b, Fumble))
+    want = max(-HASH, min(HASH, call(kicked).situation.hash + lands[1]))
+    assert call(after).situation.hash == pytest.approx(-want, abs=0.01)  # seen from LV
+
+
 def test_a_change_of_possession_sees_the_spot_from_the_other_side() -> None:
     _, theirs = plan(row(**OUT_RIGHT), row(**RUN, posteam="CHI", defteam="LV"))
     assert call(theirs).situation.hash == -HASH

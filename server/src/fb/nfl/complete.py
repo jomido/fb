@@ -90,6 +90,8 @@ from fb.nfl.call import (
 from fb.nfl.call import Spot as call_spot
 from fb.nfl.formations import (
     KICK_SPOT,
+    ONSIDE_DEEP,
+    ONSIDE_MIDDLE,
     PUNT_SPOT,
     TEE,
     Spot,
@@ -192,6 +194,10 @@ SNAP_SPEED = 14.0  # ball.ts FLIGHTS.snap: a shotgun snap
 TAKE_SNAP = 8  # ticks under center from the snap to the ball in his hands (choreo.ts takeSnap)
 SNAP_BOUNCE = (1.0, 3.0)  # yards a fumbled snap rolls off him, back from the line
 SNAP_SCRAMBLE = 3.0  # seconds a scramble for a fumbled snap lasts at most
+ONSIDE_SPEED = 11.0  # ball.ts FLIGHTS.onside: along the ground, a big hop, rolling
+ONSIDE_ACROSS = (6.0, 16.0)  # yards toward a sideline an onside kick goes (a fill)
+ONSIDE_SQUIB = 15.0  # yards: a short kick this long or more is a squib, straight on
+ONSIDE_SCRAMBLE = 3.0  # seconds a scramble for an onside kick lasts at most, once it is still
 KICK_SCRAMBLE = 3.0  # seconds a scramble for a kick returner's fumble lasts at most
 FUMBLE_WHISTLE = 0.2  # seconds from a fumble fallen on to the whistle (choreo.ts, 12 ticks)
 KICK_CLOSE = 5.0  # yards off a kick return's end its tackler is when it comes loose (a guess)
@@ -256,6 +262,12 @@ def length(call: PlayCall) -> float:
     foul = beats.get("foul")
     if isinstance(foul, Foul) and foul.dead:
         return (ticks(foul.t) + WHISTLE_AFTER_FOUL) / HZ
+    fumble = next((b for b in call.beats if isinstance(b, Fumble)), None)
+    if fumble is not None:  # the whistle comes once it is fallen on, or out, or run back
+        back = next((b for b in call.beats[call.beats.index(fumble) :] if b.kind in ENDS), None)
+        if isinstance(back, Tackle | OutOfBounds | Touchdown):
+            return (ticks(back.t) + WHISTLE_AFTER.get(back.kind, 12)) / HZ
+        return (ticks(fumble.t) + WHISTLE_AFTER.get("tackle", 12)) / HZ
     end = next(b for b in call.beats if b.kind in PLAY_ENDS)
     qb = next((p for p in call.offense.players if call.assignments[p.slot].kind == "qb"), None)
     qb_set = call.qb.set if call.qb else qb.at if qb else (-1.2, 0.0)
@@ -270,12 +282,6 @@ def length(call: PlayCall) -> float:
         ) / HZ
     if isinstance(end, FairCatch):
         return (caught_at(call) + WHISTLE_AFTER_FAIR) / HZ
-    fumble = next((b for b in call.beats if isinstance(b, Fumble)), None)
-    if fumble is not None:  # the whistle comes once it is fallen on, or out, or run back
-        back = next((b for b in call.beats[call.beats.index(fumble) :] if b.kind in ENDS), None)
-        if isinstance(back, Tackle | OutOfBounds | Touchdown):
-            return (ticks(back.t) + WHISTLE_AFTER.get(back.kind, 12)) / HZ
-        return (ticks(fumble.t) + WHISTLE_AFTER.get("tackle", 12)) / HZ
     if isinstance(end, Attempt):
         return (
             ticks(end.t) + flight_ticks(KICK_SPEED, KICK_SPOT, end.at) + WHISTLE_AFTER_KICK
@@ -551,6 +557,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if p.concept == "punt":
             return complete_muff(p, styles, seed, spot)
         return complete_fumbled_snap(p, styles, seed, spot)
+    if p.concept == "kickoff" and _onside(p):
+        return complete_onside(p, seed)
     if _beat(p, "fumble"):
         return complete_fumble(p, styles, seed, spot)
     if p.concept == "punt":
@@ -2077,6 +2085,99 @@ def complete_fumbled_snap(
     return Completed(call=call, people=done.people, notes=notes)
 
 
+def _onside(p: PartialCall) -> bool:
+    """A kickoff loose off the tee: a fumble with no end before it."""
+    loose = _beat(p, "fumble")
+    return loose is not None and not any(b.kind in ENDS for b in p.beats[: p.beats.index(loose)])
+
+
+def complete_onside(p: PartialCall, seed: str) -> Completed:
+    """An onside kick, from the kicking team's side: their kickoff line against the hands
+    team (`kickoff_return` all up), the ball off the tee along the ground, a big hop and
+    rolling, to the record's distance (toward a sideline, a fill: ONSIDE_ACROSS; a squib
+    further on, ONSIDE_SQUIB, comes straight on), and fallen on there by the man the record
+    names, else the nearest of his side to it (the kicking team, from his stride level with
+    the tee as it goes; the receivers, from where they stand), timed from the kick at
+    FUMBLE_PACE; the record's time is the scramble, up to ONSIDE_SCRAMBLE after it is still.
+    A foul on it is not drawn."""
+    rng = rng_for(seed)
+    notes = ["a foul on the kickoff is not drawn"] if _beat(p, "foul") else []
+    situation, facts = kick_situation(p, rng, None, True)
+    situation = situation.model_copy(update={"yardline": p.yardline or 35})
+    hash_ = situation.hash
+    kicked, loose = _beat(p, "kickoff"), _beat(p, "fumble")
+    assert loose is not None
+    known = kicked.at.x if kicked and kicked.at and kicked.at.x is not None else None
+    if known is not None:
+        facts.append("beats.kickoff.at.0")
+    x = known if known is not None else rng.uniform(10.0, 12.0)
+    lo, hi = sideline(-1, hash_) + 3, sideline(1, hash_) - 3
+    across = (
+        rng.choice((-1, 1)) * rng.uniform(*ONSIDE_ACROSS)
+        if x < ONSIDE_SQUIB
+        else rng.uniform(-8.0, 8.0)
+    )
+    lands: Point = (x, clamp(-hash_ + across, lo, hi))
+    spots_o = kickoff(hash_)
+    spots_d = kickoff_return(hash_, (ONSIDE_DEEP, clamp(-hash_, lo, hi)), ONSIDE_MIDDLE)
+    kicker = kicked.who[0] if kicked and kicked.who else None
+    named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
+        ("K", "offense", lambda q: q[0] == kicker), ("K", "offense", lambda q: q[1] == "K"),
+    ]  # fmt: skip
+    o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
+    facts += players_known(p)
+    cover = [a.slot for a in o_align if a.slot != "K"]
+    jobs: dict[str, Assignment] = {"K": Kick(), "KR": Return()} | {s: Cover() for s in cover}
+    jobs |= {a.slot: Protect() for a in d_align if a.slot != "KR"}
+    t = KICKOFF_T
+    still = (ticks(t) + flight_ticks(ONSIDE_SPEED, TEE, lands)) / HZ
+    # Where each is as it goes: the kicking team in stride, level with the tee.
+    there = {a.slot: (-0.2, a.at[1]) for a in o_align if a.slot != "K"} | {
+        a.slot: a.at for a in d_align
+    }
+    slot_of = {who: slot for slot, who in people.items()}
+    named_by = slot_of.get(loose.who[0]) if loose.who else None
+    ours = loose.how != "lost"
+    side = [s for s in (cover if ours else [a.slot for a in d_align]) if s in there]
+    by = named_by or min(side, key=lambda s: dist(there[s], lands))
+    if named_by:
+        facts.append("beats.fumble.by")
+    elif ours:  # the record names the kicking team's man, never a receiver
+        notes.append("whoever fell on the onside kick is not on the field: the nearest did")
+    a = next(a for a in [*o_align, *d_align] if a.slot == by)
+    speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
+    wait = max(still, t + dist(there[by], lands) / speed) + FUMBLE_DIVE
+    at = wait
+    if p.length is not None:
+        at = max(wait, min(p.length - FUMBLE_WHISTLE, still + ONSIDE_SCRAMBLE))
+        if wait > p.length - FUMBLE_WHISTLE + 1 / HZ:
+            notes.append(
+                f"the onside kick is fallen on at {wait:.1f}s; "
+                f"the record has {p.length - FUMBLE_WHISTLE:.1f}s"
+            )
+    beats: list[Beat] = [
+        Kickoff(t=t, by="K", at=r2(lands)),
+        Fumble(t=round(at, 2), lands=r2(lands), by=by),
+    ]
+    facts.append("beats.fumble")
+    if kicker:
+        facts.append("beats.kickoff.by")
+    call = PlayCall(
+        id=p.id,
+        title=title(p, "kickoff"),
+        situation=situation,
+        offense=Offense(personnel="kickoff", formation="kickoff", players=o_align),
+        defense=Defense(
+            personnel="return", front="kickoff return", coverage="none", players=d_align
+        ),
+        concept="kickoff",
+        assignments=jobs,
+        beats=beats,
+        facts=sorted(set(facts)),
+    )
+    return Completed(call=call, people=people, notes=notes)
+
+
 def complete_kickoff(p: PartialCall, seed: str) -> Completed:
     """A kickoff, from the kicking team's side: five a side and the kicker against the
     return (formations.py), the kick off the tee down the field to where the record says it
@@ -2288,6 +2389,10 @@ def title(p: PartialCall, concept: str) -> str:
     )  # fmt: skip
     if kickoff_ is not None:
         dead = _beat(p, "dead")
+        if loose and not _beat(p, "fielded"):
+            whose = "the receivers" if loose.how == "lost" else "the kicking team"
+            x0 = f", {kickoff_.at.x:.0f} yd" if kickoff_.at and kickoff_.at.x is not None else ""
+            return f"onside kick: recovered by {whose}{x0}"
         if _beat(p, "fielded"):
             ends = {"tackle": "tackled", "outOfBounds": "out of bounds"}
             how = ends.get(end.kind if end else "tackle", "touchdown")

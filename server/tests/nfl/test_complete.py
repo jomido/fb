@@ -860,6 +860,32 @@ def kicked_off(*after: PartialBeat, x: float | None = 65.0, **over: Any) -> Part
     return partial(kick_, *after, players=people, **(base | over))
 
 
+def test_an_onside_kick_rolls_to_the_record_s_distance_and_is_fallen_on() -> None:
+    for seed in ("a", "b", "c"):
+        for how, who in (("lost", []), (None, []), (None, ["cv"])):
+            p = kicked_off(beat("fumble", who=who, how=how), x=10.0, length=3.0)
+            call = done(p, seed=seed)
+            assert [b.kind for b in call.beats] == ["kickoff", "fumble"]
+            kick_ = next(b for b in call.beats if isinstance(b, Kickoff))
+            loose = next(b for b in call.beats if isinstance(b, Fumble))
+            assert kick_.at[0] == 10 and loose.lands == kick_.at
+            assert 6 <= abs(kick_.at[1]) <= 16  # toward a sideline
+            ours = {a.slot for a in call.offense.players}
+            if who:
+                assert loose.by == slot_of(p, "cv", seed)
+            else:
+                assert (loose.by in ours) == (how is None)
+            # Still once it has rolled there; then the scramble, to the record's whistle.
+            still = (6 + round(math.dist(TEE, kick_.at) / 11 * 60)) / 60
+            assert loose.t >= still + 0.3 - 0.01
+            assert length(call) == pytest.approx(max(3.0, loose.t + 0.2), abs=0.02)
+            # The hands team is all up.
+            assert max(a.at[0] for a in call.defense.players) <= 34
+            assert title(p, "kickoff") == "onside kick: recovered by " + (
+                "the receivers, 10 yd" if how else "the kicking team, 10 yd"
+            )
+
+
 def test_a_kickoff_comes_down_where_the_record_says_and_ends_as_it_did() -> None:
     fair = done(kicked_off(beat("fairCatch", who=["kr"]), x=60.0))
     kick_ = next(b for b in fair.beats if isinstance(b, Kickoff))

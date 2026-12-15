@@ -392,9 +392,9 @@ its own formation, beats and poses:
 
 ### Later
 
-- [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
-      safeties, onside kicks and squibs (43 in 2023, a
-      kickoff under `evidence.SHORT_KICK`), free kicks
+- [ ] Rare plays: laterals, fakes, blocked kicks (33 in 2023), safeties,
+      free kicks, a deep kickoff the kicking team gets back
+- [x] Onside kicks and squibs nobody runs back (2026-12-15: build v42)
 - [x] Fumbles the offense keeps (recovered, or out of bounds)
       (2026-12-15: build v36)
 - [x] Fumbles the defense falls on (2026-12-15: build v37)
@@ -1266,3 +1266,22 @@ its own formation, beats and poses:
   pre-existing). 2023: 45,809 downs drawn (99.6%), clean 94.1%. Lab:
   fumble-snap. Contract gains a fumbled snap lost and one kept by a
   teammate. Build v41.
+- 2026-12-15: onside kicks. A kickoff under SHORT_KICK nobody fair
+  catches or runs back (40 in 2023) is a kickoff then a `fumble` with no
+  end between: loose off the tee, fallen on by the receivers (`lost`; the
+  record never names them) or the kicking team (named). Both sides'
+  `problems` allow it; `length` and `plan.next_spot` take the fumble as
+  its end. Completion (`complete_onside`): the kickoff line against the
+  hands team (`kickoff_return` with ONSIDE_MIDDLE, the returner at
+  ONSIDE_DEEP); the ball to the record's distance, toward a sideline
+  (ONSIDE_ACROSS) or straight on for a squib (ONSIDE_SQUIB); fallen on by
+  the nearest of his side, timed from the kick at FUMBLE_PACE, once still;
+  the scramble up to ONSIDE_SCRAMBLE. Client: ball.ts flight `onside` (a
+  big hop, rolling, 11 yd/s; the camera stays on the players); the loose
+  ball starts at the kick; a kicker goes for it once he has kicked it.
+  A deep kick the kicking team gets back still waits (`Skip("kick
+  recovered")`, none in 2023; the test game's two kickoffs are these, to
+  keep downs not drawn). Sweep: all 40 drawn within the rules. 2023:
+  45,852 downs drawn (99.7%), clean 94.1%. Lab: onside-kick. Contract
+  gains one recovered by the receivers and one by the kicking team.
+  Build v42.

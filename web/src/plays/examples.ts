@@ -423,10 +423,17 @@ const punted = (
  * A kickoff from the kicking team's 35, the middle of the field: it comes down at `lands`
  * and ends as `end` says (the returner waits at the 2 yd line, across from it).
  */
-const kickedOff = (id: string, title: string, lands: Point, end: readonly Beat[]): PlayCall => {
+const kickedOff = (
+  id: string,
+  title: string,
+  lands: Point,
+  end: readonly Beat[],
+  hands = false,
+): PlayCall => {
   const offense = kickoff(0).map(own);
-  const back: Point = [63, Math.round(lands[1] * 50) / 100];
-  const defense = kickoffReturn(0, back).map(own);
+  // Against an onside kick, the hands team, all up (formations.py ONSIDE_MIDDLE, ONSIDE_DEEP).
+  const back: Point = hands ? [34, 0] : [63, Math.round(lands[1] * 50) / 100];
+  const defense = kickoffReturn(0, back, hands ? 15 : 24).map(own);
   const jobs: Jobs = {
     K: { kind: 'kick' },
     ...Object.fromEntries(
@@ -1136,5 +1143,14 @@ export const EXAMPLES: readonly PlayCall[] = [
         ],
       },
     ],
+  ),
+  // Onside: off the tee along the ground, a big hop, rolling to a stop 10 yards on (11
+  // yd/s), and the hands team's man falls on it.
+  kickedOff(
+    'onside-kick',
+    'Onside kick: 10 yards, the receivers fall on it',
+    [10, -9],
+    [{ kind: 'fumble', t: 1.9, lands: [10, -9], by: 'F2' }],
+    true,
   ),
 ];

@@ -622,6 +622,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   // on, or bounces out, at `fumble.t`.
   const fumble = beatOf(call, 'fumble');
   const fumbleTick = fumble ? tickOf(fumble.t) : null;
+  /** An onside kick: loose off the tee (a kickoff, then the fumble, no end between). */
+  const onside =
+    fumble !== undefined &&
+    call.beats.slice(0, call.beats.indexOf(fumble)).some((b) => b.kind === 'kickoff') &&
+    !call.beats
+      .slice(0, call.beats.indexOf(fumble))
+      .some((b) => (ENDS as readonly string[]).includes(b.kind));
   /** A fumble run back: the end after it (the return's tackle, out of bounds or touchdown). */
   const runBack = fumble
     ? call.beats
@@ -706,7 +713,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const bootFrom: Point = punted ? PUNT_SPOT : TEE;
   const fair = beatOf(call, 'fairCatch');
   // A kickoff fair caught was kicked high, a sky kick (complete.py KICKOFF_SKY_SPEED).
-  const bootFlight: FlightKind = punted ? 'punt' : fair ? 'skyKick' : 'kickoff';
+  const bootFlight: FlightKind = punted ? 'punt' : onside ? 'onside' : fair ? 'skyKick' : 'kickoff';
   const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
   /** A kick off the returner's hands as it comes down, or a snap off the quarterback's: a
@@ -753,7 +760,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   /** A snap off his hands: the run he never made is set up, then cut there. */
   const snapMuff = muff !== undefined && !boot;
   // A muff is when the boot comes down, as its flight has it.
-  const endTick = muff && bootDown !== null ? bootDown : end && 't' in end ? tickOf(end.t) : null;
+  const endTick =
+    muff && bootDown !== null
+      ? bootDown
+      : onside
+        ? bootTick
+        : end && 't' in end
+          ? tickOf(end.t)
+          : null;
   /** How a punt return ends. */
   const returnEnd = fielded ? end : undefined;
   const landTick =
@@ -2980,7 +2994,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   };
 
   const planFumble = (f: NonNullable<typeof fumble>, hit: number, fTick: number): void => {
-    const hitAt: Point = end && 'at' in end ? end.at : f.lands;
+    const hitAt: Point = onside ? TEE : end && 'at' in end ? end.at : f.lands;
+    const looseFlight: FlightKind = onside ? 'onside' : 'loose';
     const carrierId = end?.kind === 'sack' ? qb?.slot : carrier?.id;
     if (f.by) {
       const plan = planOf(f.by);
@@ -2989,7 +3004,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const go = leaveAt(plan, self ? Math.max(hit, fTick - FUMBLE_DIVE) : hit);
       const kept = plan.legs.length;
       /** When the ball is still: it comes out the tick after the hit and bounces there. */
-      const still = hit + 1 + flightTicks('loose', hitAt, f.lands, 1);
+      const still = hit + 1 + flightTicks(looseFlight, hitAt, f.lands, 1);
       const acts = plan.acts.length;
       const top = topOf(f.by) * FUMBLE_TOP;
       /** His run in and dive, from where he is when he goes (a guess, then drawn: below). */
@@ -3105,9 +3120,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (p.slot === f.by || (p.slot === carrierId && !runBack)) return;
       const plan = planOf(p.slot);
       let want = hit + FUMBLE_REACT + (i % 4) * 3;
-      // A tackler on his feet goes once he has made it.
+      // A tackler on his feet goes once he has made it; a kicker, once he has kicked it.
       const making = plan.acts.findLast((a) => a.from <= want && a.to > want);
-      if (making?.state === 'tackle') want = making.to;
+      if (making?.state === 'tackle' || making?.state === 'kick') want = making.to;
       const busy = (t: number) =>
         plan.acts.find(
           (a) => a.from <= t && a.to > t && (LYING.has(a.state) || a.state === 'getUp'),
@@ -3377,6 +3392,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         touchdown: 'touchdown',
       };
       say(backTick, runBack.kind, words[runBack.kind]);
+    }
+  }
+  if (onside && fumble && kickedOff && bootDown !== null && fumbleHeld !== null) {
+    // Along the ground to where it stops, and fallen on there.
+    holds.push({ from: bootDown, kind: 'ground', at: kickedOff.at });
+    if (fumble.by) {
+      holds.push({ from: fumbleHeld, kind: 'held', id: fumble.by });
+      say(fumbleHeld, 'recovered', `recovered by ${fumble.by}`);
     }
   }
   if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');

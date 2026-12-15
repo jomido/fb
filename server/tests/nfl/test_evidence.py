@@ -122,8 +122,9 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
 
 
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
-    squib = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=12.0)
-    assert partial(squib, ROSTER) == Skip("short kick")
+    back = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=50.0,
+               own_kickoff_recovery=1.0)  # fmt: skip
+    assert partial(back, ROSTER) == Skip("kick recovered")
     free = row(play_type="kickoff", play_type_nfl="FREE_KICK", kick_distance=50.0)
     assert partial(free, ROSTER) == Skip("free kick")
     assert partial(row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0), ROSTER) == Skip(
@@ -380,3 +381,14 @@ def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:
     assert back.beats[2].at and back.beats[2].at.x == 41
     score = kicked(return_yards=100.0, touchdown=1.0)
     assert score.beats[2].kind == "touchdown" and score.beats[2].at and score.beats[2].at.x == -35
+    # Short and nobody runs it back: onside, loose off the tee, to the receivers (`lost`) or
+    # the kicking team (who the record names); fair caught, it is any fair catch.
+    onside = kicked(kick_distance=11.0)
+    assert kinds(onside) == ["kickoff", "fumble"] and onside.beats[1].how == "lost"
+    assert onside.beats[0].at and onside.beats[0].at.x == 11 and onside.beats[1].who == []
+    ours = kicked(kick_distance=12.0, own_kickoff_recovery=1.0,
+                  own_kickoff_recovery_player_id=WR)  # fmt: skip
+    assert kinds(ours) == ["kickoff", "fumble"] and ours.beats[1].who == [WR]
+    assert not ours.beats[1].how
+    pooch = kicked(kick_distance=18.0, kickoff_fair_catch=1.0)
+    assert kinds(pooch) == ["kickoff", "fairCatch"]

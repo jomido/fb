@@ -230,9 +230,10 @@ export const kickoff = (hash: number): Alignment[] => [
 
 /**
  * Against the kickoff (formations.py `kickoffReturn`): five up front past the restraining
- * line, three behind them, two up backs in front of the returner, deep at `returner`.
+ * line, three behind them at `middle`, two up backs in front of the returner, deep at
+ * `returner`. Against an onside kick, all of them up.
  */
-export const kickoffReturn = (hash: number, returner: Point): Alignment[] => {
+export const kickoffReturn = (hash: number, returner: Point, middle = 24): Alignment[] => {
   const across = (y: number): number =>
     Math.round(Math.max(-(HALF + hash - 2), Math.min(HALF - hash - 2, y - hash)) * 100) / 100;
   const up = returner[0] - 14;
@@ -252,7 +253,9 @@ export const kickoffReturn = (hash: number, returner: Point): Alignment[] => {
         ['M2', 'FB', 0],
         ['M3', 'S', 10],
       ] as const
-    ).map(([slot, pos, y], i) => player(slot, pos, 'normal', [24, across(y)], 'idle', (i + 2) % 4)),
+    ).map(([slot, pos, y], i) =>
+      player(slot, pos, 'normal', [middle, across(y)], 'idle', (i + 2) % 4),
+    ),
     player('U1', 'RB', 'normal', [up, returner[1] - 5], 'idle', 3),
     player('U2', 'WR', 'light', [up, returner[1] + 5], 'idle', 0),
     player('KR', 'WR', 'light', returner, 'idle', 2),

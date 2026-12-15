@@ -259,7 +259,8 @@ class Punt(BaseModel):
 
 class Kickoff(BaseModel):
     """`by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it
-    lands)."""
+    lands). With a `fumble` straight after it it is an onside kick: along the ground, a big
+    hop and rolling, to `at`, where it is fallen on."""
 
     kind: Literal["kickoff"] = "kickoff"
     t: float
@@ -305,9 +306,10 @@ class Dead(BaseModel):
 
 class Fumble(BaseModel):
     """The ball comes out as the carrier goes down (the play's tackle, sack or push out of
-    bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;
-    with no `by` it bounces out of bounds there. The whistle follows: it follows the end
-    beat, and ends the play itself."""
+    bounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose to
+    `lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces out
+    of bounds there. The whistle follows: it follows the end beat (an onside kick has none),
+    and ends the play itself."""
 
     kind: Literal["fumble"] = "fumble"
     t: float
@@ -562,7 +564,13 @@ def problems(call: PlayCall) -> list[str]:
     if len([b for b in call.beats[loose:] if b.kind in ENDS]) > 1:
         out.append("a fumble is run back to more than one end")
     dead = any(isinstance(b, Foul) and b.dead for b in call.beats)
-    if len(ends) != 1 and not dead:
+    # An onside kick is loose off the tee: the fumble is its end.
+    onside = (
+        loose < len(call.beats)
+        and not ends
+        and any(b.kind == "kickoff" for b in call.beats[:loose])
+    )
+    if len(ends) != 1 and not dead and not onside:
         out.append("a play needs exactly one way to end")
     times = [t for b in call.beats if (t := getattr(b, "t", None)) is not None]
     if any(b < a for a, b in itertools.pairwise(times)):

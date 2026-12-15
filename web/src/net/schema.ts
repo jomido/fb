@@ -502,9 +502,10 @@ export interface components {
         /**
          * Fumble
          * @description The ball comes out as the carrier goes down (the play's tackle, sack or push out of
-         *     bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;
-         *     with no `by` it bounces out of bounds there. The whistle follows: it follows the end
-         *     beat, and ends the play itself.
+         *     bounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose to
+         *     `lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces out
+         *     of bounds there. The whistle follows: it follows the end beat (an onside kick has none),
+         *     and ends the play itself.
          */
         Fumble: {
             /**
@@ -652,7 +653,8 @@ export interface components {
         /**
          * Kickoff
          * @description `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it
-         *     lands).
+         *     lands). With a `fumble` straight after it it is an onside kick: along the ground, a big
+         *     hop and rolling, to `at`, where it is fallen on.
          */
         Kickoff: {
             /** At */

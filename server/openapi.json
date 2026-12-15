@@ -786,7 +786,7 @@
         "type": "object"
       },
       "Fumble": {
-        "description": "The ball comes out as the carrier goes down (the play's tackle, sack or push out of\nbounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by `t`;\nwith no `by` it bounces out of bounds there. The whistle follows: it follows the end\nbeat, and ends the play itself.",
+        "description": "The ball comes out as the carrier goes down (the play's tackle, sack or push out of\nbounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose to\n`lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces out\nof bounds there. The whistle follows: it follows the end beat (an onside kick has none),\nand ends the play itself.",
         "properties": {
           "by": {
             "anyOf": [
@@ -1077,7 +1077,7 @@
         "type": "object"
       },
       "Kickoff": {
-        "description": "`by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it\nlands).",
+        "description": "`by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it\nlands). With a `fumble` straight after it it is an onside kick: along the ground, a big\nhop and rolling, to `at`, where it is fallen on.",
         "properties": {
           "at": {
             "maxItems": 2,

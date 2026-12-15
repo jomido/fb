@@ -53,10 +53,11 @@ def _next_spot(p: PartialCall, call: PlayCall) -> float | None:
     foul = next((b for b in call.beats if isinstance(b, Foul)), None)
     if p.wiped or (foul is not None and foul.dead and foul.t <= 0):
         return here  # enforced from the previous spot
-    end = next(b for b in call.beats if b.kind in PLAY_ENDS)
-    if isinstance(end, Touchdown | Attempt | FairCatch | Dead):
-        return None
     loose = next((b for b in call.beats if isinstance(b, Fumble)), None)
+    # An onside kick has no end before its loose ball: where it was fallen on.
+    end = next((b for b in call.beats if b.kind in PLAY_ENDS), loose)
+    if end is None or isinstance(end, Touchdown | Attempt | FairCatch | Dead):
+        return None
     back = next((b for b in call.beats if b.kind in PLAY_ENDS and b is not end), None)
     if loose is not None and back is not None:  # run back: where the return ended
         end = back

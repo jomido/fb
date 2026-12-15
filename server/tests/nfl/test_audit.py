@@ -29,7 +29,7 @@ def test_every_real_down_of_a_built_game_is_counted_once() -> None:
     assert report.built == 1
     d = report.downs
     assert d.total == len(real_downs(rows)) > 0
-    assert d.skipped["short kick"] > 0
+    assert d.skipped["kick recovered"] > 0
     assert d.drawn > 0 and d.failed == 0
 
 

@@ -148,7 +148,11 @@ export type Beat =
     }
   /** `by` punts at `t`; the ball comes down at `at` (caught there, or where it lands). */
   | { readonly kind: 'punt'; readonly t: number; readonly by: string; readonly at: Point }
-  /** `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or lands). */
+  /**
+   * `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or lands). With
+   * a `fumble` straight after it it is an onside kick: along the ground, a big hop and
+   * rolling, to `at`, where it is fallen on.
+   */
   | { readonly kind: 'kickoff'; readonly t: number; readonly by: string; readonly at: Point }
   /** The returner `by` waves for a fair catch and catches the kick where it comes down. */
   | { readonly kind: 'fairCatch'; readonly by: string }
@@ -173,8 +177,9 @@ export type Beat =
     }
   /**
    * The ball comes out as the carrier goes down (the play's tackle, sack or push out of
-   * bounds) and bounces loose to `lands`, where `by` (either side's) has fallen on it by
-   * `t`; with no `by` it bounces out of bounds there. The whistle follows it.
+   * bounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose
+   * to `lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces
+   * out of bounds there. The whistle follows it.
    */
   | {
       readonly kind: 'fumble';
@@ -343,7 +348,9 @@ export const problems = (call: PlayCall): string[] => {
   if (loose >= 0 && call.beats.slice(loose).filter(isEnd).length > 1)
     out.push('a fumble is run back to more than one end');
   const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);
-  if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');
+  // An onside kick is loose off the tee: the fumble is its end.
+  const onside = loose >= 0 && ends.length === 0 && before.some((b) => b.kind === 'kickoff');
+  if (ends.length !== 1 && !dead && !onside) out.push('a play needs exactly one way to end');
   for (const f of call.feats ?? []) {
     if (!known.has(f.by)) out.push(`${f.kind} by unknown ${f.by}`);
     if ('on' in f && !known.has(f.on)) out.push(`${f.kind} on unknown ${f.on}`);

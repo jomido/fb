@@ -77,7 +77,7 @@ KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
 AT_POSTS = {"field_goal": "field goal", "extra_point": "extra point"}  # kicks drawn: concept
 SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
 MOVED = 3.0  # yards: a fumble recovered and carried further was run on with (later)
-SHORT_KICK = 30.0  # yards: a kickoff shorter is an onside try or a squib (rare plays, later)
+SHORT_KICK = 30.0  # yards: a kickoff shorter, not caught, is an onside try (or a squib)
 
 # Participation's formation: the QB's alignment (2023+), or the set (2016-22).
 ALIGNMENTS: dict[str, QbLocation] = {
@@ -413,10 +413,8 @@ def _skip(row: Row, p: Play) -> Skip | None:
     if p.play_type == "kickoff" and p.play_type_nfl != "KICK_OFF":
         return Skip("free kick")
     short = p.kick_distance is not None and p.kick_distance < SHORT_KICK
-    if p.play_type == "kickoff" and (
-        (short and not row.get("kickoff_out_of_bounds")) or row.get("own_kickoff_recovery")
-    ):  # out of bounds, the record's distance is to the 40 it is spotted at
-        return Skip("short kick")
+    if p.play_type == "kickoff" and row.get("own_kickoff_recovery") and not short:
+        return Skip("kick recovered")  # a deep kick the kicking team got back: later
     if at_posts and _kick(row, p) is None:
         return Skip(
             "blocked kick"
@@ -491,8 +489,20 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(
             PartialBeat(kind="kickoff", who=_ids(row, "kicker"), at=Spot(x=None if bounds else out))
         )
+        short = out is not None and out < SHORT_KICK and not float(p.return_yards or 0)
         if row.get("kickoff_fair_catch"):
             beats.append(PartialBeat(kind="fairCatch", who=returner))
+        elif short and not bounds and not p.touchback:
+            # Onside: loose off the tee to where it is fallen on, by the kicking team (the
+            # call's offense) or the receivers (`lost`; the record never names them).
+            own = bool(row.get("own_kickoff_recovery"))
+            beats.append(
+                PartialBeat(
+                    kind="fumble",
+                    who=_ids(row, "own_kickoff_recovery") if own else [],
+                    how=None if own else "lost",
+                )
+            )
         elif p.touchback:
             beats.append(PartialBeat(kind="dead", how="touchback", who=returner))
         elif bounds:

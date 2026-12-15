@@ -264,6 +264,8 @@ def punt_return(against: list[Spot], returner: Point) -> list[Spot]:
 
 
 TEE = (0.0, 0.0)  # the ball on its tee, on the kicking team's line (formations.ts)
+ONSIDE_MIDDLE = 15.0  # yards: the hands team's middle three, against an onside kick
+ONSIDE_DEEP = 34.0  # ...and its returner (the up backs 14 yd in front of him)
 KICKER_BACK = -6.0  # where the kicker starts his run up to it, before the snap
 
 
@@ -282,10 +284,11 @@ def kickoff(hash_: float) -> list[Spot]:
     return out
 
 
-def kickoff_return(hash_: float, returner: Point) -> list[Spot]:
-    """Against the kickoff: five up front past the restraining line, three behind them, two
-    up backs in front of the returner, deep at `returner` (2023: tight ends, linebackers,
-    backs and receivers) (formations.ts `kickoffReturn`)."""
+def kickoff_return(hash_: float, returner: Point, middle: float = 24.0) -> list[Spot]:
+    """Against the kickoff: five up front past the restraining line, three behind them at
+    `middle`, two up backs in front of the returner, deep at `returner` (2023: tight ends,
+    linebackers, backs and receivers). Against an onside kick, the hands team: all of them up
+    (ONSIDE_MIDDLE, the returner at ONSIDE_DEEP) (formations.ts `kickoffReturn`)."""
 
     def across(y: float) -> float:
         """A place across the field (from the middle), from the ball."""
@@ -294,11 +297,11 @@ def kickoff_return(hash_: float, returner: Point) -> list[Spot]:
 
     front = [("F1", "TE", "TE", -16.0), ("F2", "LB", "LB", -8.0), ("F3", "LB", "LB", 0.0),
              ("F4", "LB", "LB", 8.0), ("F5", "TE", "TE", 16.0)]  # fmt: skip
-    middle = [("M1", "CB", "DB", -10.0), ("M2", "FB", "RB", 0.0), ("M3", "S", "DB", 10.0)]
+    middle_ = [("M1", "CB", "DB", -10.0), ("M2", "FB", "RB", 0.0), ("M3", "S", "DB", 10.0)]
     up = returner[0] - 14.0
     return [
         *(Spot(s, pos, g, (11.0, across(y)), "idle") for s, pos, g, y in front),
-        *(Spot(s, pos, g, (24.0, across(y)), "idle") for s, pos, g, y in middle),
+        *(Spot(s, pos, g, (middle, across(y)), "idle") for s, pos, g, y in middle_),
         Spot("U1", "RB", "RB", (up, round(returner[1] - 5.0, 2)), "idle"),
         Spot("U2", "WR", "WR", (up, round(returner[1] + 5.0, 2)), "idle"),
         Spot("KR", "WR", "WR", returner, "idle"),
