@@ -107,12 +107,13 @@ export const gunnerY = (side: 1 | -1, hash: number): number =>
  * personal protector behind the center, a gunner wide on each side and the punter deep.
  */
 export const punt = (hash: number): Alignment[] => [
-  ...line(1.5),
+  // Around the long snapper, linebackers: a punt unit has no other linemen (2023).
+  ...line(1.5).map((p) => (p.slot === 'C' ? p : { ...p, pos: 'LB', build: 'normal' as const })),
   player('W', 'TE', 'normal', [-1.5, 4.4], 'stance2', 3),
   player('W2', 'TE', 'normal', [-1.5, -4.4], 'stance2', 1),
-  player('PP', 'FB', 'normal', [-5.5, 0.6], 'stance2', 2),
-  player('G', 'WR', 'light', [-0.9, gunnerY(1, hash)], 'stance2', 0),
-  player('G2', 'WR', 'light', [-0.9, gunnerY(-1, hash)], 'stance2', 3),
+  player('PP', 'S', 'normal', [-5.5, 0.6], 'stance2', 2),
+  player('G', 'CB', 'light', [-0.9, gunnerY(1, hash)], 'stance2', 0),
+  player('G2', 'CB', 'light', [-0.9, gunnerY(-1, hash)], 'stance2', 3),
   player('P', 'P', 'light', PUNTER_AT, 'shotgun', 1),
 ];
 

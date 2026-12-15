@@ -123,8 +123,6 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
 
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
-    punted = row(play_type="punt", play_type_nfl="PUNT", return_yards=8.0)
-    assert partial(punted, ROSTER) == Skip("punt return")
     assert partial(row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0), ROSTER) == Skip(
         "blocked kick"
     )
@@ -258,3 +256,29 @@ def test_a_punt_nobody_returned_keeps_where_it_ended_and_how() -> None:
                       ("touchback", "touchback")):  # fmt: skip
         p = punted(**{flag: 1.0})
         assert kinds(p) == ["punt", "dead"] and p.beats[1].how == how
+
+
+def test_a_returned_punt_is_fielded_and_run_back() -> None:
+    def punted(**over: Any) -> PartialCall:
+        return of(play_type="punt", play_type_nfl="PUNT", down=4.0, yardline_100=60.0,
+                  kick_distance=44.0, punter_player_id=QB, punt_returner_player_id=CB,
+                  **over)  # fmt: skip
+
+    p = punted(return_yards=8.0, solo_tackle_1_player_id=LB)
+    assert kinds(p) == ["punt", "fielded", "tackle"]
+    assert p.beats[1].who == [CB] and p.beats[2].who == [LB]
+    assert p.beats[2].at and p.beats[2].at.x == 36
+    out = punted(return_yards=12.0, out_of_bounds=1.0)
+    assert (
+        kinds(out) == ["punt", "fielded", "outOfBounds"]
+        and out.beats[2].at
+        and out.beats[2].at.x == 32
+    )
+    score = punted(return_yards=84.0, touchdown=1.0)
+    assert (
+        kinds(score) == ["punt", "fielded", "touchdown"]
+        and score.beats[2].at
+        and score.beats[2].at.x == -40
+    )
+    muffed = row(play_type="punt", play_type_nfl="PUNT", return_yards=0.0, fumble=1.0)
+    assert partial(muffed, ROSTER) == Skip("fumble")

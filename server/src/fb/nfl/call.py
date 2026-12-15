@@ -257,6 +257,13 @@ class Punt(BaseModel):
     at: Point
 
 
+class Fielded(BaseModel):
+    """The returner `by` catches the punt where it comes down and runs it back."""
+
+    kind: Literal["fielded"] = "fielded"
+    by: str
+
+
 class FairCatch(BaseModel):
     """The returner `by` waves for a fair catch and catches the punt where it comes down."""
 
@@ -285,7 +292,8 @@ class Foul(BaseModel):
 
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
-    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | FairCatch | Dead | Foul,
+    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Fielded | FairCatch | Dead
+    | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -396,8 +404,8 @@ class PlayCall(BaseModel):
 
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
-    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "fairCatch", "dead",
-    "foul",
+    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "fielded", "fairCatch",
+    "dead", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 

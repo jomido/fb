@@ -202,6 +202,15 @@ export type Plan = {
   nudges?: ReadonlyMap<number, Nudge>;
 };
 
+/** The run's helpers a punt return borrows from planSnap (see there). */
+type ReturnHelpers = {
+  readonly legs: () => Leg[];
+  readonly finish: (plan: Plan, build: BuildName) => void;
+  readonly chaseThenHit: (plan: Plan, from: number, hit: Point, until: number) => void;
+  readonly pursue: (plan: Plan, until: number, spread: number) => void;
+  readonly escort: (plan: Plan, spread: number) => void;
+};
+
 /** Legs through `points` to arrive at the last at `t1`, at one speed all the way. */
 const along = (
   from: Point,
@@ -618,6 +627,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   // A punt: the long snap to the punter, the punt, the ball down the field to where it dies.
   const punted = beatOf(call, 'punt');
   const fair = beatOf(call, 'fairCatch');
+  const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
   const punter = punted ? alignOf(punted.by) : undefined;
   const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
@@ -626,9 +636,15 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const puntTick = punted ? tickOf(punted.t) : null;
   const puntDown =
     punted && puntTick !== null ? puntTick + flightTicks('punt', PUNT_SPOT, punted.at, 1) : null;
-  /** Where the punted ball is at a tick: in flight, then bouncing on to where it dies. */
+  /** Where a returned punt is after the catch: with the returner (planSnap sets it). */
+  let returnAt: At | null = null;
+  /**
+   * Where the punted ball is at a tick: in flight, then bouncing on to where it dies, or
+   * run back.
+   */
   const puntBall: At = (t) => {
     if (!punted || puntTick === null || puntDown === null || t < puntTick) return PUNT_SPOT;
+    if (fielded && returnAt && t >= puntDown) return returnAt(t);
     if (t < puntDown || !dead) {
       const f = flightAt('punt', PUNT_SPOT, punted.at, 1, t - puntTick);
       return [f.x, f.y];
@@ -639,16 +655,20 @@ export const choreograph = (call: PlayCall): ActionStrip => {
 
   // Who has the ball after the snap, and from when: the carrier at the end.
   const carrier: { id: string; from: number; at: Point } | null =
-    picked && arrive !== null
-      ? { id: picked.by, from: arrive, at: pass!.at }
-      : caught && arrive !== null
-        ? { id: pass!.to, from: arrive, at: pass!.at }
-        : handoff
-          ? { id: handoff.to, from: tickOf(handoff.t), at: handoff.at }
-          : scramble && qb
-            ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
-            : null;
+    fielded && punted && puntDown !== null
+      ? { id: fielded.by, from: puntDown, at: punted.at }
+      : picked && arrive !== null
+        ? { id: picked.by, from: arrive, at: pass!.at }
+        : caught && arrive !== null
+          ? { id: pass!.to, from: arrive, at: pass!.at }
+          : handoff
+            ? { id: handoff.to, from: tickOf(handoff.t), at: handoff.at }
+            : scramble && qb
+              ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
+              : null;
   const endTick = end && 't' in end ? tickOf(end.t) : null;
+  /** How a punt return ends. */
+  const returnEnd = fielded ? end : undefined;
   const landTick =
     missed && arrive !== null ? arrive + flightTicks('loose', pass!.at, missed.lands, 1) : null;
   const spikeRelease = spike && qb ? tickOf(spike.t) + ballMoment('spike', qb.build, false) : null;
@@ -1177,7 +1197,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         );
         plan.legs.push({ end: ticks, ball: true });
       } else if (end.kind === 'touchdown') {
-        plan.legs.push({ end: endTick + 30, to: add(end.at, [3, 0]), ball: true });
+        // On over the line the way he was going: a return or a pick six goes the other way.
+        const way = carrier && team(carrier.id) === 'defense' ? -3 : 3;
+        plan.legs.push({ end: endTick + 30, to: add(end.at, [way, 0]), ball: true });
         plan.legs.push({ end: ticks });
         plan.acts.push({ from: endTick + 30, to: ticks, state: 'celebrate' });
       }
@@ -1235,6 +1257,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         });
       plan.legs.push({ end: ticks });
     };
+
+    // A punt: its own story, its return drawn with the run's helpers.
+    if (punted && punter && puntTick !== null && puntCaught !== null && puntDown !== null) {
+      returnAt = ballAt;
+      const ret = { legs: carrierLegs, finish, chaseThenHit, pursue, escort };
+      planPunt(puntTick, puntCaught, puntDown, punter, punted.at, dead?.at ?? punted.at, ret);
+      return;
+    }
 
     // ---- the quarterback ----
     if (qb) {
@@ -2257,7 +2287,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
    * A punt nobody returns: the line holds up the rush and then covers, the gunners are away
    * at the snap with two on each, the punter takes the long snap, steps up and punts; the
    * returner waves for a fair catch and makes it, or gets away from a ball he lets go, and
-   * the man nearest downs it where it stops.
+   * the man nearest downs it where it stops; or he catches it and runs it back (`ret`, the
+   * run's helpers from planSnap), the coverage closing on him and the return team with him.
    */
   const planPunt = (
     kick: number,
@@ -2266,11 +2297,35 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     p: Alignment,
     lands: Point,
     end: Point,
+    ret: ReturnHelpers,
   ): void => {
     const s = SET;
     const relax = kick + 10;
     const watch: Face = { toward: puntBall };
-    const stop = whistle;
+    // Run back, everyone's story turns at the catch; else it goes on to the whistle.
+    const stop = fielded ? down : whistle;
+    let spread = 0;
+    /** After the catch: a tackler hits the returner, the rest of the coverage pursue. */
+    const close = (plan: Plan, a: Alignment): void => {
+      if (returnEnd?.kind === 'tackle' && endTick !== null && returnEnd.by.includes(a.slot)) {
+        const c = contactOf(a.build);
+        const hit = add(returnEnd.at, scale(unit(sub(a.at, returnEnd.at)), 0.7));
+        ret.chaseThenHit(plan, down, hit, endTick);
+        plan.acts.push({
+          from: endTick - c,
+          to: endTick - c + durationOf('tackle', a.build),
+          state: 'tackle',
+          since: endTick - c,
+        });
+      } else ret.pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+      plan.legs.push({ end: ticks });
+    };
+    /** After the catch: the return team goes with him. */
+    const withHim = (plan: Plan): void => {
+      ret.escort(plan, (spread++ % 4) * 0.8);
+      plan.legs.push({ end: ticks });
+    };
+
     /** A spot kept inside the sidelines, with room for a body. */
     const inField = ([x, y]: Point): Point => {
       const [edge, hash] = [HALF_WIDTH - 0.7, call.situation.hash];
@@ -2278,7 +2333,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     };
     /** Coverage: down the field to his place round where it dies, watching it. */
     let ring = 0;
-    const cover = (plan: Plan, from: number, top: number, pace: number): void => {
+    const cover = (plan: Plan, a: Alignment, from: number, top: number, pace: number): void => {
       const i = ring++;
       const r = COVER_RING[Math.min(i, COVER_RING.length - 1)]!;
       const angle = ((i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 9;
@@ -2288,11 +2343,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         // There early, he keeps his feet alive on the spot (a read step, as a zone defender).
         {
           end: stop,
-          follow: { at: (t) => shuffle(place, t), speed: top * pace, near: 0 },
+          // Flat out to meet a return; a ball let go or fair caught, at his pace.
+          follow: { at: (t) => shuffle(place, t), speed: top * (fielded ? 1 : pace), near: 0 },
           face: { toward: (t) => (t < down ? place : puntBall(t)) },
         },
-        { end: ticks, face: watch },
       );
+      if (fielded) close(plan, a);
+      else plan.legs.push({ end: ticks, face: watch });
     };
     // The punter: the snap, two steps up with it, the punt; then he watches it.
     {
@@ -2305,8 +2362,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         { end: kick, to: foot, face: 'E' },
         { end: go + durationOf('punt', p.build), to: add(foot, [0.5, 0]), face: 'E' },
         { end: stop, follow: { at: puntBall, speed: 2, near: 30 }, face: watch },
-        { end: ticks, face: watch },
       );
+      // On a return he is the last man back.
+      if (fielded) close(plan, p);
+      else plan.legs.push({ end: ticks, face: watch });
       plan.acts.push(
         { from: s, to: caught, state: 'shotgun' },
         { from: caught, to: go, state: 'drop' },
@@ -2337,7 +2396,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             { end: ticks, face: { toward: () => end } },
           );
           plan.acts.push({ from: deadTick - 4, to: whistle + 30, state: 'downBall' });
-        } else cover(plan, s + 4, top, 0.95);
+        } else cover(plan, a, s + 4, top, 0.95);
         continue;
       }
       const on = job.kind === 'protect' ? job.on : null;
@@ -2367,15 +2426,18 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         });
         // Then back up the field to wall off a return that never comes.
         const wall: Point = [end[0] - 14, end[1] + (d.at[1] - end[1]) * 0.4];
-        rush.legs.push(
-          { end: stop, follow: { at: () => wall, speed: 4, near: 0 }, face: 'travel' },
-          { end: ticks, face: watch },
-        );
+        rush.legs.push({
+          end: stop,
+          follow: { at: () => wall, speed: 4, near: 0 },
+          face: 'travel',
+        });
+        if (fielded) withHim(rush);
+        else rush.legs.push({ end: ticks, face: watch });
       } else {
         plan.legs.push({ end: s + 12, to: set, face: 'E' }, { end: relax });
         plan.acts.push({ from: s + 6, to: relax, state: 'block' });
       }
-      cover(plan, relax, top, a.pos === 'T' || a.pos === 'G' || a.pos === 'C' ? 0.75 : 0.85);
+      cover(plan, a, relax, top, a.pos === 'C' ? 0.75 : 0.85);
     }
     for (const d of call.defense.players) {
       const job = call.assignments[d.slot]!;
@@ -2392,13 +2454,27 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         plan.legs.push(
           { end: s + 2 },
           { end: stop, follow: { at: hip, speed: topOf(d.slot), near: 0 }, face: 'travel' },
-          { end: ticks, face: watch },
         );
+        if (fielded) withHim(plan);
+        else plan.legs.push({ end: ticks, face: watch });
         continue;
       }
       if (job.kind === 'return') {
         const b = d.build;
-        if (fair) {
+        if (fielded) {
+          // Under it, the catch, and away up the field with it.
+          const catchAt = down - ballMoment('catch', b, true);
+          const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
+          plan.legs.push(
+            { end: s + 20, face: watch },
+            { end: catchAt - 30, follow: { at: under, speed: 2, near: 0 }, face: watch },
+            { end: catchAt, to: lands, face: watch },
+            { end: down, face: watch },
+            ...ret.legs(),
+          );
+          plan.acts.push({ from: catchAt, to: catchAt + durationOf('catch', b), state: 'catch' });
+          ret.finish(plan, b);
+        } else if (fair) {
           // Under it, the wave, the catch.
           const catchAt = down - ballMoment('catch', b, true);
           const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
@@ -2438,19 +2514,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const want: Point = add(PUNT_SPOT, [2.2, sign(d.at[1]) * 1.2]);
       const most = (topOf(d.slot) * 0.95 * (leap - go)) / HZ;
       const to = dist(d.at, want) <= most ? want : add(d.at, scale(unit(sub(want, d.at)), most));
-      plan.legs.push(
-        { end: go },
-        { end: leap, to, face: { toward: () => PUNT_SPOT } },
-        { end: ticks, face: watch },
-      );
+      plan.legs.push({ end: go }, { end: leap, to, face: { toward: () => PUNT_SPOT } });
+      if (fielded) {
+        plan.legs.push({ end: down, face: watch });
+        withHim(plan);
+      } else plan.legs.push({ end: ticks, face: watch });
       plan.acts.push({ from: leap, to: leap + durationOf('batDown', d.build), state: 'batDown' });
     }
   };
 
   if (deadFoul) planFoul(deadFoul);
   else if (kickTick !== null && holder) planKick(kickTick);
-  else if (punted && punter && puntTick !== null && puntCaught !== null && puntDown !== null)
-    planPunt(puntTick, puntCaught, puntDown, punter, punted.at, dead?.at ?? punted.at);
   else planSnap();
 
   // The struggle on the line, then simulate in dependency order.
@@ -2523,6 +2597,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     if (fair && puntDown !== null) {
       holds.push({ from: puntDown, kind: 'held', id: fair.by });
       say(puntDown, 'fairCatch', `fair catch by ${fair.by}`);
+    } else if (fielded && puntDown !== null) {
+      holds.push({ from: puntDown, kind: 'held', id: fielded.by });
+      say(puntDown, 'fielded', `fielded by ${fielded.by}`);
     } else if (dead && puntDown !== null) {
       holds.push(
         { from: puntDown, kind: 'air', flight: 'bounce', a: punted.at, b: dead.at },
@@ -2587,7 +2664,6 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       say(spikeRelease, 'spike', 'spiked');
     }
     if (kneel) say(tickOf(kneel.t), 'kneel', 'kneel');
-    if (end?.kind === 'tackle') say(endTick!, 'tackle', `tackled by ${end.by.join(' and ')}`);
     if (end?.kind === 'sack') say(endTick!, 'sack', `sacked by ${end.by}`);
     if (pressure && pressTick !== null)
       say(
@@ -2595,9 +2671,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         'pressure',
         pressure.hit ? `the passer hit by ${pressure.by}` : `pressure from ${pressure.by}`,
       );
-    if (end?.kind === 'outOfBounds') say(endTick!, 'outOfBounds', 'out of bounds');
-    if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');
   }
+  // How a run ends, from the snap or on a return.
+  if (end?.kind === 'tackle') say(endTick!, 'tackle', `tackled by ${end.by.join(' and ')}`);
+  if (end?.kind === 'outOfBounds') say(endTick!, 'outOfBounds', 'out of bounds');
+  if (end?.kind === 'touchdown') say(endTick!, 'touchdown', 'touchdown');
   say(whistle, 'whistle', 'whistle');
   // Room: nobody shares a space (crowd.ts); the ball then goes where its holder was drawn.
   const pinned = new Map<string, number>();

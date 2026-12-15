@@ -150,6 +150,8 @@ export type Beat =
   | { readonly kind: 'punt'; readonly t: number; readonly by: string; readonly at: Point }
   /** The returner `by` waves for a fair catch and catches the punt where it comes down. */
   | { readonly kind: 'fairCatch'; readonly by: string }
+  /** The returner `by` catches the punt where it comes down and runs it back. */
+  | { readonly kind: 'fielded'; readonly by: string }
   /**
    * A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed by
    * `by`, out of bounds, or in the end zone.

@@ -354,8 +354,9 @@ const kick = (
 };
 
 /**
- * A punt nobody returns, from `yardline` on `hash`: it comes down at `lands` (the returner
- * starts at `back`) and ends there in a fair catch, or bounces on to die at `dead`.
+ * A punt from `yardline` on `hash`: it comes down at `lands` (the returner starts at `back`)
+ * and ends there in a fair catch, bounces on to die at `dead`, or is fielded and run back
+ * to `ret` (a tackle, out of bounds or a touchdown).
  */
 const punted = (
   id: string,
@@ -364,7 +365,7 @@ const punted = (
   hash: number,
   back: Point,
   lands: Point,
-  end: { fair: true } | { t: number; at: Point; how: DeadHow; by?: string },
+  end: { fair: true } | { t: number; at: Point; how: DeadHow; by?: string } | { ret: Beat },
 ): PlayCall => {
   const offense = punt(hash).map(own);
   const shield: Readonly<Record<string, string>> = {
@@ -386,10 +387,12 @@ const punted = (
     V4: { kind: 'man', on: 'G2' },
     PR: { kind: 'return' },
   };
-  const last: Beat =
+  const last: Beat[] =
     'fair' in end
-      ? { kind: 'fairCatch', by: 'PR' }
-      : { kind: 'dead', t: end.t, at: end.at, how: end.how, by: end.by ?? null };
+      ? [{ kind: 'fairCatch', by: 'PR' }]
+      : 'ret' in end
+        ? [{ kind: 'fielded', by: 'PR' }, end.ret]
+        : [{ kind: 'dead', t: end.t, at: end.at, how: end.how, by: end.by ?? null }];
   return {
     id,
     title,
@@ -403,7 +406,7 @@ const punted = (
     },
     concept: 'punt',
     assignments: jobs,
-    beats: [{ kind: 'punt', t: 2.05, by: 'P', at: lands }, last],
+    beats: [{ kind: 'punt', t: 2.05, by: 'P', at: lands }, ...last],
     facts: ['beats.punt.at.0'],
   };
 };
@@ -822,5 +825,20 @@ export const EXAMPLES: readonly PlayCall[] = [
     t: 7.47,
     at: [50, 5],
     how: 'touchback',
+  }),
+  // Caught at 6.45 s (as a fair catch), then run back at the carrier's pace.
+  punted('punt-return', 'Punt, 44 yards: returned 14, tackled', 30, 3.1, [46, -2], [44, -4.5], {
+    ret: { kind: 'tackle', t: 8.9, by: ['G2', 'G'], at: [30, -10], via: [[38, -1]] },
+  }),
+  punted('punt-return-td', 'Punt, 44 yards: returned for a touchdown', 30, 3.1, [46, 4], [44, 6], {
+    ret: {
+      kind: 'touchdown',
+      t: 17,
+      at: [-31, -12],
+      via: [
+        [24, -6],
+        [6, 2],
+      ],
+    },
   }),
 ];

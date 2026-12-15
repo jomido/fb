@@ -13,6 +13,7 @@ from fb.nfl.call import (
     Dead,
     Evasion,
     FairCatch,
+    Fielded,
     Foul,
     Handoff,
     Interception,
@@ -680,3 +681,37 @@ def test_a_punt_nobody_returns_ends_where_the_record_says() -> None:
 def test_a_punt_reads_how_it_ended() -> None:
     assert title(punted(beat("fairCatch")), "punt") == "punt: fair catch, 44 yd"
     assert title(punted(beat("dead", how="touchback"), x=None), "punt") == "punt: touchback"
+
+
+def returned(end: PartialBeat, x: float = 44.0, **over: Any) -> PartialCall:
+    kick_ = beat("punt", who=["pt"], at=Spot(x=x))
+    base: dict[str, Any] = {"concept": "punt", "down": 4, "yardline": 30, "hash": 0.0}
+    people = [PartialPlayer(person="pt", unit="offense", pos="P"),
+              PartialPlayer(person="cv", unit="offense", pos="LB"),
+              PartialPlayer(person="pr", unit="defense", pos="WR")]  # fmt: skip
+    fielded = beat("fielded", who=["pr"])
+    return partial(kick_, fielded, end, players=people, **(base | over))
+
+
+def test_a_punt_return_runs_back_the_record_s_yards_to_its_end() -> None:
+    p = returned(beat("tackle", who=["cv"], at=Spot(x=36.0)))
+    call = done(p)
+    kicked = next(b for b in call.beats if isinstance(b, Punt))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert any(isinstance(b, Fielded) and b.by == "PR" for b in call.beats)
+    assert kicked.at[0] == 44 and tackle.at[0] == 36
+    assert tackle.by == [slot_of(p, "cv")]
+    catch_t = (round(kicked.t * 60) + round(math.dist(PUNT_SPOT, kicked.at) / 13 * 60)) / 60
+    assert tackle.t > catch_t
+    assert length(call) == pytest.approx((round(tackle.t * 60) + 12) / 60)
+    # The record's length, when the tackler can make it.
+    timed = done(returned(beat("tackle", at=Spot(x=36.0)), length=8.0))  # the gunners
+    assert next(b for b in timed.beats if isinstance(b, Tackle)).t == pytest.approx(8.0 - 0.2)
+    unnamed = done(returned(beat("tackle", at=Spot(x=20.0))))
+    assert len(next(b for b in unnamed.beats if isinstance(b, Tackle)).by) == 2
+    score = done(returned(beat("touchdown", at=Spot(x=-30.0))))
+    assert next(b for b in score.beats if isinstance(b, Touchdown)).at[0] == -31
+    out = done(returned(beat("outOfBounds", at=Spot(x=30.0))))
+    oob = next(b for b in out.beats if isinstance(b, OutOfBounds))
+    assert abs(oob.at[1]) > 26 and oob.via  # a cut on a 14 yd return
+    assert title(p, "punt") == "punt return: tackled, 8 yd"

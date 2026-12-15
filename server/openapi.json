@@ -731,6 +731,26 @@
         "title": "FairCatch",
         "type": "object"
       },
+      "Fielded": {
+        "description": "The returner `by` catches the punt where it comes down and runs it back.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fielded",
+            "default": "fielded",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "Fielded",
+        "type": "object"
+      },
       "Foul": {
         "properties": {
           "by": {
@@ -1536,6 +1556,7 @@
               "touchdown",
               "attempt",
               "punt",
+              "fielded",
               "fairCatch",
               "dead",
               "foul"
@@ -1962,6 +1983,7 @@
                   "catch": "#/components/schemas/Catch",
                   "dead": "#/components/schemas/Dead",
                   "fairCatch": "#/components/schemas/FairCatch",
+                  "fielded": "#/components/schemas/Fielded",
                   "foul": "#/components/schemas/Foul",
                   "handoff": "#/components/schemas/Handoff",
                   "incomplete": "#/components/schemas/Incomplete",
@@ -2024,6 +2046,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Punt"
+                },
+                {
+                  "$ref": "#/components/schemas/Fielded"
                 },
                 {
                   "$ref": "#/components/schemas/FairCatch"

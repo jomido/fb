@@ -43,6 +43,7 @@ from fb.nfl.call import (
     EvasionKind,
     FairCatch,
     Feat,
+    Fielded,
     FlightKind,
     Foul,
     Handoff,
@@ -166,6 +167,8 @@ BOUNCE_SPEED = 7.0  # ball.ts FLIGHTS.bounce: a punt bouncing on
 PUNT_DISTANCE = (38.0, 50.0)  # yards, when the record has none
 WHISTLE_AFTER_FAIR = 12  # ticks from a fair catch to the whistle
 DEAD_SETTLE = 0.15  # seconds from the ball stopping to it being dead (downed: touched)
+RETURN_CUT = 10.0  # yards: a punt return this long cuts once on the way
+COVER_PACE = 0.95  # on a return the coverage runs down flat out (choreo.ts cover): a margin
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
 NORM_WEIGHT = {
     "T": 315, "G": 315, "C": 305, "DT": 305, "DE": 270, "NT": 330, "QB": 220, "TE": 250,
@@ -1583,16 +1586,17 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
 
 
 def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
-    """A punt nobody returns: the spread punt against the return (formations.py), the line
-    holding up the rush, the gunners away at the snap with two on each, the punter, and the
-    ball down the field to where the record says it ended: fair caught there, or landing
-    short of it and bouncing on to be downed, to go out of bounds, or into the end zone. A
-    foul on the punt is not drawn."""
+    """A punt: the spread punt against the return (formations.py), the line holding up the
+    rush, the gunners away at the snap with two on each, the punter, and the ball down the
+    field to where the record says it ended: fair caught there, landing short of it and
+    bouncing on to be downed, to go out of bounds or into the end zone, or caught there and
+    run back (`complete_return`). A foul on the punt is not drawn."""
     rng = rng_for(seed)
     notes = ["a foul on the punt is not drawn"] if _beat(p, "foul") else []
     situation, facts = kick_situation(p, rng, spot, False)
     hash_, to_goal = situation.hash, float(100 - situation.yardline)
     kicked, fair, dead = _beat(p, "punt"), _beat(p, "fairCatch"), _beat(p, "dead")
+    fielded = _beat(p, "fielded")
     how = dead.how if dead and dead.how else "downed"
     known = kicked.at.x if kicked and kicked.at and kicked.at.x is not None else None
     if known is not None:
@@ -1600,8 +1604,12 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     x = min(to_goal, known if known is not None else rng.uniform(*PUNT_DISTANCE))
     lo, hi = sideline(-1, hash_) + 3, sideline(1, hash_) - 3
     y = clamp(-hash_ + rng.uniform(-8.0, 8.0), lo, hi)
+    run_out = fielded and any(b.kind == "outOfBounds" for b in p.beats)
+    if run_out:  # a return that goes out of bounds was caught toward that sideline
+        toward = 1 if y > -hash_ else -1
+        y = toward * (room(toward, hash_) - rng.uniform(8.0, 14.0))
     # Where it dies, and where it came down short of that to bounce on.
-    if fair:
+    if fair or fielded:
         lands = end_at = (x, y)
     elif how == "outOfBounds":
         side = 1 if y > -hash_ else -1
@@ -1619,7 +1627,8 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     spots_o = punt(hash_)
     spots_d = punt_return(spots_o, back)
     punter = kicked.who[0] if kicked and kicked.who else None
-    returner = fair.who[0] if fair and fair.who else None
+    caught = fair or fielded
+    returner = caught.who[0] if caught and caught.who else None
     named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
         ("P", "offense", lambda q: q[0] == punter), ("P", "offense", lambda q: q[1] == "P"),
         ("C", "offense", lambda q: q[1] == "LS"), ("PR", "defense", lambda q: q[0] == returner),
@@ -1640,6 +1649,12 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     if fair:
         beats.append(FairCatch(by="PR"))
         facts.append("beats.fairCatch")
+    elif fielded:
+        beats.append(Fielded(by="PR"))
+        beats.append(complete_return(p, rng, situation, lands, t, o_align, d_align, people, notes))
+        facts += ["beats.fielded", f"beats.{beats[-1].kind}.at.0"]
+        if returner:
+            facts.append("beats.fielded.by")
     else:
         down = ticks(t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, lands)
         stop = down + flight_ticks(BOUNCE_SPEED, lands, end_at)
@@ -1664,6 +1679,75 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     return Completed(call=call, people=people, notes=notes)
 
 
+def complete_return(
+    p: PartialCall, rng: random.Random, situation: Situation, catch: Point, punt_t: float,
+    o_align: list[Alignment], d_align: list[Alignment], people: dict[str, str],
+    notes: list[str],
+) -> Beat:  # fmt: skip
+    """A punt return from the catch: back toward the punter the record's yards, to its
+    tackle (by the record's tacklers, or the one or two of the coverage there first), out of
+    bounds or a touchdown. The coverage runs down to the catch (COVER_PACE), then closes flat
+    out; the run takes the record's length when they can make it."""
+    catch_t = (ticks(punt_t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, catch)) / HZ
+    hash_ = situation.hash
+    end = next((b for b in p.beats if b.kind in ENDS), None)
+    kind = end.kind if end else "tackle"
+    known = end.at.x if end and end.at and end.at.x is not None else None
+    goal = -float(situation.yardline)
+    x = (
+        goal - 1.0
+        if kind == "touchdown"
+        else max(goal + 0.5, known if known is not None else catch[0])
+    )
+    lo, hi = -(room(-1, hash_) - 1.5), room(1, hash_) - 1.5
+    if kind == "outOfBounds":
+        y = sideline(1 if catch[1] > -hash_ else -1, hash_)
+    else:
+        y = clamp(catch[1] + rng.gauss(0, 0.25 * abs(catch[0] - x)), lo, hi)
+    at: Point = (x, y)
+    via: list[Point] = []
+    if catch[0] - x >= RETURN_CUT:  # one cut on the way, away from the side he ends on
+        along = rng.uniform(0.3, 0.6)
+        cut_y = clamp(catch[1] + (catch[1] - y) * 0.5 + rng.uniform(-4.0, 4.0), lo, hi)
+        via = [(catch[0] + (x - catch[0]) * along, cut_y)]
+    speed = {a.slot: a.speed or SPEED.get(a.pos, 7.0) for a in [*o_align, *d_align]}
+    start = {a.slot: a.at for a in o_align}
+    run = path_length([catch, *via, at])
+    t = catch_t + run / (speed["PR"] * CARRY)
+
+    def ready(s: str) -> float:
+        """When a coverage man can be at the end: down to the catch, then flat out, or on
+        an angle straight there."""
+        go = 0.07 if s in ("G", "G2") else punt_t + 0.2  # the shield, once it is away
+        down = max(catch_t, go + dist(start[s], catch) / (speed[s] * COVER_PACE))
+        straight = go + dist(start[s], at) / (speed[s] * COVER_PACE)  # an angle on the return
+        return min(down + dist(catch, at) / (speed[s] * CLOSE), max(catch_t, straight)) + 0.25
+
+    slot_of = {who: slot for slot, who in people.items()}
+    named = [slot_of[w] for w in (end.who if end else []) if slot_of.get(w) in start]
+    by = named or (
+        sorted((s for s in start if s != "P"), key=ready)[: 1 if run < 8 else 2]
+        if kind == "tackle" else []
+    )  # fmt: skip
+    want = (p.length or 0.0) - whistle_after(kind)
+    if p.length is not None and t > want:
+        t = max(want, catch_t + run / (speed["PR"] * CLOSE))
+    t = max([t, *(ready(s) for s in by)])
+    if p.length is not None:
+        if want >= t - 1 / HZ:
+            t = want
+        else:
+            notes.append(f"the return runs {t:.1f}s to the {kind}; the record has {want:.1f}s")
+    else:
+        t *= rng.uniform(1.0, 1.12)
+    via_ = [r2(v) for v in via] or None
+    if kind == "touchdown":
+        return Touchdown(t=round(t, 2), at=r2(at), via=via_)
+    if kind == "outOfBounds":
+        return OutOfBounds(t=round(t, 2), at=r2(at), via=via_)
+    return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_)
+
+
 def title(p: PartialCall, concept: str) -> str:
     """A short line for the lab: what happened, in plain words."""
     end = next(
@@ -1680,6 +1764,16 @@ def title(p: PartialCall, concept: str) -> str:
     kicked = _beat(p, "punt")
     if kicked is not None:
         dead = _beat(p, "dead")
+        if _beat(p, "fielded"):
+            how = {"tackle": "tackled", "outOfBounds": "out of bounds"}.get(
+                end.kind if end else "tackle", "touchdown"
+            )
+            back = (
+                f", {kicked.at.x - end.at.x:.0f} yd"
+                if kicked.at and kicked.at.x is not None and end and end.at and end.at.x is not None
+                else ""
+            )
+            return f"punt return: {how}{back}"
         how = "fair catch" if _beat(p, "fairCatch") else {
             "downed": "downed", "outOfBounds": "out of bounds", "touchback": "touchback",
         }[dead.how if dead and dead.how else "downed"]  # fmt: skip

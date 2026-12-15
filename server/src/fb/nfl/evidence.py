@@ -3,11 +3,11 @@
 Scrimmage downs become PartialCalls: runs, passes (with sacks and
 scrambles), kneels, spikes, two-point tries and no-play fouls; so do kicks at
 the posts (field goals and extra points), with how they missed from the
-description's keywords (capture.py flags), and punts nobody returned (fair
+description's keywords (capture.py flags), and punts: nobody returned (fair
 caught, downed, out of bounds, touchbacks: the record's `kick_distance` is
-where). Punt returns, kickoffs, blocked kicks, fumbles and laterals are
-`Skip`s with a reason (plans/current.md: later), and rows that are not plays
-at all (timeouts, quarter ends) are None.
+where) or returned (`return_yards` back from there). Kickoffs, blocked kicks,
+fumbles (muffs too) and laterals are `Skip`s with a reason (plans/current.md:
+later), and rows that are not plays at all (timeouts, quarter ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -305,8 +305,8 @@ def _unreturned(row: Row, p: Play) -> DeadHow | Literal["fairCatch"] | None:
 
 def _skip(row: Row, p: Play) -> Skip | None:
     at_posts = p.play_type in AT_POSTS
-    if p.play_type == "punt" and not p.fumble and _unreturned(row, p) is None:
-        return Skip("blocked kick" if row.get("punt_blocked") else "punt return")
+    if p.play_type == "punt" and row.get("punt_blocked"):
+        return Skip("blocked kick")
     if (p.play_type in KICKS and not at_posts and p.play_type != "punt") or p.play_type_nfl in (
         "KICK_OFF",
         "FREE_KICK",
@@ -361,10 +361,18 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         how = _unreturned(row, p)
         out = float(p.kick_distance) if p.kick_distance is not None else None
         beats.append(PartialBeat(kind="punt", who=_ids(row, "punter"), at=Spot(x=out)))
+        returner = _ids(row, "punt_returner")
         if how == "fairCatch":
-            beats.append(PartialBeat(kind="fairCatch", who=_ids(row, "punt_returner")))
-        else:
-            beats.append(PartialBeat(kind="dead", how=how or "downed"))
+            beats.append(PartialBeat(kind="fairCatch", who=returner))
+        elif how is not None:
+            beats.append(PartialBeat(kind="dead", how=how))
+        else:  # caught and run back: the return ends `return_yards` back toward the punter
+            back = float(p.return_yards or 0)
+            end = out - back if out is not None else None
+            if p.touchdown and p.yardline_100 is not None:  # to the punting team's goal line
+                end = -float(100 - p.yardline_100)
+            beats.append(PartialBeat(kind="fielded", who=returner))
+            beats.append(_end(row, p, end, None))
     elif p.qb_kneel:
         beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
     elif p.qb_spike:

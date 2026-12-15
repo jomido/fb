@@ -221,21 +221,22 @@ PUNTER_AT = (-14.5, 0.0)  # where he takes the long snap
 def punt(hash_: float) -> list[Spot]:
     """The spread punt: five on the line, a wing outside each tackle, the personal
     protector behind the center, a gunner wide on each side and the punter deep
-    (formations.ts `punt`)."""
+    (formations.ts `punt`). Around the long snapper the line is linebackers: a punt unit
+    has no other linemen (2023: linebackers, tight ends and backs, the gunners corners)."""
     line = [
-        Spot(slot, pos, "OL", (-0.6 if slot == "C" else LINE_X, y), "stance3")
-        for slot, pos, y in (
-            ("LT", "T", -3.0), ("LG", "G", -1.5), ("C", "C", 0.0), ("RG", "G", 1.5),
-            ("RT", "T", 3.0),
+        Spot(slot, pos, group, (-0.6 if slot == "C" else LINE_X, y), "stance3")
+        for slot, pos, group, y in (
+            ("LT", "LB", "LB", -3.0), ("LG", "LB", "LB", -1.5), ("C", "C", "OL", 0.0),
+            ("RG", "LB", "LB", 1.5), ("RT", "LB", "LB", 3.0),
         )
     ]  # fmt: skip
     return [
         *line,
         Spot("W", "TE", "TE", (-1.5, 4.4), "stance2"),
         Spot("W2", "TE", "TE", (-1.5, -4.4), "stance2"),
-        Spot("PP", "FB", "RB", (-5.5, 0.6), "stance2"),
-        Spot("G", "WR", "WR", (-0.9, gunner_y(1, hash_)), "stance2"),
-        Spot("G2", "WR", "WR", (-0.9, gunner_y(-1, hash_)), "stance2"),
+        Spot("PP", "S", "DB", (-5.5, 0.6), "stance2"),
+        Spot("G", "CB", "DB", (-0.9, gunner_y(1, hash_)), "stance2"),
+        Spot("G2", "CB", "DB", (-0.9, gunner_y(-1, hash_)), "stance2"),
         Spot("P", "P", "P", PUNTER_AT, "shotgun"),
     ]
 

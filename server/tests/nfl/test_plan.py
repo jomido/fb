@@ -40,7 +40,7 @@ MISS = {"play_type": "pass", "play_type_nfl": "PASS", "passer_player_id": QB,
         "receiver_player_id": WR, "incomplete_pass": 1.0, "air_yards": 12.0,
         "pass_location": "right"}  # fmt: skip
 TIMEOUT = {"play_type": "no_play", "play_type_nfl": "TIMEOUT", "timeout": 1.0}
-PUNT = {"play_type": "punt", "play_type_nfl": "PUNT"}
+PUNT = {"play_type": "punt", "play_type_nfl": "PUNT", "punt_fair_catch": 1.0}
 
 
 def test_the_next_snap_starts_where_the_last_play_ended_inside_the_hashes() -> None:
@@ -71,7 +71,7 @@ def test_a_kick_breaks_the_chain_and_a_charted_hash_always_wins() -> None:
     seen = set()
     for seed in range(12):
         rows = [row(**OUT_RIGHT), row(**PUNT), row(**RUN)]
-        seen.add(call(plan(*rows, seed=f"g{seed}")[1]).situation.hash)
+        seen.add(call(plan(*rows, seed=f"g{seed}")[2]).situation.hash)  # the run
     assert seen != {HASH}  # completion picks again after a kick
     _, charted = plan(row(**OUT_RIGHT), row(**RUN, ftn_starting_hash="L"))
     assert call(charted).situation.hash == -HASH

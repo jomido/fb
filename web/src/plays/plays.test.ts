@@ -347,6 +347,37 @@ describe('a punt nobody returns', () => {
     }
   });
 
+  it('has a fielded punt caught, run back and ended where the call says', () => {
+    const returns = punts.filter((c) => beatOf(c, 'fielded'));
+    expect(returns.length).toBeGreaterThan(1);
+    for (const c of returns) {
+      const s = stripOf(c.id);
+      const punt = beatOf(c, 'punt')!;
+      const end = c.beats.at(-1)!;
+      if (!('at' in end) || !('t' in end)) throw new Error(c.id);
+      const t = tickOf(end.t);
+      const down = s.ball.findIndex((b) => b.holder === 'PR');
+      expect([s.ball[down]!.x, s.ball[down]!.y], c.id).toEqual([punt.at[0], punt.at[1]]);
+      const pr = trackOf(s, 'PR').poses;
+      expect(
+        pr.slice(down - 20, down + 1).some((p) => p.state === 'catch'),
+        c.id,
+      ).toBe(true);
+      expect(Math.hypot(pr[t]!.x - end.at[0], pr[t]!.y - end.at[1]), c.id).toBeLessThan(0.5);
+      expect(s.ball[t]!.holder, c.id).toBe('PR');
+      if (end.kind === 'tackle')
+        for (const by of end.by) {
+          const p = trackOf(s, by).poses[t]!;
+          expect(Math.hypot(p.x - end.at[0], p.y - end.at[1]), `${c.id}: ${by}`).toBeLessThan(2);
+        }
+      if (end.kind === 'touchdown') expect(pr.at(-1)!.x, c.id).toBeLessThan(end.at[0]);
+      expect(
+        s.events.map((e) => e.kind),
+        c.id,
+      ).toEqual(expect.arrayContaining(['fielded', end.kind]));
+    }
+  });
+
   it('never has the returner touch a ball he lets go', () => {
     for (const c of punts.filter((c) => beatOf(c, 'dead'))) {
       const s = stripOf(c.id);

@@ -29,8 +29,8 @@ milestone 2, the server side. Suggested order:
    timing gap is mostly closed (94.6% clean; see the log). Now:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
    heroism) is done but for a star the camera has left. Now: milestone 5,
-   kicks: tries, kicks at the posts and punts nobody returns are drawn;
-   punt returns next.
+   kicks: tries, kicks at the posts and punts (returned or not) are
+   drawn; kickoffs next.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -382,8 +382,9 @@ its own formation, beats and poses:
       blocked kicks wait for rare plays
 - [x] Punts nobody returns: the long snap, the punt, coverage; fair
       catch, downed, out of bounds, touchback (2026-12-14: build v33)
-- [ ] Punt returns (924 in 2023): the catch, the return, coverage
+- [x] Punt returns (924 in 2023): the catch, the return, coverage
       tackling him; a returner's carry like an interception's
+      (2026-12-14: build v34)
 - [ ] Kickoffs: the kicking line, the kick, coverage and return,
       touchback, fair catch, onside
 
@@ -1093,3 +1094,21 @@ its own formation, beats and poses:
   fumbles. 2023: 41,535 downs drawn (90.3%), clean 95.2%. Lab: punt-fair,
   punt-downed, punt-out, punt-touchback. Build v33. Also: call.py's Lane
   comment, moved onto KickResult by the last slice, put back.
+- 2026-12-14: punt returns drawn. Evidence: a punt neither blocked, fair
+  caught, downed, out of bounds nor a touchback is fielded (every one in
+  2023 names a returner) and run back `return_yards` from kick_distance to
+  the record's tackle, out of bounds or touchdown; muffs stay fumbles.
+  Beat `fielded`; `complete_return`: one cut on a return of 10 yd or more,
+  caught toward the sideline it goes out at, the tacklers the record's or
+  the one or two of the coverage there first (down to the catch flat out,
+  or an angle straight there), and the record's length when they can make
+  it. The punt unit is now what 2023 fields: four linebackers round the
+  long snapper, tight ends on the wings, a safety as personal protector,
+  corners as gunners (it had guards and tackles; none ever play there),
+  which took late returns from 284 to 122. Client: the returner is the
+  carrier; planPunt runs inside planSnap, so the coverage chases and
+  tackles, the punter is the last man back, and the return team escorts.
+  A touchdown run carries on the way it was going (a pick six had stepped
+  back toward its own goal). A returned punt chains the next spot. 2023:
+  42,459 downs drawn (92.3%), clean 94.8%; 64 returns late to the tackle.
+  Lab: punt-return, punt-return-td. Build v34.
