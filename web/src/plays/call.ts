@@ -166,6 +166,17 @@ export type Beat =
       readonly how: DeadHow;
       readonly by?: string | null;
     }
+  /**
+   * The ball comes out as the carrier goes down (the play's tackle, sack or push out of
+   * bounds) and bounces loose to `lands`, where `by` falls on it at `t`; with no `by` it
+   * bounces out of bounds there. The whistle follows it.
+   */
+  | {
+      readonly kind: 'fumble';
+      readonly t: number;
+      readonly lands: Point;
+      readonly by?: string | null;
+    }
   /** A foul at `t` by `by`; `dead` fouls stop play before the snap (t < 0 is before it). */
   | {
       readonly kind: 'foul';

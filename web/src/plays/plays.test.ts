@@ -119,6 +119,25 @@ describe('the beats are where and when the record says', () => {
     }
   });
 
+  it('a fumble comes out on the hit, and is fallen on, or out, by the whistle', () => {
+    const fumbles = EXAMPLES.filter((c) => beatOf(c, 'fumble'));
+    expect(fumbles.length).toBeGreaterThanOrEqual(4);
+    for (const c of fumbles) {
+      const f = beatOf(c, 'fumble')!;
+      const s = stripOf(c.id);
+      const hit = c.beats.find(
+        (b) => b.kind === 'tackle' || b.kind === 'sack' || b.kind === 'outOfBounds',
+      )!;
+      expect(sample(s, tickOf(hit.t) + 2).ball.holder, c.id).toBeNull();
+      expect(s.whistle, c.id).toBe(tickOf(f.t) + 12);
+      const at = sample(s, s.whistle).ball;
+      expect(at.holder, c.id).toBe(f.by ?? null);
+      expect(at.x, c.id).toBeCloseTo(f.lands[0], 0);
+      expect(at.y, c.id).toBeCloseTo(f.lands[1], 0);
+      if (f.by) expect(['diveTackle', 'down']).toContain(trackOf(s, f.by).poses[s.whistle]!.state);
+    }
+  });
+
   it('a tackler is beside the carrier when he hits', () => {
     for (const c of EXAMPLES) {
       const tackle = beatOf(c, 'tackle');

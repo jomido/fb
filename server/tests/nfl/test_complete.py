@@ -15,6 +15,7 @@ from fb.nfl.call import (
     FairCatch,
     Fielded,
     Foul,
+    Fumble,
     Handoff,
     Interception,
     Kickoff,
@@ -112,6 +113,30 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.t",
             "offense.players", "situation.down"} <= set(call.facts)  # fmt: skip
     assert call.assignments[handoff.to].kind == "mesh"
+
+
+def test_a_fumble_kept_comes_loose_on_the_hit_and_is_fallen_on_or_goes_out() -> None:
+    def fumbled(end: BeatKind, loose: PartialBeat) -> PartialCall:
+        hit = beat(end, who=["mlb"] if end == "tackle" else [], at=Spot(x=6, lane="right"))
+        return partial(beat("handoff", who=["rb"]), hit, loose, players=ALL_22, dropback=False,
+                       gap="tackle", length=7.0)  # fmt: skip
+
+    mine = fumbled("tackle", beat("fumble", who=["rb"]))
+    call = done(mine)
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    loose = next(b for b in call.beats if isinstance(b, Fumble))
+    assert call.beats[-1] is loose and loose.by == slot_of(mine, "rb")
+    assert 1.2 <= math.dist(loose.lands, tackle.at) <= 2.2  # off the pile
+    assert loose.t - tackle.t == pytest.approx(1.0, abs=0.05)  # in the record's time
+    assert length(call) == pytest.approx(7.0)
+    assert "beats.fumble.by" in call.facts
+    mate = done(fumbled("tackle", beat("fumble", who=["c"])))
+    assert next(b for b in mate.beats if isinstance(b, Fumble)).by == "C"
+    out = done(fumbled("outOfBounds", beat("fumble", how="outOfBounds")))
+    gone = next(b for b in out.beats if isinstance(b, Fumble))
+    pushed = next(b for b in out.beats if isinstance(b, OutOfBounds))
+    assert gone.by is None and abs(gone.lands[1]) > 160 / 6 and gone.lands[0] > pushed.at[0]
+    assert "beats.fumble.how" in out.facts
 
 
 def pancakes(call: PlayCall) -> list[str]:

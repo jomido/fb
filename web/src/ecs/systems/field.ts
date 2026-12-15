@@ -49,7 +49,7 @@ export const unitKits = (
  * the session's time, into one frame-sized texture. Minus and plus zoom between the
  * levels; a zoom, or the next down, comes in with the ordered dither (gfx/dither.ts),
  * never a blend. After a down plays out, its players walk off to the new spot and mill
- * there until the next snap (plays/aftermath.ts). A down it cannot draw yet (no call: a kick, a fumble) is marked by the
+ * there until the next snap (plays/aftermath.ts). A down it cannot draw yet (no call: a lost fumble, a lateral) is marked by the
  * last drawn down's players back where they were set, celebrating while the ball is live
  * (plays/celebrate.ts). Nothing shows before the first down drawn. The carrier's halo
  * glows (gfx/glow.ts): a texture at the stage's whole-number scale, shown at 1/scale, so on device pixels,

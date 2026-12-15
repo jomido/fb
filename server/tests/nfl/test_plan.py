@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from fb.nfl import build, capture, transform
-from fb.nfl.call import Handoff, OutOfBounds, PlayCall, Tackle
+from fb.nfl.call import Fumble, Handoff, OutOfBounds, PlayCall, Tackle
 from fb.nfl.complete import Styles
 from fb.nfl.evidence import HASH
 from fb.nfl.models import Franchise
@@ -55,6 +55,19 @@ def test_out_of_bounds_goes_to_that_sides_hash_and_an_incompletion_stays() -> No
     _, after_out, after_miss = plan(row(**OUT_RIGHT), row(**MISS), row(**RUN))
     assert call(after_out).situation.hash == HASH
     assert call(after_miss).situation.hash == HASH
+
+
+def test_after_a_fumble_kept_the_ball_is_where_it_was_fallen_on_or_went_out() -> None:
+    loose = RUN | {"fumble": 1.0, "fumbled_1_player_id": RB}
+    kept, after = plan(row(**loose, fumble_recovery_1_player_id=RB), row(**RUN))
+    lands = next(b.lands for b in call(kept).beats if isinstance(b, Fumble))
+    want = max(-HASH, min(HASH, call(kept).situation.hash + lands[1]))
+    assert call(after).situation.hash == pytest.approx(want, abs=0.01)
+    gone, after_out = plan(row(**loose, fumble_out_of_bounds=1.0), row(**RUN))
+    out = next(b for b in call(gone).beats if isinstance(b, Fumble))
+    assert out.by is None and call(after_out).situation.hash == (
+        HASH if out.lands[1] > 0 else -HASH
+    )
 
 
 def test_a_change_of_possession_sees_the_spot_from_the_other_side() -> None:

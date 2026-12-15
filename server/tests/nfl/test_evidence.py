@@ -137,6 +137,25 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
 
+def test_a_fumble_the_offense_keeps_is_drawn_and_one_it_loses_waits() -> None:
+    run = {"rusher_player_id": RB, "yards_gained": 4.0, "fumble": 1.0, "fumbled_1_player_id": RB,
+           "forced_fumble_player_1_player_id": LB, "solo_tackle_1_player_id": CB}  # fmt: skip
+    p = of(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=1.0)
+    assert kinds(p) == ["handoff", "tackle", "fumble"]
+    assert p.beats[1].who == [LB, CB]  # who forced it first, then the tackle
+    assert p.beats[2].who == [WR] and p.beats[2].how is None
+    out = of(**run, fumble_out_of_bounds=1.0)
+    assert kinds(out) == ["handoff", "outOfBounds", "fumble"]
+    assert out.beats[2].how == "outOfBounds" and out.beats[2].who == []
+    # Lost, picked up and run on, or fumbled by someone else: later.
+    lost = row(**run, fumble_lost=1.0, fumble_recovery_1_player_id=LB)
+    assert partial(lost, ROSTER) == Skip("fumble lost")
+    moved = row(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=8.0)
+    assert partial(moved, ROSTER) == Skip("fumble")
+    other = row(**run | {"fumbled_1_player_id": QB}, fumble_recovery_1_player_id=RB)
+    assert partial(other, ROSTER) == Skip("fumble")
+
+
 def test_a_two_point_try_good_ends_in_the_end_zone_and_no_good_short_of_it() -> None:
     def tried(result: str, **over: Any) -> PartialCall:
         return of(play_type_nfl="PAT2", down=None, ydstogo=None, yardline_100=2.0,

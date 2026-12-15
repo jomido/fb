@@ -785,6 +785,53 @@
         "title": "Foul",
         "type": "object"
       },
+      "Fumble": {
+        "description": "The ball comes out as the carrier goes down (the play's tackle or sack) and bounces\nloose to `lands`, where `by` falls on it at `t`; with no `by` it bounces out of bounds\nthere. The whistle follows: it follows the end beat, and ends the play itself.",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "By"
+          },
+          "kind": {
+            "const": "fumble",
+            "default": "fumble",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lands": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Lands",
+            "type": "array"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "lands"
+        ],
+        "title": "Fumble",
+        "type": "object"
+      },
       "GameOut": {
         "description": "A selected game, without its result.",
         "properties": {
@@ -1600,6 +1647,7 @@
               "fielded",
               "fairCatch",
               "dead",
+              "fumble",
               "foul"
             ],
             "title": "Kind",
@@ -2026,6 +2074,7 @@
                   "fairCatch": "#/components/schemas/FairCatch",
                   "fielded": "#/components/schemas/Fielded",
                   "foul": "#/components/schemas/Foul",
+                  "fumble": "#/components/schemas/Fumble",
                   "handoff": "#/components/schemas/Handoff",
                   "incomplete": "#/components/schemas/Incomplete",
                   "interception": "#/components/schemas/Interception",
@@ -2100,6 +2149,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Dead"
+                },
+                {
+                  "$ref": "#/components/schemas/Fumble"
                 },
                 {
                   "$ref": "#/components/schemas/Foul"

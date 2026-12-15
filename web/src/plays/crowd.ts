@@ -76,6 +76,8 @@ export type Body = {
   readonly poses: readonly Pose<string>[];
   /** Never moved before this tick: the play is pinned to him (he holds the ball, or makes the tackle). */
   readonly pinned: number;
+  /** ...and from this tick on (a man diving on a loose ball). */
+  readonly pinnedFrom?: number;
 };
 
 /** Each body's poses, moved apart where two would share a space. */
@@ -89,7 +91,9 @@ export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[]
   for (let t = 0; t < ticks; t++) {
     const base = bodies.map((b) => b.poses[t]!);
     // Who gives way: pinned (2) over a fixed pose (1) over anyone else (0); equals above 0 never.
-    const rank = bodies.map((b, i) => (t < b.pinned ? 2 : FIXED.has(base[i]!.state) ? 1 : 0));
+    const rank = bodies.map((b, i) =>
+      t < b.pinned || t >= (b.pinnedFrom ?? Infinity) ? 2 : FIXED.has(base[i]!.state) ? 1 : 0,
+    );
     const start = off.map(([x, y]) => {
       const r = Math.hypot(x, y);
       const k = r > DRIFT ? (r - DRIFT) / r : 0;

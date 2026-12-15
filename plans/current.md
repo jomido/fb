@@ -30,8 +30,8 @@ milestone 2, the server side. Suggested order:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
    heroism) is done but for a star the camera has left. Milestone 5
    (kicks) is done but for onside kicks and squibs, now rare plays: 98.4%
-   of 2023's downs are drawn. Next: the Later list (fumbles are most of
-   what is left).
+   of 2023's downs are drawn. Kept fumbles are done too. Next: the Later
+   list (lost fumbles are most of what is left).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -395,8 +395,9 @@ its own formation, beats and poses:
 - [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
       fumble returns, safeties, onside kicks and squibs (43 in 2023, a
       kickoff under `evidence.SHORT_KICK`), free kicks
-- [ ] Fumbles the offense keeps (recovered, or out of bounds): every
-      fumble is skipped today (`evidence._skip`)
+- [x] Fumbles the offense keeps (recovered, or out of bounds)
+      (2026-12-15: build v36)
+- [ ] Fumbles the defense takes (`fumble lost`), and muffs
 
 ## Progress log
 
@@ -1142,3 +1143,25 @@ its own formation, beats and poses:
   record times those at 4.1 s, so they were kicked high: flight skyKick
   (15 yd/s), and the coverage runs at it flat out. It is still some 25 yd
   off at the catch: no faster kick fits the record's time.
+- 2026-12-15: fumbles the offense keeps. Evidence keeps a fumble when its
+  holder (the passer sacked, the catch, else the rusher) fumbled it alone
+  and the offense has it back where it came out: fallen on (one
+  recoverer, within `evidence.MOVED` 3 yd) or out of bounds; a sacked
+  passer's out of bounds, lost fumbles and muffs still wait. The hit (the
+  tackle, sack or push out of bounds, its tacklers led by who forced it)
+  stays the end beat; a new beat `fumble` follows it: the ball bounces
+  loose to `lands` (1.2 to 2.2 yd off the pile, or just over the
+  sideline) and `by` falls on it at `t`, else none (out). `complete_fumble`
+  completes the down to the hit FUMBLE_AFTER (1 s) before the record's
+  whistle, then times the recovery: the carrier at once, a teammate from
+  his spot (noted when late; 84 are). The whistle is 12 ticks after it;
+  `plan.next_spot` chains from where it was fallen on. Client: the down is
+  planned to the whistle it would have had, then what the whistle set
+  (getting up) waits for the ball; `planFumble`: the recoverer leaves his
+  job, runs round the man going down and dives on it, everyone else on
+  his feet closes in on a ring round the ball (`PILE_RING`) and works
+  round it; he is pinned (`crowd.Body.pinnedFrom`) from his dive. Every
+  one of 2023's 196 kept fumbles drew within the contract's rules in a
+  sweep. 2023: 45,439 downs drawn (98.8%), clean 94.6%; 312 lost fumbles
+  and 112 others (muffs, moved recoveries, fumbled by another) skipped.
+  Lab: fumble-self, fumble-mate, fumble-sack, fumble-out. Build v36.

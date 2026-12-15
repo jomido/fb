@@ -45,6 +45,7 @@ describe('calls the server completed', () => {
       'tackle',
       'outOfBounds',
       'touchdown',
+      'fumble',
     ])
       expect(kinds, k).toContain(k);
   });
@@ -84,7 +85,10 @@ describe('calls the server completed', () => {
 
     // Nobody but a tackler stays on a running carrier: whoever catches him would tackle him.
     const holder = s.ball.map((b) => b.holder).findLast((h) => h !== null);
-    const from = holder ? s.ball.findIndex((b) => b.holder === holder) : -1;
+    // From when he last took it (a center may snap it, then fall on a fumble).
+    const from = holder
+      ? s.ball.findLastIndex((b, i) => b.holder === holder && s.ball[i - 1]?.holder !== holder)
+      : -1;
     const run = s.tracks.find((t) => t.actor.id === holder);
     const tacklers = call.beats.flatMap((b) => (b.kind === 'tackle' ? b.by : []));
     if (run && run.actor.kind === 'player' && from >= 0) {

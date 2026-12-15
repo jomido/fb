@@ -293,6 +293,17 @@ class Dead(BaseModel):
     by: str | None = None
 
 
+class Fumble(BaseModel):
+    """The ball comes out as the carrier goes down (the play's tackle or sack) and bounces
+    loose to `lands`, where `by` falls on it at `t`; with no `by` it bounces out of bounds
+    there. The whistle follows: it follows the end beat, and ends the play itself."""
+
+    kind: Literal["fumble"] = "fumble"
+    t: float
+    lands: Point
+    by: str | None = None
+
+
 class Foul(BaseModel):
     kind: Literal["foul"] = "foul"
     t: float
@@ -304,7 +315,7 @@ class Foul(BaseModel):
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
     | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Kickoff | Fielded | FairCatch
-    | Dead | Foul,
+    | Dead | Fumble | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -416,7 +427,7 @@ class PlayCall(BaseModel):
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
     "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "kickoff", "fielded",
-    "fairCatch", "dead", "foul",
+    "fairCatch", "dead", "fumble", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 
@@ -440,7 +451,7 @@ class PartialBeat(BaseModel):
     foul: str | None = None  # the foul's name, lower case
     dead: bool | None = None  # a foul that stops play before the snap
     result: KickResult | None = None  # a kick at the posts: how it ended
-    how: DeadHow | None = None  # a punt nobody returned: how it died
+    how: DeadHow | None = None  # a kick nobody returned, or a fumble: how it died
 
 
 class PartialPlayer(BaseModel):

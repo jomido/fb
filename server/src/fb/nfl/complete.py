@@ -46,6 +46,7 @@ from fb.nfl.call import (
     Fielded,
     FlightKind,
     Foul,
+    Fumble,
     Handoff,
     Hold,
     Incomplete,
@@ -178,6 +179,10 @@ KICKOFF_SPEED = 18.0  # ball.ts FLIGHTS.kickoff
 KICKOFF_SKY_SPEED = 15.0  # ball.ts FLIGHTS.skyKick: a kickoff fair caught was kicked high
 KICKOFF_DEEP = 2.0  # yards: the returner waits this far into the field from his goal line
 COVER_GO = 0.25  # seconds before the kick the kicking team sets off in stride
+FUMBLE_AFTER = 1.0  # seconds from the hit to a fumble fallen on, when the record times it
+FUMBLE_BOUNCE = (1.2, 2.2)  # yards a loose ball bounces, clear of the men going down
+FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has it
+FUMBLE_PACE = 0.85  # the share of top speed a teammate gets to it at (choreo.ts recover)
 RETURN_CUT = 10.0  # yards: a punt return this long cuts once on the way
 COVER_PACE = 0.95  # on a return the coverage runs down flat out (choreo.ts cover): a margin
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
@@ -246,6 +251,9 @@ def length(call: PlayCall) -> float:
         ) / HZ
     if isinstance(end, FairCatch):
         return (caught_at(call) + WHISTLE_AFTER_FAIR) / HZ
+    fumble = next((b for b in call.beats if isinstance(b, Fumble)), None)
+    if fumble is not None:  # the whistle comes once it is fallen on, or out
+        return (ticks(fumble.t) + WHISTLE_AFTER.get("tackle", 12)) / HZ
     if isinstance(end, Attempt):
         return (
             ticks(end.t) + flight_ticks(KICK_SPEED, KICK_SPOT, end.at) + WHISTLE_AFTER_KICK
@@ -511,6 +519,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         return complete_punt(p, seed, spot)
     if p.concept == "kickoff":
         return complete_kickoff(p, seed)
+    if _beat(p, "fumble"):
+        return complete_fumble(p, styles, seed, spot)
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
@@ -1707,6 +1717,81 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
         facts=sorted(set(facts)),
     )
     return Completed(call=call, people=people, notes=notes)
+
+
+def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | None) -> Completed:
+    """A fumble the offense keeps: the down completed as if the hit had ended it (its tackle
+    or sack; out of bounds, he is driven out), FUMBLE_AFTER sooner than the record's
+    whistle; then the ball bounces loose from there and is fallen on by the man the record
+    names (else the carrier), or out of bounds just past him. The record's length when he
+    can get there in time."""
+    loose = _beat(p, "fumble")
+    assert loose is not None
+    plain = p.model_copy(
+        update={
+            "beats": [b for b in p.beats if b.kind != "fumble"],
+            "length": None if p.length is None else p.length - FUMBLE_AFTER,
+        }
+    )
+    done = complete(plain, styles, seed, spot)
+    call, notes = done.call, done.notes
+    hit = next(b for b in call.beats if isinstance(b, Tackle | Sack | OutOfBounds))
+    rng = rng_for(f"{seed}:fumble")
+    hash_ = call.situation.hash
+    lo, hi = -(room(-1, hash_) - 1.0), room(1, hash_) - 1.0
+    near, far = FUMBLE_BOUNCE
+    x, y = hit.at
+    if loose.how == "outOfBounds":  # it squirts out ahead of him, over the sideline
+        side = 1 if y > -hash_ else -1
+        lands = (x + rng.uniform(0.5, far), side * (room(side, hash_) + 1.0))
+    else:  # any way, off the pile; back in from a sideline
+        way, r = rng.uniform(0, 2 * math.pi), rng.uniform(near, far)
+        ly = y + r * math.sin(way)
+        lands = (x + r * math.cos(way), ly if lo <= ly <= hi else y - r * math.sin(way))
+    bounce = flight_ticks(LOOSE_SPEED, hit.at, lands) / HZ
+    # The carrier: the sacked passer, the catch, the handoff, else the passer running.
+    carrier = next(
+        (
+            b.to if isinstance(b, Handoff) else b.by
+            for b in reversed(call.beats)
+            if isinstance(b, Handoff | Catch)
+        ),
+        "QB",
+    )
+    carrier = "QB" if isinstance(hit, Sack) else carrier
+    slot_of = {who: slot for slot, who in done.people.items()}
+    by = None
+    facts = list(call.facts)
+    if loose.how != "outOfBounds":
+        named = slot_of.get(loose.who[0]) if loose.who else None
+        by = named or carrier
+        if named:
+            facts.append("beats.fumble.by")
+        else:
+            notes.append("whoever fell on the fumble is not on the field: the carrier did")
+    wait = bounce + FUMBLE_DIVE
+    if by is not None and by != carrier:
+        # From where his job has him at the hit, to the ball.
+        a = next(a for a in call.offense.players if a.slot == by)
+        job = call.assignments.get(by)
+        there = (
+            (a.at[0] + job.path[-1][0], a.at[1] + job.path[-1][1])
+            if isinstance(job, Route) and job.path
+            else (a.at[0] + 1.0, a.at[1])
+        )
+        speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
+        wait = max(wait, dist(there, lands) / speed + FUMBLE_DIVE)
+    t = hit.t + max(wait, FUMBLE_AFTER if p.length is not None else wait)
+    if p.length is not None and wait > FUMBLE_AFTER + 1 / HZ:
+        notes.append(f"the fumble is fallen on {wait:.1f}s after the hit; the record has 1.0s")
+    fumble = Fumble(t=round(t, 2), lands=r2(lands), by=by)
+    facts.append("beats.fumble.how" if by is None else "beats.fumble")
+    # In time order: before any beat (a flag after the play) timed later.
+    beats = list(call.beats)
+    at = next((i for i, b in enumerate(beats) if (timed(b) or 0) > fumble.t), len(beats))
+    beats.insert(max(at, beats.index(hit) + 1), fumble)
+    call = call.model_copy(update={"beats": beats, "facts": sorted(set(facts))})
+    return Completed(call=call, people=done.people, notes=notes)
 
 
 def complete_kickoff(p: PartialCall, seed: str) -> Completed:

@@ -20,6 +20,7 @@ from fb.nfl.call import (
     Dead,
     FairCatch,
     Foul,
+    Fumble,
     OutOfBounds,
     PartialCall,
     PlayCall,
@@ -55,6 +56,12 @@ def _next_spot(p: PartialCall, call: PlayCall) -> float | None:
     end = next(b for b in call.beats if b.kind in PLAY_ENDS)
     if isinstance(end, Touchdown | Attempt | FairCatch | Dead):
         return None
+    loose = next((b for b in call.beats if isinstance(b, Fumble)), None)
+    if loose is not None:  # where it was fallen on, or the side it went out
+        y = loose.lands[1]
+        if loose.by is None:
+            return HASH if y > 0 else -HASH
+        return round(max(-HASH, min(HASH, here + y)), 2)
     if isinstance(end, OutOfBounds):
         return HASH if end.at[1] > 0 else -HASH
     at = getattr(end, "at", None)
