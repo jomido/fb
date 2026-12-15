@@ -45,6 +45,7 @@ from fb.nfl.call import (
     Interception,
     Kneel,
     Knockdown,
+    LeadBlock,
     Man,
     Mesh,
     Moment,
@@ -95,6 +96,11 @@ ROLL_MIN = 2.0  # ...and at least this far, or he stays in it
 ROLL_WIND = 0.3  # seconds: he winds up to throw this long before it, set
 ROLL_PACE = 6.0  # yd/s: escaping, he runs it out at this (choreo.ts ROLL_PACE)
 ESCAPE_BOUT = 0.6  # seconds: his win over his man, on top of his run to the passer
+LEAD_RUN = 20.0  # a run this long may have a lead block in space (a fill)...
+LEAD_ALONG = (0.3, 0.8)  # ...on a man who would cut it off this far along...
+LEAD_SHORT = 1.5  # ...met this many yards short of its way...
+LEAD_EARLY = 0.5  # ...this many seconds before the carrier gets there...
+LEAD_SHARE = 0.5  # ...on this share of the runs that have one
 DIVE_BREAKUP = 0.4  # the share of starred breakups made laid out (a fill)
 TOE_TAP = 1.0  # yards after a catch that ends out of bounds: caught at the line
 TOE_IN = 1.0  # yards inside the sideline a toe tap is caught
@@ -728,6 +734,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
         if run >= STIFF_RUN:
             evade(carrier, [start, *via, at], start_t, t, defenders, by)
+        if run >= LEAD_RUN:
+            lead_block(carrier, [start, *via, at], start_t, t, defenders, by)
         return end_beat(kind_, t, at, by, via)
 
     def evade(
@@ -755,6 +763,48 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             _, s, meet = min(chances)
             kind = rng.choices(list(EVASIONS), weights=list(EVASIONS.values()))[0]
             feats.append(Evasion(kind=kind, by=carrier, on=s, t=round(meet, 2)))
+
+    def lead_block(
+        carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
+    ) -> None:
+        """A man free to cut the run off (as `evade` finds them, and not the man it gets by)
+        is met LEAD_SHORT short of its way, LEAD_EARLY before the carrier gets there, by a
+        teammate free to go (a receiver or a back with no man to block) who can get there
+        first, each from where his job has him as the ball changes hands: a feat, on
+        LEAD_SHARE of the long runs that have one. Even pace."""
+        if carrier not in o_slots:
+            return  # a return: his blockers would be the defense, all busy chasing
+        total = path_length(path)
+        blocked = {getattr(j, "on", None) for j in jobs.values()}
+        got = {f.on for f in feats if isinstance(f, Evasion)}
+        mates = [
+            s for s in [*receivers_o, *backs_o]
+            if s != carrier and getattr(jobs.get(s), "on", None) is None
+        ]  # fmt: skip
+        chances = []
+        for s in men:
+            if s in by or s in blocked or s in got or pos_of[s] in ("DE", "DT", "NT"):
+                continue
+            post = posted(s)
+            pt, gone, off = nearest_on(path, post)
+            share = gone / total
+            if off < LEAD_SHORT + 0.5 or not LEAD_ALONG[0] <= share <= LEAD_ALONG[1]:
+                continue
+            k = start_t + (t - start_t) * share - LEAD_EARLY
+            at = (pt[0] + (post[0] - pt[0]) * LEAD_SHORT / off,
+                  pt[1] + (post[1] - pt[1]) * LEAD_SHORT / off)  # fmt: skip
+            if start_t + dist(post, at) / (speed_of[s] * CLOSE) + 0.2 > k:
+                continue
+            # From where his job has him as the ball changes hands, when he may go.
+            ready = [
+                (when, m) for m in mates
+                if (when := start_t + dist(posted(m), at) / (speed_of[m] * CLOSE)) + 0.3 <= k
+            ]  # fmt: skip
+            if ready:
+                chances.append((off, s, min(ready)[1], k, at))
+        if chances and rng.random() < LEAD_SHARE:
+            _, s, m, k, at = min(chances)
+            feats.append(LeadBlock(by=m, on=s, t=round(k, 2), at=r2(at)))
 
     def bring(s: str, at: Point, by_t: float, fits: Callable[[Point], bool], carrier: str) -> None:
         """A tackler the record names, too far off to make its time: his job is

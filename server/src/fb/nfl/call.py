@@ -260,7 +260,19 @@ class Moment(BaseModel):
     by: str
 
 
-Feat = Annotated[Burst | Knockdown | Evasion | Moment, Field(discriminator="kind")]
+class LeadBlock(BaseModel):
+    """A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of
+    the carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`
+    gets up and chases on. A fill: no record names one."""
+
+    kind: Literal["leadBlock"] = "leadBlock"
+    by: str
+    on: str
+    t: float
+    at: Point
+
+
+Feat = Annotated[Burst | Knockdown | Evasion | Moment | LeadBlock, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):

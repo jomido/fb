@@ -342,7 +342,7 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
       swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
-      over the goal line, a lead block in space
+      over the goal line, ~~a lead block in space~~
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
       Named by none: stiff arms, broken tackles, spins, hurdles; so fills)
@@ -1005,3 +1005,18 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   crowd.ts: shed is contact, so the pair may touch. Star BROKEN TACKLE.
   2023: 128 broken tackles, 149 stiff arms, 108 jukes, 97 spins, 43
   hurdles; clean 95.0%. Lab: run-broken. Build v28.
+- 2026-12-14: the lead block in space (a fill): `LeadBlock` feat (by, on,
+  t, at), a sixth shape on both sides. complete.py lead_block: on a run of
+  20 yd or more (not a return), a man free to cut it off (as evade finds
+  them, not the one it gets by) is met 1.5 yd short of its way, 0.5 s
+  before the carrier gets there, by a receiver or back with no man to
+  block who can get there first, both timed from where their jobs have
+  them as the ball changes hands; on half the runs that have one.
+  choreo.ts: each keeps his job until he must go (the latest he can at
+  0.8 of top speed from where his legs have him; from a following leg,
+  whose spot is unknown, 90 ticks before), then runs there by follow, so
+  never faster than he can: if late they meet a step off the spot. The man
+  comes at the carrier, meets the blocker, is driven 1.5 yd off the way
+  and down, gets up and chases; the blocker follows the play. stopAt (the
+  interception fix's cut) is shared. Star LEAD BLOCK when his man is down.
+  2023: 863 lead blocks; clean 95.0%. Lab: run-lead. Build v29.

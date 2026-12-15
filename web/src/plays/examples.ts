@@ -10,7 +10,16 @@
  * of a second early).
  */
 
-import type { Alignment, Assignment, Beat, Evasion, Feat, PlayCall, Point } from './call';
+import type {
+  Alignment,
+  Assignment,
+  Beat,
+  Evasion,
+  Feat,
+  LeadBlock,
+  PlayCall,
+  Point,
+} from './call';
 import { speedOf } from './choreo';
 import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
 
@@ -157,7 +166,8 @@ const DEFENSE_SLOTS = DEFENSE.base().map((p) => p.slot);
 // ---- the calls -------------------------------------------------------------------
 
 /** The inside zone run down from behind, the free safety's chase; got by the SS on the way. */
-const runDown = (id: string, title: string, by: Evasion['kind']): PlayCall =>
+/** `on`: the carrier's evasion of the strong safety on the way, or a lead block. */
+const runDown = (id: string, title: string, on: Evasion['kind'] | LeadBlock): PlayCall =>
   call(id, title, {
     formation: 'singleback',
     front: 'nickel',
@@ -187,7 +197,7 @@ const runDown = (id: string, title: string, by: Evasion['kind']): PlayCall =>
     ],
     feats: [
       { kind: 'pancake', by: 'RG' },
-      { kind: by, by: 'RB', on: 'SS', t: 2.9 },
+      typeof on === 'string' ? { kind: on, by: 'RB', on: 'SS', t: 2.9 } : on,
       { kind: 'burst', by: 'FS', start: 4.6, end: 5.6 },
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
@@ -337,6 +347,13 @@ export const EXAMPLES: readonly PlayCall[] = [
   ),
   runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
   runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),
+  runDown('run-lead', 'Inside zone, 26 yards: Z drives his corner off the run', {
+    kind: 'leadBlock',
+    by: 'Z',
+    on: 'CB2',
+    t: 3.25,
+    at: [12.9, 6.7],
+  }),
   runDown('run-hurdle', 'Inside zone, 26 yards: over the strong safety as he dives', 'hurdle'),
   runDown(
     'run-broken',

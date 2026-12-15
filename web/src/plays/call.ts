@@ -161,6 +161,19 @@ export type Evasion = {
 };
 
 /**
+ * A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of the
+ * carrier's way, as `on` comes to cut him off, and drives him off it and down; `on` gets up
+ * and chases on.
+ */
+export type LeadBlock = {
+  readonly kind: 'leadBlock';
+  readonly by: string;
+  readonly on: string;
+  readonly t: number;
+  readonly at: Point;
+};
+
+/**
  * A feat the record names, at a beat the call already has: `by` makes a leaping catch, a
  * diving catch (down where he caught it), a one-handed catch (he runs on with it), a toe
  * tap (caught at the sideline), a breakup (laid out for it, a divingBreakup, is a fill),
@@ -182,7 +195,7 @@ export type Moment = {
   readonly by: string;
 };
 
-export type Feat = Burst | Knockdown | Evasion | Moment;
+export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {

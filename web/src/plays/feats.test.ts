@@ -338,3 +338,20 @@ describe('a one-handed catch', () => {
     expect(s.ball[f.from]!.holder).toBe('SL');
   });
 });
+
+describe('a lead block in space', () => {
+  it('meets the man at the spot, drives him off the way and down', () => {
+    const call = EXAMPLES.find((e) => e.id === 'run-lead')!;
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'leadBlock')!;
+    expect(f.label).toBe('LEAD BLOCK');
+    const pose = (who: string, t: number) => s.tracks.find((x) => x.actor.id === who)!.poses[t]!;
+    const k = SET + Math.round(3.25 * 60);
+    const [z, cb] = [pose('Z', k), pose('CB2', k)];
+    expect(Math.hypot(z.x - 12.9, z.y - 6.7)).toBeLessThan(0.3);
+    expect(Math.hypot(cb.x - z.x, cb.y - z.y)).toBeLessThan(1.8);
+    expect(pose('Z', k + 6).state).toBe('drive');
+    expect(pose('CB2', f.from).state).toBe('down');
+    expect(f.from).toBeGreaterThan(k);
+  });
+});

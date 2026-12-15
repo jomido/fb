@@ -929,6 +929,51 @@
         "title": "LabCompleted",
         "type": "object"
       },
+      "LeadBlock": {
+        "description": "A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of\nthe carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`\ngets up and chases on. A fill: no record names one.",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "leadBlock",
+            "default": "leadBlock",
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "title": "On",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "on",
+          "t",
+          "at"
+        ],
+        "title": "LeadBlock",
+        "type": "object"
+      },
       "Leave": {
         "properties": {
           "session": {
@@ -1774,6 +1819,7 @@
                   "hit": "#/components/schemas/Knockdown",
                   "hurdle": "#/components/schemas/Evasion",
                   "juke": "#/components/schemas/Evasion",
+                  "leadBlock": "#/components/schemas/LeadBlock",
                   "leapingCatch": "#/components/schemas/Moment",
                   "leapingPick": "#/components/schemas/Moment",
                   "oneHandedCatch": "#/components/schemas/Moment",
@@ -1798,6 +1844,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Moment"
+                },
+                {
+                  "$ref": "#/components/schemas/LeadBlock"
                 }
               ]
             },

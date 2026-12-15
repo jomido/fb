@@ -550,6 +550,30 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * LeadBlock
+         * @description A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of
+         *     the carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`
+         *     gets up and chases on. A fill: no record names one.
+         */
+        LeadBlock: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "leadBlock";
+            /** On */
+            on: string;
+            /** T */
+            t: number;
+        };
         /** Leave */
         Leave: {
             /** Session */
@@ -788,7 +812,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];

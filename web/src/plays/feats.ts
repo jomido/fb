@@ -81,6 +81,7 @@ export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
   ({
     burst: chase ? 'CHASE-DOWN' : 'BREAKAWAY',
     pancake: 'PANCAKE',
+    leadBlock: 'LEAD BLOCK',
     sack: 'SACK',
     hit: 'QB HIT',
     stiffArm: 'STIFF ARM',

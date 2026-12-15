@@ -14,6 +14,7 @@ from fb.nfl.call import (
     Interception,
     Knockdown,
     Lane,
+    LeadBlock,
     Look,
     Moment,
     OutOfBounds,
@@ -217,6 +218,26 @@ def test_a_long_run_gets_by_a_free_man_on_its_way_between_the_handoff_and_the_en
         assert handoff.t < f.t < tackle.t
         assert not any(getattr(j, "on", None) == f.on for j in c.assignments.values())
     assert all(not isinstance(f, Evasion) for f in done(RUN).feats)  # 6 yd: too short
+
+
+def test_a_long_run_may_have_a_lead_block_in_space_on_a_man_who_would_cut_it_off() -> None:
+    long = partial(
+        beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=30, lane="right")),
+        players=ALL_22, dropback=False, gap="guard", length=7.0,
+    )  # fmt: skip
+    calls = [done(long, seed=f"game:{i}") for i in range(30)]
+    leads = [(c, f) for c in calls for f in c.feats if isinstance(f, LeadBlock)]
+    assert 0 < len(leads) < len(calls)
+    for c, f in leads:
+        handoff = next(b for b in c.beats if isinstance(b, Handoff))
+        tackle = next(b for b in c.beats if isinstance(b, Tackle))
+        assert f.by != handoff.to and f.on not in tackle.by
+        assert f.by in {a.slot for a in c.offense.players}
+        assert f.on in {a.slot for a in c.defense.players}
+        assert handoff.t < f.t < tackle.t
+        evaded = {e.on for e in c.feats if isinstance(e, Evasion)}
+        assert f.on not in evaded
+    assert all(not isinstance(f, LeadBlock) for f in done(RUN).feats)  # 6 yd: too short
 
 
 def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick() -> None:

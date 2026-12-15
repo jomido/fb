@@ -230,6 +230,42 @@ export const spotAt = (from: Point, legs: readonly Leg[], t0: number, t: number)
   return null;
 };
 
+/** His legs cut at `from` (as `stopAt` cuts them). */
+const legsTo = (plan: Plan, from: number): Leg[] => {
+  const keep = plan.legs.filter((l) => l.end <= from);
+  const on = plan.legs.find((l) => l.end > from);
+  if (on) {
+    const t0 = keep.at(-1)?.end ?? 0;
+    const anchor = keep.findLast((l) => l.to || l.follow);
+    const at0 = anchor ? anchor.to : plan.start;
+    const to = on.to && at0 ? lerp(at0, on.to, (from - t0) / Math.max(1, on.end - t0)) : null;
+    keep.push(
+      to ? { ...on, end: from, to } : on.to ? { end: from, face: on.face } : { ...on, end: from },
+    );
+  }
+  return keep;
+};
+
+/** Where his job has him at `t`, if his legs say (not while he follows someone). */
+const spotOf = (plan: Plan, t: number): Point | null => {
+  const legs = legsTo(plan, t);
+  const last = legs.findLast((l) => l.to || l.follow);
+  return last ? (last.to ?? null) : plan.start;
+};
+
+/**
+ * His job up to `from`, then nothing: the leg he is on ends where he is. A leg to a spot
+ * stops part way along it (from the last spot before it, past any wait; after a follower's,
+ * which is unknown, he waits there); a leg that follows someone just stops. Acts end there.
+ */
+const stopAt = (plan: Plan, from: number): void => {
+  plan.legs.splice(0, plan.legs.length, ...legsTo(plan, from));
+  const acts = plan.acts
+    .filter((x) => x.from < from)
+    .map((x) => ({ ...x, to: Math.min(x.to, from) }));
+  plan.acts.splice(0, plan.acts.length, ...acts);
+};
+
 /** A stiff arm: the carrier's arm goes out this many ticks before he meets the man. */
 const STIFF_REACH = 10;
 /** He leaves his job this many ticks before that to meet the carrier. */
@@ -242,6 +278,12 @@ const HURDLE_DIVE = 16;
 const HURDLE_LEAD = 10;
 /** A broken tackle: he hangs on, dragged, this many ticks after they meet. */
 const SHED_DRAG = 14;
+/** A lead block in space: each runs there at this share of his top speed, at most... */
+const LEAD_PACE = 0.8;
+/** ...or, from following someone, he goes this many ticks before, flat out. */
+const LEAD_LATE = 90;
+/** ...and he drives the man off the carrier's way for this many, and down. */
+const LEAD_DRIVE = 24;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
 const DIVE_LEAD = 18;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
@@ -1741,29 +1783,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         // The target first finishes reaching for the ball; a passer who was hit, getting up.
         const up = plan.acts.find((x) => x.state === 'getUp')?.to ?? 0;
         const from = Math.max(a.slot === pass?.to ? carrier.from + 30 : carrier.from, up);
-        // His job up to then: the leg he is on ends where he is (a blocker is still on his man).
-        const keep = plan.legs.filter((l) => l.end <= from);
-        const on = plan.legs.find((l) => l.end > from);
-        if (on) {
-          // A leg to a spot stops part way along it; a leg that follows someone just stops.
-          // Where it starts: the last spot before it, past any wait (a follower's is unknown).
-          const t0 = keep.at(-1)?.end ?? 0;
-          const anchor = keep.findLast((l) => l.to || l.follow);
-          const at0 = anchor ? anchor.to : plan.start;
-          const to = on.to && at0 ? lerp(at0, on.to, (from - t0) / Math.max(1, on.end - t0)) : null;
-          keep.push(
-            to
-              ? { ...on, end: from, to }
-              : on.to
-                ? { end: from, face: on.face }
-                : { ...on, end: from },
-          );
-        }
-        plan.legs.splice(0, plan.legs.length, ...keep);
-        const acts = plan.acts
-          .filter((x) => x.from < from)
-          .map((x) => ({ ...x, to: Math.min(x.to, from) }));
-        plan.acts.splice(0, plan.acts.length, ...acts);
+        // His job up to then (a blocker is still on his man).
+        stopAt(plan, from);
         const tackler = tacklers.indexOf(a.slot);
         if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null) {
           const c = contactOf(a.build);
@@ -1783,6 +1804,88 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       }
     }
 
+    /** His job until `want`, when he must go: a stretch to a spot is finished, not cut short. */
+    const leaveJob = (plan: Plan, want: number): void => {
+      const i = plan.legs.findIndex((l) => l.end > want);
+      const leg = plan.legs[i];
+      const go = leg?.to ? leg.end : want;
+      if (leg)
+        plan.legs.splice(i, plan.legs.length - i, ...(leg.to ? [leg] : [{ ...leg, end: go }]));
+      const acts = plan.acts
+        .filter((x) => x.from < go)
+        .map((x) => ({ ...x, to: Math.min(x.to, go) }));
+      plan.acts.splice(0, plan.acts.length, ...acts);
+    };
+
+    // A lead block in space (a feat): a teammate out ahead meets the man coming to cut the
+    // carrier off, short of his way, drives him off it and puts him on the ground.
+    for (const f of call.feats ?? []) {
+      if (f.kind !== 'leadBlock' || !carrier) continue;
+      const k = tickOf(f.t);
+      const later = spotAt(carrier.at, carrierLegs(), carrier.from, k + 30);
+      if (!later || k <= carrier.from + 12) continue;
+      // Away from the carrier's way: the way the block drives.
+      const push = unit(sub(f.at, later));
+      const [blocker, man] = [planOf(f.by), planOf(f.on)];
+      const mBuild = alignOf(f.on).build;
+      const driven = k + LEAD_DRIVE;
+      const fall = driven - 10;
+      const flat = fall + durationOf('tackled', mBuild);
+      const upright = flat + 24 + durationOf('getUp', mBuild);
+      const facing: Face = { toward: () => add(f.at, scale(push, 5)) };
+      // Each keeps his job until he must go to get there: the latest he can, at most
+      // LEAD_PACE of his top speed from where it has him; where a job has him following
+      // someone is not known here, so then he keeps it till LEAD_LATE before. He runs
+      // there flat out, never faster: if late, they meet a step from the spot.
+      const goTo = (plan: Plan, slot: string, at: (t: number) => Point | null, face: Face) => {
+        let go = carrier.from;
+        const there = at(k) ?? f.at;
+        for (let t = k - 20; t > carrier.from; t -= 6) {
+          const here = spotOf(plan, t);
+          if (!here) {
+            go = Math.max(carrier.from, k - LEAD_LATE);
+            break;
+          }
+          if ((dist(here, there) / (k - t)) * HZ <= topOf(slot) * LEAD_PACE) {
+            go = t;
+            break;
+          }
+        }
+        stopAt(plan, go);
+        plan.legs.push({ end: k, follow: { at, speed: topOf(slot), near: 0 }, face });
+      };
+      goTo(blocker, f.by, () => f.at, facing);
+      const drivenTo = add(f.at, scale(push, 1.5));
+      blocker.legs.push({
+        end: driven,
+        follow: { at: () => drivenTo, speed: 3, near: 0 },
+        face: facing,
+      });
+      blocker.acts.push({ from: k, to: driven, state: 'drive' });
+      const jog = convoy(blocker, 2, 2 * sign(f.at[1]), 5.5);
+      if (jog && jog.end > driven + 20) blocker.legs.push({ end: driven + 20, face: 'E' }, jog);
+      blocker.legs.push({ end: ticks });
+      // He comes at the carrier and meets the blocker; then stays on him as he is driven.
+      const onBlocker = ref(man, f.by);
+      const facingHim = (t: number): Point | null => {
+        const b = onBlocker(t);
+        return b ? add(b, scale(push, GAP)) : null;
+      };
+      goTo(man, f.on, facingHim, { toward: ref(man, carrier.id) });
+      man.legs.push(
+        { end: driven, follow: { at: facingHim, speed: 4, near: 0 }, face: { toward: onBlocker } },
+        { end: upright },
+      );
+      man.acts.push(
+        { from: k, to: fall, state: 'block' },
+        { from: fall, to: flat, state: 'tackled', since: fall },
+        { from: flat, to: flat + 24, state: 'down' },
+        { from: flat + 24, to: upright, state: 'getUp' },
+      );
+      if (upright < (endTick ?? whistle)) pursue(man, endTick ?? whistle, (spread++ % 4) * 0.5);
+      man.legs.push({ end: ticks });
+    }
+
     // Got by (a feat): the man meets the carrier on his way, misses him, goes down or
     // stumbles on past, gets up and chases on.
     for (const f of call.feats ?? []) {
@@ -1797,17 +1900,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const meet = spotAt(carrier.at, carrierLegs(), carrier.from, k);
       if (!meet || k - STIFF_REACH <= carrier.from) continue;
       const plan = planOf(f.on);
-      // His job until he must go to meet it: a stretch to a spot is finished, not cut short.
-      const want = Math.max(carrier.from, k - STIFF_REACH - STIFF_GO);
-      const i = plan.legs.findIndex((l) => l.end > want);
-      const leg = plan.legs[i];
-      const go = leg?.to ? leg.end : want;
-      if (leg)
-        plan.legs.splice(i, plan.legs.length - i, ...(leg.to ? [leg] : [{ ...leg, end: go }]));
-      const acts = plan.acts
-        .filter((x) => x.from < go)
-        .map((x) => ({ ...x, to: Math.min(x.to, go) }));
-      plan.acts.splice(0, plan.acts.length, ...acts);
+      leaveJob(plan, Math.max(carrier.from, k - STIFF_REACH - STIFF_GO));
       const top = topOf(f.on);
       const build = alignOf(f.on).build;
       const before = spotAt(carrier.at, carrierLegs(), carrier.from, k - 6) ?? carrier.at;
@@ -2224,7 +2317,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const span = { from: arrive, to: arrive + 6 };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
       }
-      if ('on' in f) {
+      if ('on' in f && f.kind !== 'leadBlock') {
         const k = tickOf(f.t);
         const span = { from: k - STIFF_REACH, to: k };
         return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
@@ -2234,14 +2327,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const span = { from: tickOf(f.start), to: tickOf(f.end) };
         return [{ kind: f.kind, label: featLabel(f.kind, chase), by: f.by, ...span }];
       }
-      // A knockdown lands when his man is down: the one he blocks, or the passer.
+      // A knockdown or a lead block lands when his man is down: the one he blocks, or the
+      // passer.
       const job = call.assignments[f.by];
       const man =
-        f.kind === 'pancake'
-          ? job?.kind === 'block'
-            ? job.on
-            : null
-          : Object.keys(call.assignments).find((s) => call.assignments[s]?.kind === 'qb');
+        f.kind === 'leadBlock'
+          ? f.on
+          : f.kind === 'pancake'
+            ? job?.kind === 'block'
+              ? job.on
+              : null
+            : Object.keys(call.assignments).find((s) => call.assignments[s]?.kind === 'qb');
       const poses = man ? done.get(man) : undefined;
       const at = poses?.findIndex((p, t) => t > SET && p.state === 'down') ?? -1;
       return at < 0
