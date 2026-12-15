@@ -46,8 +46,8 @@ selected again.
 
 Selecting a game stores a name-free copy of its nflverse rows and builds it: the full game clock
 (interpolated between plays), timeouts, breaks (halftime, timeouts, the two-minute warning) and fouls, as
-one document per build version. A game whose data does not fit the method is refused with the reasons;
-change the method (`server/src/fb/nfl/build.py`, bump `VERSION`), then `fb build --all`.
+one document per build version. A game whose data does not fit the method, or with a down it can't draw
+yet, is refused with the reasons (a rebuild that fails keeps the earlier build); change the method (`server/src/fb/nfl/build.py`, bump `VERSION`), then `fb build --all`.
 
 `fb` works from any directory: the database defaults to `server/fb.db` (`FB_DATABASE_URL` overrides),
 and every command migrates it to head first.

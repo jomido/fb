@@ -117,12 +117,20 @@ class Placed:
 class Built:
     timeline: Timeline
     plans: dict[int, Planned] = field(default_factory=dict)  # each down as drawn, by play id
+    undrawn: list[str] = field(default_factory=list)  # each down it can't draw: "play N: why"
 
 
 @dataclass
 class Failed:
     errors: list[str]
     warnings: list[str] = field(default_factory=list)
+
+
+def in_full(result: Built | Failed) -> Built | Failed:
+    """A build with a down it can't draw, as a failure: a game is played in full."""
+    if isinstance(result, Built) and result.undrawn:
+        return Failed([f"{u} (not drawn yet)" for u in result.undrawn], result.timeline.warnings)
+    return result
 
 
 def mmss(seconds: float) -> str:
@@ -558,9 +566,10 @@ def build(
     by franchise key, the league's as tendencies.LEAGUE."""
     plays, parts = transform.game_plays(list(source))
     warnings: list[str] = []
+    undrawn: list[str] = []
     try:
         ordered, reset_rows = in_order(deduplicated(plays, warnings))
-        plans = plan_downs(game, source, ordered, roster, styles or {}, warnings)
+        plans = plan_downs(game, source, ordered, roster, styles or {}, warnings, undrawn)
         rows = place(ordered, warnings, {k: v.length for k, v in plans.items()})
         timeouts = check_timeouts(game, rows, warnings)
         scores = check_scores(game, rows)
@@ -633,6 +642,7 @@ def build(
             end=max((m.at for m in moments), default=0.0),
         ),
         plans,
+        undrawn,
     )
 
 
@@ -660,6 +670,7 @@ def plan_downs(
     roster: Sequence[RosterEntry],
     styles: Mapping[str, Counts],
     warnings: list[str],
+    undrawn: list[str] | None = None,
 ) -> dict[int, Planned]:
     """Each down completed in the order of play (plan.py), seeded by the game."""
     by_id = {int(float(r["play_id"])): r for r in source}
@@ -669,7 +680,7 @@ def plan_downs(
         return Styles(styles.get(offense or "", {}), styles.get(defense or "", {}), league)
 
     rows = [by_id[p.play_id] for p in ordered if p.play_id in by_id]
-    return plan_game(rows, roster, styles_for, game.game_id, warnings)
+    return plan_game(rows, roster, styles_for, game.game_id, warnings, undrawn)
 
 
 def clock(

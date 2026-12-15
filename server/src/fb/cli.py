@@ -6,6 +6,7 @@ first, quietly.
 """
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -85,8 +86,12 @@ def catalog() -> None:
 def candidates(
     season: Annotated[int | None, typer.Option("--season", "-s", help="Only this season.")] = None,
     limit: Annotated[int, typer.Option("--limit", "-n", help="How many to show.")] = 20,
+    check: Annotated[
+        bool, typer.Option(help="Build each in memory: can it be selected (plays in full)?")
+    ] = True,
 ) -> None:
-    """Rank unselected games worth replaying."""
+    """Rank unselected games worth replaying, each marked whether `fb select` would take it:
+    built in memory from its season's source (cached, or downloaded the first time)."""
     with Session(database()) as session:
         query = select(CatalogGame)
         if season:
@@ -95,14 +100,46 @@ def candidates(
         found = criteria.candidates(list(session.exec(query)), limit=limit)
         if not found:
             typer.echo("no candidates: run `fb catalog` first, or try another season")
+        marks = selectable([c.game for c in found], teams) if check else {}
         for c in found:
             tags = ", ".join(r.tag for r in c.reasons)
-            typer.echo(f"{c.score:>2}  {c.game.game_id:<16} {label(c.game, teams)}  [{tags}]")
+            problems = marks.get(c.game.game_id)
+            mark = "" if problems is None else "  not selectable" if problems else "  plays in full"
+            typer.echo(f"{c.score:>2}  {c.game.game_id:<16} {label(c.game, teams)}  [{tags}]{mark}")
+            for p in (problems or [])[:3]:
+                typer.echo(f"      {p}")
+            if problems and len(problems) > 3:
+                typer.echo(f"      and {len(problems) - 3} more")
+    if check:
+        warn_stale()
+
+
+def selectable(games: list[CatalogGame], teams: Mapping[str, Franchise]) -> dict[str, list[str]]:
+    """Each game built in memory, as `fb select` would build it: why it could not be
+    selected (empty: it plays in full)."""
+    from fb.nfl import source
+
+    out: dict[str, list[str]] = {}
+    for season in sorted({g.season for g in games}):
+        rows = source.season_rows(season)
+        by_game: dict[str, list[capture.Row]] = {}
+        for r in rows:
+            by_game.setdefault(r["game_id"], []).append(r)
+        styles = tendencies.measure(capture.clean_row(r) for r in rows)
+        roster_rows = source.roster(season)
+        for g in (g for g in games if g.season == season):
+            raw = by_game.get(g.game_id)
+            if not raw:
+                out[g.game_id] = ["no plays in the source"]
+                continue
+            result = ingest.trial_build(g, raw, roster_rows, teams, styles)
+            out[g.game_id] = result.errors if isinstance(result, build.Failed) else []
+    return out
 
 
 def report_build(game_id: str, result: BuiltGame | build.Failed) -> None:
     if isinstance(result, build.Failed):
-        typer.echo(f"{game_id}: does not fit the method (v{build.VERSION}), not built:")
+        typer.echo(f"{game_id}: not built (v{build.VERSION}):")
         for e in result.errors:
             typer.echo(f"    {e}")
         return

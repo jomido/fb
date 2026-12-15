@@ -89,3 +89,32 @@ def test_naming_teams_saves_each_answer_and_apply_renames(
     applied = runner.invoke(app, ["teams", "apply"])
     assert applied.exit_code == 0 and "2 teams renamed" in applied.output
     assert "0 teams renamed" in runner.invoke(app, ["teams", "apply"]).output
+
+
+@pytest.mark.parametrize("undrawn", [False, True])
+def test_candidates_are_marked_whether_select_would_take_them(
+    db: Path, monkeypatch: pytest.MonkeyPatch, undrawn: bool
+) -> None:
+    from sqlmodel import Session
+
+    from fb.db import make_engine
+    from fb.nfl import ingest, source
+    from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
+
+    assert runner.invoke(app, ["migrate"]).exit_code == 0
+    engine = make_engine(f"sqlite:///{db}")
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row(overtime=1)])  # a candidate
+    engine.dispose()
+    monkeypatch.setattr(source, "season_rows", lambda _: pbp_rows(undrawn=undrawn))
+    monkeypatch.setattr(source, "roster", lambda _: roster_rows())
+
+    out = runner.invoke(app, ["candidates"]).output
+    assert GAME in out
+    if undrawn:
+        assert "not selectable" in out
+        assert "Q1 15:00 (play 21): kick recovered (not drawn yet)" in out
+    else:
+        assert "plays in full" in out and "not selectable" not in out
+    unchecked = runner.invoke(app, ["candidates", "--no-check"]).output
+    assert GAME in unchecked and "selectable" not in unchecked and "in full" not in unchecked

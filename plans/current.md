@@ -1375,3 +1375,15 @@ its own formation, beats and poses:
   wrapped up at the catch or handoff, held up (perhaps driven back) while
   the clock runs, whistled dead at the record's time, the ball spotted at
   his furthest point forward (the record's spot, not where he ends up).
+- 2026-12-15: a game is played in full (Jon). `fb select` refuses a game
+  with a down it can't draw: `plan_game` lists each down not drawn
+  (skipped or failed) as "Q3 15:00 (play 401): why", `Built.undrawn`, and
+  `build.in_full` makes such a build a failure (a rebuild keeps the earlier
+  build). `fb candidates` builds each game in memory as select would
+  (`ingest.trial_build`) and marks it plays in full or not selectable, with
+  the downs (`--no-check` skips it). Of the games the criteria propose, 62
+  of 93 in 2023 and 54 of 84 in 2019 play in full; the rest wait on fumbles
+  (45), blocked kicks (15), laterals (10) and aborted kicks (6). Next:
+  fumbles. The test game's two kicks the kicking team gets back are onside
+  kicks now; `pbp_rows(undrawn=True)` keeps the deep kicks, for the field's
+  handling of a down with no call.

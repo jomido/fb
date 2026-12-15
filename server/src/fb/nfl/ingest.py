@@ -26,6 +26,7 @@ from fb.nfl.models import (
     TeamStyle,
 )
 from fb.nfl.teams import TeamChoice
+from fb.nfl.tendencies import Counts
 
 Row = dict[str, Any]
 
@@ -134,6 +135,22 @@ def unsaved_roster(season: int, rows: list[Row]) -> list[RosterEntry]:
             height=_measure(r.get("height")), weight=_measure(r.get("weight")),
         ))  # fmt: skip
     return list(out.values())
+
+
+def trial_build(
+    game: CatalogGame,
+    pbp_rows: list[Row],
+    roster_rows: list[Row],
+    franchises: Mapping[str, Franchise],
+    styles: Mapping[str, Counts],
+) -> build.Built | build.Failed:
+    """The game built in memory, as selecting it would build it (`fb candidates`): whether
+    it would be selected, and if not, why. `pbp_rows` are its raw rows; nothing is stored,
+    and no names are used. Pure."""
+    rows = capture.source_rows(pbp_rows, game.game_id)
+    roster = unsaved_roster(game.season, game_roster(game, roster_rows, appearing(rows)))
+    game = game.model_copy(update={"ref": game.ref or "trial"})
+    return build.in_full(build.build(game, rows, franchises, None, lambda _: None, roster, styles))
 
 
 def game_roster(game: CatalogGame, roster_rows: list[Row], appear: set[str]) -> list[Row]:
@@ -248,7 +265,8 @@ def build_game(
     make_ref: Callable[[], str] = lambda: secrets.token_hex(6),
 ) -> BuiltGame | build.Failed:
     """Build a captured game with the current method. A success is stored and
-    selects the game; a failure changes nothing (an earlier build stays)."""
+    selects the game; a failure changes nothing (an earlier build stays). A
+    build with a down it can't draw is a failure: a game is played in full."""
     game = session.get(CatalogGame, game_id)
     source = session.get(GameSource, game_id)
     if game is None or source is None:
@@ -275,6 +293,7 @@ def build_game(
         for t in session.exec(select(TeamStyle).where(TeamStyle.season == game.season))
     }
     result = build.build(game, source.rows, franchises, stadium, name_of, roster, styles)
+    result = build.in_full(result)
     if isinstance(result, build.Failed):
         session.rollback()
         return result

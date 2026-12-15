@@ -154,7 +154,7 @@ def test_the_clock_runs_for_as_long_as_an_untimed_down_is_drawn() -> None:
 
 
 def test_each_down_goes_out_with_its_call_and_its_players_by_ref() -> None:
-    t = timeline()
+    t = timeline(undrawn=True)
     refs = {p.ref for p in t.roster}
     snaps = {m.play: m for m in t.moments if isinstance(m, SnapMoment)}
     calls = {i: m.call for i, m in snaps.items() if m.call is not None}

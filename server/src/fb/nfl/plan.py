@@ -76,17 +76,27 @@ def _next_spot(p: PartialCall, call: PlayCall) -> float | None:
     return round(max(-HASH, min(HASH, here + at[1])), 2)
 
 
+def _where(row: Row) -> str:
+    """Where a down is in the game, for a person: 'Q3 15:00 (play 401)'."""
+    play = f"play {int(float(row['play_id']))}"
+    qtr, time = row.get("qtr"), row.get("time")
+    return f"Q{int(float(qtr))} {time} ({play})" if qtr is not None and time else play
+
+
 def plan_game(
     rows: Sequence[Row],
     roster: Sequence[RosterEntry],
     styles_for: Callable[[str | None, str | None], Styles],
     seed: str,
     warnings: list[str],
+    undrawn: list[str] | None = None,
 ) -> dict[int, Planned]:
     """Every down of a game, by play id. `rows` are the source rows in the
     order of play (build.in_order's); `styles_for(offense, defense)` gives
     the two teams' styles by franchise key. A down completion can't draw is
-    a warning (and a bug in completion), never a failed build."""
+    a warning (and a bug in completion), never a failed build. Each down not
+    drawn, skipped or failed, goes to `undrawn` as "play N: why"."""
+    missed = undrawn if undrawn is not None else []
     by_id: Mapping[str, RosterEntry] = {r.person_id: r for r in roster}
     out: dict[int, Planned] = {}
     spot: float | None = None
@@ -96,6 +106,7 @@ def plan_game(
         if p is None:
             continue  # a timeout, a comment: the ball stays
         if isinstance(p, evidence.Skip):
+            missed.append(f"{_where(row)}: {p.reason}")
             spot = None
             continue
         play = transform.play(row, 0)
@@ -106,6 +117,7 @@ def plan_game(
             done = complete(p, styles_for(offense, defense), f"{seed}:{p.id}", spot)
         except Exception as e:  # noqa: BLE001: one bad down must not lose the game
             warnings.append(f"play {p.id}: could not be drawn ({type(e).__name__}: {e})")
+            missed.append(f"{_where(row)}: could not be drawn")
             spot = None
             continue
         out[int(p.id)] = Planned(done, length(done.call))

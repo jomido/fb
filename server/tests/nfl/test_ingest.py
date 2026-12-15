@@ -4,7 +4,8 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
-from fb.nfl import build, capture, ingest
+from fb.nfl import build, capture, ingest, transform
+from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import (
     BuiltGame,
     CatalogGame,
@@ -98,6 +99,31 @@ def test_an_unselected_game_that_fails_stays_unselected(engine: Engine) -> None:
         game = s.get(CatalogGame, GAME)
         assert game is not None and not game.selected
         assert s.get(GameSource, GAME) is not None  # captured: a later method may build it
+
+
+def test_a_game_with_a_down_not_drawn_is_not_selected(engine: Engine) -> None:
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        refused = ingest.import_game(s, GAME, pbp_rows(undrawn=True), roster_rows(), NOW)
+        assert isinstance(refused, build.Failed)
+        assert refused.errors == [
+            "Q1 15:00 (play 21): kick recovered (not drawn yet)",
+            "Q3 15:00 (play 401): kick recovered (not drawn yet)",
+        ]
+        game = s.get(CatalogGame, GAME)
+        assert game is not None and not game.selected
+        assert s.exec(select(BuiltGame)).all() == []
+        # Drawn in full by a later method, the same game is selected.
+        assert isinstance(ingest.import_game(s, GAME, pbp_rows(), roster_rows(), NOW), BuiltGame)
+
+
+def test_a_trial_build_says_whether_select_would_take_the_game() -> None:
+    game = transform.catalog_game(schedule_row())
+    teams = {k: Franchise(key=k, city="C", nickname="N", abbr=k) for k in FRANCHISES}
+    full = ingest.trial_build(game, pbp_rows(), roster_rows(), teams, {})
+    assert isinstance(full, build.Built) and not full.undrawn
+    short = ingest.trial_build(game, pbp_rows(undrawn=True), roster_rows(), teams, {})
+    assert isinstance(short, build.Failed) and len(short.errors) == 2
 
 
 def test_reimport_keeps_names(engine: Engine) -> None:

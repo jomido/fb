@@ -24,7 +24,7 @@ def real_downs(rows: list[dict[str, Any]]) -> list[object]:
 
 
 def test_every_real_down_of_a_built_game_is_counted_once() -> None:
-    rows = pbp_rows()
+    rows = pbp_rows(undrawn=True)
     report = run(rows)
     assert report.built == 1
     d = report.downs

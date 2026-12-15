@@ -18,7 +18,7 @@ from fb.nfl.build import SNAP_LEAD
 from fb.nfl.timeline import SnapMoment
 from tests.nfl.fixtures import timeline
 
-TIMELINE = timeline()
+TIMELINE = timeline(undrawn=True)  # with downs not drawn, as an older build may have
 
 
 def new(speed: float = 1.0, origin: float = 0.0, now: float = 0.0, trim: bool = False):
