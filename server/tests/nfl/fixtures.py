@@ -23,7 +23,8 @@ PLANTED = "(14:56) 6-Z.Realname right tackle for 3 yards"
 # Score and timeouts are what they are after the row; fields may set them.
 _SCRIPT: list[tuple[int, str, float | None, float | None, str, str | None, dict[str, Any]]] = [
     (1, "15:00", None, None, "GAME_START", None, {}),
-    (1, "15:00", 0, 6, "KICK_OFF", "kickoff", {"pos": "OAK", "touchback": 1,
+    # A squib (a kick this short is not drawn yet); the other kickoffs are.
+    (1, "15:00", 0, 6, "KICK_OFF", "kickoff", {"pos": "OAK", "kick_distance": 20,
         "kickoff_returner_player_id": "00-0000003"}),
     (1, "15:00", 40, 5, "RUSH", "run", {"pos": "OAK", "down": 1, "ydstogo": 10,
         "yardline_100": 75, "yards_gained": 3, "rusher_player_id": "00-0000001",
@@ -52,7 +53,8 @@ _SCRIPT: list[tuple[int, str, float | None, float | None, str, str | None, dict[
     (2, "1:55", 2400, 6, "KICK_OFF", "kickoff", {"pos": "OAK", "touchback": 1}),
     (2, "1:55", 2440, 4, "RUSH", "qb_kneel", {"pos": "OAK", "qb_kneel": 1}),
     (2, "0:00", None, None, "END_QUARTER", None, {}),
-    (3, "15:00", 3335, 6, "KICK_OFF", "kickoff", {"pos": "CHI", "touchback": 1, "to": (3, 3)}),
+    (3, "15:00", 3335, 6, "KICK_OFF", "kickoff", {"pos": "CHI", "kick_distance": 20,
+        "to": (3, 3)}),
     (3, "15:00", 3375, 8, "PASS", "pass", {"pos": "CHI", "touchdown": 1, "complete_pass": 1,
         "yards_gained": 75, "score": (9, 7)}),
     (3, "14:52", 3445, 3, "XP_KICK", "extra_point", {"pos": "CHI",

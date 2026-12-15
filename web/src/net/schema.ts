@@ -306,8 +306,9 @@ export interface components {
         };
         /**
          * Dead
-         * @description A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed
-         *     by `by`, out of bounds, or in the end zone.
+         * @description A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
+         *     downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is
+         *     a touchback, through the end zone or caught in it by `by`, who takes a knee.
          */
         Dead: {
             /** At */
@@ -458,7 +459,7 @@ export interface components {
         };
         /**
          * FairCatch
-         * @description The returner `by` waves for a fair catch and catches the punt where it comes down.
+         * @description The returner `by` waves for a fair catch and catches the kick where it comes down.
          */
         FairCatch: {
             /** By */
@@ -471,7 +472,7 @@ export interface components {
         };
         /**
          * Fielded
-         * @description The returner `by` catches the punt where it comes down and runs it back.
+         * @description The returner `by` catches the kick where it comes down and runs it back.
          */
         Fielded: {
             /** By */
@@ -621,6 +622,27 @@ export interface components {
              * @enum {string}
              */
             kind: "kick";
+        };
+        /**
+         * Kickoff
+         * @description `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it
+         *     lands).
+         */
+        Kickoff: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "kickoff";
+            /** T */
+            t: number;
         };
         /** Kneel */
         Kneel: {
@@ -823,7 +845,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "fielded" | "fairCatch" | "dead" | "foul";
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "kickoff" | "fielded" | "fairCatch" | "dead" | "foul";
             /** Result */
             result?: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
             /** T */
@@ -932,7 +954,7 @@ export interface components {
                 [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"] | components["schemas"]["Cover"] | components["schemas"]["Return"];
             };
             /** Beats */
-            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Dead"] | components["schemas"]["Foul"])[];
+            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Dead"] | components["schemas"]["Foul"])[];
             /** Concept */
             concept: string;
             defense: components["schemas"]["Defense"];

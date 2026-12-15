@@ -117,11 +117,13 @@ def test_each_down_goes_out_with_its_call_and_its_players_by_ref() -> None:
     assert downs and all(i in calls for i in downs)
     for i in downs:
         assert calls[i].id == str(t.plays[i].seq)
-    # A kickoff is snapped, but not drawn: the field marks how long the ball was live.
+    # A squib kickoff is snapped, but not drawn: the field marks how long the ball was
+    # live. The rest are drawn from the kicking side.
     kickoffs = [i for i, p in enumerate(t.plays) if p.kind == "kick_off"]
-    assert kickoffs and all(i not in calls for i in kickoffs)
-    assert all(snaps[i].live > 0 for i in kickoffs if i in snaps)
-    assert any(i in snaps for i in kickoffs)
+    squibs = [i for i in kickoffs if i not in calls]
+    assert squibs and all(i in snaps and snaps[i].live > 0 for i in squibs)
+    drawn = [calls[i] for i in kickoffs if i in calls]
+    assert drawn and all(c.concept == "kickoff" for c in drawn)
     # An extra point is drawn: the kick unit, and the ball to the posts.
     tries = [i for i, p in enumerate(t.plays) if p.kind == "xp_kick"]
     assert tries and all(calls[i].concept == "extra point" for i in tries)
@@ -131,3 +133,14 @@ def test_each_down_goes_out_with_its_call_and_its_players_by_ref() -> None:
     carrier = next(a for a in call.offense.players if a.slot == handoff.to)
     runner = next(r.ref for r in run.players if r.role == "rusher")
     assert carrier.player == runner and carrier.player in refs
+
+
+def test_after_a_kickoff_the_next_spot_is_seen_from_the_receiving_side() -> None:
+    kickoff = {"play_type": "kickoff", "play_type_nfl": "KICK_OFF", "down": None,
+               "ydstogo": None, "yardline_100": 35.0, "kick_distance": 65.0,
+               "kickoff_returner_player_id": RB, "return_yards": 22.0,
+               "solo_tackle_1_player_id": LB}  # fmt: skip
+    for seed in ("a", "b", "c"):
+        kicked, run = plan(row(**kickoff), row(**RUN), seed=seed)
+        y = end_y(call(kicked))  # the kicking team's view: the receivers see it mirrored
+        assert call(run).situation.hash == pytest.approx(max(-HASH, min(HASH, -y)))

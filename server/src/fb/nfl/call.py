@@ -257,23 +257,34 @@ class Punt(BaseModel):
     at: Point
 
 
+class Kickoff(BaseModel):
+    """`by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it
+    lands)."""
+
+    kind: Literal["kickoff"] = "kickoff"
+    t: float
+    by: str
+    at: Point
+
+
 class Fielded(BaseModel):
-    """The returner `by` catches the punt where it comes down and runs it back."""
+    """The returner `by` catches the kick where it comes down and runs it back."""
 
     kind: Literal["fielded"] = "fielded"
     by: str
 
 
 class FairCatch(BaseModel):
-    """The returner `by` waves for a fair catch and catches the punt where it comes down."""
+    """The returner `by` waves for a fair catch and catches the kick where it comes down."""
 
     kind: Literal["fairCatch"] = "fairCatch"
     by: str
 
 
 class Dead(BaseModel):
-    """A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed
-    by `by`, out of bounds, or in the end zone."""
+    """A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
+    downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is
+    a touchback, through the end zone or caught in it by `by`, who takes a knee."""
 
     kind: Literal["dead"] = "dead"
     t: float
@@ -292,8 +303,8 @@ class Foul(BaseModel):
 
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
-    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Fielded | FairCatch | Dead
-    | Foul,
+    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Kickoff | Fielded | FairCatch
+    | Dead | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -404,8 +415,8 @@ class PlayCall(BaseModel):
 
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
-    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "fielded", "fairCatch",
-    "dead", "foul",
+    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "kickoff", "fielded",
+    "fairCatch", "dead", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 

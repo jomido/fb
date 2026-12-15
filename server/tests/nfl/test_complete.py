@@ -17,6 +17,7 @@ from fb.nfl.call import (
     Foul,
     Handoff,
     Interception,
+    Kickoff,
     Knockdown,
     Lane,
     LeadBlock,
@@ -52,7 +53,7 @@ from fb.nfl.complete import (
     title,
     top_speed,
 )
-from fb.nfl.formations import KICK_SPOT, PUNT_SPOT, defense, offense, room
+from fb.nfl.formations import KICK_SPOT, PUNT_SPOT, TEE, defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
            ("lt", "T"), ("lg", "G"), ("c", "C"), ("rg", "G"), ("rt", "T")]  # fmt: skip
@@ -715,3 +716,37 @@ def test_a_punt_return_runs_back_the_record_s_yards_to_its_end() -> None:
     oob = next(b for b in out.beats if isinstance(b, OutOfBounds))
     assert abs(oob.at[1]) > 26 and oob.via  # a cut on a 14 yd return
     assert title(p, "punt") == "punt return: tackled, 8 yd"
+
+
+def kicked_off(*after: PartialBeat, x: float | None = 65.0, **over: Any) -> PartialCall:
+    kick_ = beat("kickoff", who=["k"], at=Spot(x=x))
+    base: dict[str, Any] = {"concept": "kickoff", "down": None, "distance": None, "yardline": 35}
+    people = [PartialPlayer(person="k", unit="offense", pos="K"),
+              PartialPlayer(person="cv", unit="offense", pos="CB"),
+              PartialPlayer(person="kr", unit="defense", pos="WR")]  # fmt: skip
+    return partial(kick_, *after, players=people, **(base | over))
+
+
+def test_a_kickoff_comes_down_where_the_record_says_and_ends_as_it_did() -> None:
+    fair = done(kicked_off(beat("fairCatch", who=["kr"]), x=60.0))
+    kick_ = next(b for b in fair.beats if isinstance(b, Kickoff))
+    assert fair.offense.formation == "kickoff" and kick_.by == "K" and kick_.at[0] == 60
+    assert slot_of(kicked_off(beat("fairCatch", who=["kr"])), "kr") == "KR"
+    flight = math.dist(TEE, kick_.at) / 15 * 60  # a sky kick
+    assert length(fair) == pytest.approx((round(kick_.t * 60) + round(flight) + 12) / 60)
+    assert fair.situation.yardline == 35 and fair.situation.hash == 0
+    for seed in ("a", "b", "c", "d", "e", "f"):  # caught in the end zone and downed, or through
+        tb = done(kicked_off(beat("dead", how="touchback")), seed=seed)
+        dead = next(b for b in tb.beats if isinstance(b, Dead))
+        assert dead.how == "touchback" and dead.at[0] > 65
+        assert dead.by in ("KR", None) and (dead.by is None) == (dead.at[0] > 75)
+    out = done(kicked_off(beat("dead", how="outOfBounds"), x=None))
+    assert abs(next(b for b in out.beats if isinstance(b, Dead)).at[1]) > 160 / 6
+    back = kicked_off(beat("fielded", who=["kr"]), beat("tackle", who=["cv"], at=Spot(x=41.0)))
+    tackle = next(b for b in done(back).beats if isinstance(b, Tackle))
+    assert tackle.at[0] == 41 and tackle.by == [slot_of(back, "cv")]
+    assert title(back, "kickoff") == "kickoff return: tackled, 24 yd"
+    assert title(kicked_off(beat("dead", how="touchback")), "kickoff") == "kickoff: touchback"
+    jobs = done(back).assignments
+    assert jobs["K"].kind == "kick" and jobs["KR"].kind == "return"
+    assert sum(j.kind == "cover" for j in jobs.values()) == 10

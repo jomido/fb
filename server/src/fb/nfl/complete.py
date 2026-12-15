@@ -51,6 +51,7 @@ from fb.nfl.call import (
     Incomplete,
     Interception,
     Kick,
+    Kickoff,
     Kneel,
     Knockdown,
     LeadBlock,
@@ -86,10 +87,13 @@ from fb.nfl.call import (
 from fb.nfl.formations import (
     KICK_SPOT,
     PUNT_SPOT,
+    TEE,
     Spot,
     defense,
     field_goal,
     field_goal_block,
+    kickoff,
+    kickoff_return,
     offense,
     punt,
     punt_return,
@@ -166,7 +170,14 @@ PUNT_SPEED = 13.0  # ball.ts FLIGHTS.punt
 BOUNCE_SPEED = 7.0  # ball.ts FLIGHTS.bounce: a punt bouncing on
 PUNT_DISTANCE = (38.0, 50.0)  # yards, when the record has none
 WHISTLE_AFTER_FAIR = 12  # ticks from a fair catch to the whistle
+KNEEL_SETTLE = 0.3  # seconds from a returner's catch in the end zone to his knee down
+KNEEL_SHARE = 0.7  # the share of kickoff touchbacks caught and downed, not through the end zone
 DEAD_SETTLE = 0.15  # seconds from the ball stopping to it being dead (downed: touched)
+KICKOFF_T = 0.1  # seconds from the snap to the kick: the record times a kickoff from it
+KICKOFF_SPEED = 18.0  # ball.ts FLIGHTS.kickoff
+KICKOFF_SKY_SPEED = 15.0  # ball.ts FLIGHTS.skyKick: a kickoff fair caught was kicked high
+KICKOFF_DEEP = 2.0  # yards: the returner waits this far into the field from his goal line
+COVER_GO = 0.25  # seconds before the kick the kicking team sets off in stride
 RETURN_CUT = 10.0  # yards: a punt return this long cuts once on the way
 COVER_PACE = 0.95  # on a return the coverage runs down flat out (choreo.ts cover): a margin
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
@@ -234,9 +245,7 @@ def length(call: PlayCall) -> float:
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
         ) / HZ
     if isinstance(end, FairCatch):
-        punted = next(b for b in call.beats if isinstance(b, Punt))
-        lands = ticks(punted.t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, punted.at)
-        return (lands + WHISTLE_AFTER_FAIR) / HZ
+        return (caught_at(call) + WHISTLE_AFTER_FAIR) / HZ
     if isinstance(end, Attempt):
         return (
             ticks(end.t) + flight_ticks(KICK_SPEED, KICK_SPOT, end.at) + WHISTLE_AFTER_KICK
@@ -246,6 +255,17 @@ def length(call: PlayCall) -> float:
         lands = ticks(end.t) + SPIKE_RELEASE + flight_ticks(LOOSE_SPEED, a, b)
         return (lands + WHISTLE_AFTER_LANDING) / HZ
     return (ticks(getattr(end, "t", 0.0)) + WHISTLE_AFTER.get(end.kind, 12)) / HZ
+
+
+def caught_at(call: PlayCall) -> int:
+    """The tick a punt or a kickoff comes down (choreo.ts puntDown)."""
+    kicked = next(b for b in call.beats if isinstance(b, Punt | Kickoff))
+    sky = any(isinstance(b, FairCatch) for b in call.beats)
+    speed, spot = (
+        (PUNT_SPEED, PUNT_SPOT) if isinstance(kicked, Punt)
+        else (KICKOFF_SKY_SPEED if sky else KICKOFF_SPEED, TEE)
+    )  # fmt: skip
+    return ticks(kicked.t) + flight_ticks(speed, spot, kicked.at)
 
 
 def rng_for(seed: str) -> random.Random:
@@ -489,6 +509,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         return complete_kick(p, seed, spot)
     if p.concept == "punt":
         return complete_punt(p, seed, spot)
+    if p.concept == "kickoff":
+        return complete_kickoff(p, seed)
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
@@ -1651,7 +1673,15 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
         facts.append("beats.fairCatch")
     elif fielded:
         beats.append(Fielded(by="PR"))
-        beats.append(complete_return(p, rng, situation, lands, t, o_align, d_align, people, notes))
+        catch_t = (ticks(t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, lands)) / HZ
+        # The gunners are away at the snap, the shield once the ball is.
+        go = {a.slot: 0.07 if a.slot in ("G", "G2") else t + 0.2 for a in o_align}
+        del go["P"]
+        beats.append(
+            complete_return(
+                p, rng, situation, lands, catch_t, "PR", go, o_align, d_align, people, notes
+            )
+        )
         facts += ["beats.fielded", f"beats.{beats[-1].kind}.at.0"]
         if returner:
             facts.append("beats.fielded.by")
@@ -1679,16 +1709,116 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     return Completed(call=call, people=people, notes=notes)
 
 
+def complete_kickoff(p: PartialCall, seed: str) -> Completed:
+    """A kickoff, from the kicking team's side: five a side and the kicker against the
+    return (formations.py), the kick off the tee down the field to where the record says it
+    came down: fair caught there, a touchback (caught in the end zone and downed by the
+    returner, KNEEL_SHARE of them, else through it), out of bounds (where, the record does not
+    keep), or caught and run back (`complete_return`). A foul on it is not drawn."""
+    rng = rng_for(seed)
+    notes = ["a foul on the kickoff is not drawn"] if _beat(p, "foul") else []
+    situation, facts = kick_situation(p, rng, None, True)
+    situation = situation.model_copy(update={"yardline": p.yardline or 35})
+    hash_, to_goal = situation.hash, float(100 - situation.yardline)
+    kicked, fair, dead = _beat(p, "kickoff"), _beat(p, "fairCatch"), _beat(p, "dead")
+    fielded = _beat(p, "fielded")
+    how = dead.how if dead and dead.how else None
+    known = kicked.at.x if kicked and kicked.at and kicked.at.x is not None else None
+    if known is not None:
+        facts.append("beats.kickoff.at.0")
+    lo, hi = sideline(-1, hash_) + 3, sideline(1, hash_) - 3
+    y = clamp(-hash_ + rng.uniform(-8.0, 8.0), lo, hi)
+    returned = fair or fielded
+    caught_by = returned.who if returned else dead.who if dead and how == "touchback" else []
+    # Caught in the end zone and downed: the record never names him (a fill).
+    downs = how == "touchback" and (bool(caught_by) or rng.random() < KNEEL_SHARE)
+    if how == "touchback":
+        deep = rng.uniform(1.0, 7.0) if downs else rng.uniform(4.0, 9.0)
+        lands: Point = (to_goal + deep, y)
+        end_at = lands if downs else (to_goal + 10.0 + rng.uniform(1.0, 3.0), y)
+    elif how == "outOfBounds":
+        side = 1 if y > -hash_ else -1
+        end_at = (to_goal - rng.uniform(8.0, 25.0), side * (room(side, hash_) + 0.5))
+        lands = (end_at[0] - rng.uniform(2.0, 5.0), end_at[1] - side * rng.uniform(2.0, 5.0))
+    else:
+        x = min(to_goal + 8.0, known if known is not None else to_goal - rng.uniform(0.0, 5.0))
+        lands = end_at = (x, y)
+    # He waits deep, and goes to the ball from there (choreo.ts).
+    deep_at = (to_goal - KICKOFF_DEEP, clamp(lands[1] * 0.5 + rng.uniform(-2.0, 2.0), lo, hi))
+
+    spots_o = kickoff(hash_)
+    spots_d = kickoff_return(hash_, deep_at)
+    kicker = kicked.who[0] if kicked and kicked.who else None
+    returner = caught_by[0] if caught_by else None
+    named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
+        ("K", "offense", lambda q: q[0] == kicker), ("K", "offense", lambda q: q[1] == "K"),
+        ("KR", "defense", lambda q: q[0] == returner),
+    ]  # fmt: skip
+    o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
+    facts += players_known(p)
+    cover = [a.slot for a in o_align if a.slot != "K"]
+    jobs: dict[str, Assignment] = {"K": Kick(), "KR": Return()} | {s: Cover() for s in cover}
+    jobs |= {a.slot: Protect() for a in d_align if a.slot != "KR"}
+
+    t = KICKOFF_T
+    beats: list[Beat] = [Kickoff(t=t, by="K", at=r2(lands))]
+    # Fair caught, it was a sky kick: high, the coverage near as it comes down (the record's
+    # time: 2023's median 4.1 s, 0.5 s past an ordinary kick's).
+    down = ticks(t) + flight_ticks(KICKOFF_SKY_SPEED if fair else KICKOFF_SPEED, TEE, lands)
+    if fair:
+        beats.append(FairCatch(by="KR"))
+        facts.append("beats.fairCatch")
+    elif fielded:
+        beats.append(Fielded(by="KR"))
+        go = {s: t - COVER_GO for s in cover}
+        beats.append(
+            complete_return(
+                p, rng, situation, lands, down / HZ, "KR", go, o_align, d_align, people, notes
+            )
+        )
+        facts += ["beats.fielded", f"beats.{beats[-1].kind}.at.0"]
+        if returner:
+            facts.append("beats.fielded.by")
+    else:
+        stop = down if downs else down + flight_ticks(BOUNCE_SPEED, lands, end_at)
+        settle = KNEEL_SETTLE if downs else DEAD_SETTLE
+        beats.append(
+            Dead(
+                t=round(stop / HZ + settle, 2),
+                at=r2(end_at),
+                how=how or "touchback",
+                by="KR" if downs else None,
+            )
+        )
+        facts.append("beats.dead.how")
+    if kicker:
+        facts.append("beats.kickoff.by")
+    call = PlayCall(
+        id=p.id,
+        title=title(p, "kickoff"),
+        situation=situation,
+        offense=Offense(personnel="kickoff", formation="kickoff", players=o_align),
+        defense=Defense(
+            personnel="return", front="kickoff return", coverage="none", players=d_align
+        ),
+        concept="kickoff",
+        assignments=jobs,
+        beats=beats,
+        facts=sorted(set(facts)),
+    )
+    return Completed(call=call, people=people, notes=notes)
+
+
 def complete_return(
-    p: PartialCall, rng: random.Random, situation: Situation, catch: Point, punt_t: float,
-    o_align: list[Alignment], d_align: list[Alignment], people: dict[str, str],
-    notes: list[str],
+    p: PartialCall, rng: random.Random, situation: Situation, catch: Point, catch_t: float,
+    returner: str, go: Mapping[str, float], o_align: list[Alignment],
+    d_align: list[Alignment], people: dict[str, str], notes: list[str],
 ) -> Beat:  # fmt: skip
-    """A punt return from the catch: back toward the punter the record's yards, to its
-    tackle (by the record's tacklers, or the one or two of the coverage there first), out of
-    bounds or a touchdown. The coverage runs down to the catch (COVER_PACE), then closes flat
-    out; the run takes the record's length when they can make it."""
-    catch_t = (ticks(punt_t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, catch)) / HZ
+    """A kick return from the catch at `catch_t`: back toward the kicker the record's yards,
+    to its tackle (by the record's tacklers, or the one or two of the coverage there first),
+    out of bounds or a touchdown. The coverage, each away at his `go` (the rest never tackle
+    unless the record says so), runs down to the catch (COVER_PACE), then closes flat out;
+    the run takes the record's length when they can make it."""
     hash_ = situation.hash
     end = next((b for b in p.beats if b.kind in ENDS), None)
     kind = end.kind if end else "tackle"
@@ -1713,25 +1843,25 @@ def complete_return(
     speed = {a.slot: a.speed or SPEED.get(a.pos, 7.0) for a in [*o_align, *d_align]}
     start = {a.slot: a.at for a in o_align}
     run = path_length([catch, *via, at])
-    t = catch_t + run / (speed["PR"] * CARRY)
+    t = catch_t + run / (speed[returner] * CARRY)
 
     def ready(s: str) -> float:
         """When a coverage man can be at the end: down to the catch, then flat out, or on
         an angle straight there."""
-        go = 0.07 if s in ("G", "G2") else punt_t + 0.2  # the shield, once it is away
-        down = max(catch_t, go + dist(start[s], catch) / (speed[s] * COVER_PACE))
-        straight = go + dist(start[s], at) / (speed[s] * COVER_PACE)  # an angle on the return
+        away = go.get(s, catch_t)
+        down = max(catch_t, away + dist(start[s], catch) / (speed[s] * COVER_PACE))
+        straight = away + dist(start[s], at) / (speed[s] * COVER_PACE)  # an angle on it
         return min(down + dist(catch, at) / (speed[s] * CLOSE), max(catch_t, straight)) + 0.25
 
     slot_of = {who: slot for slot, who in people.items()}
     named = [slot_of[w] for w in (end.who if end else []) if slot_of.get(w) in start]
     by = named or (
-        sorted((s for s in start if s != "P"), key=ready)[: 1 if run < 8 else 2]
+        sorted(go, key=ready)[: 1 if run < 8 else 2]
         if kind == "tackle" else []
     )  # fmt: skip
     want = (p.length or 0.0) - whistle_after(kind)
     if p.length is not None and t > want:
-        t = max(want, catch_t + run / (speed["PR"] * CLOSE))
+        t = max(want, catch_t + run / (speed[returner] * CLOSE))
     t = max([t, *(ready(s) for s in by)])
     if p.length is not None:
         if want >= t - 1 / HZ:
@@ -1761,6 +1891,20 @@ def title(p: PartialCall, concept: str) -> str:
     )
     foul = _beat(p, "foul")
     attempt = _beat(p, "attempt")
+    kickoff_ = _beat(p, "kickoff")
+    if kickoff_ is not None:
+        dead = _beat(p, "dead")
+        if _beat(p, "fielded"):
+            ends = {"tackle": "tackled", "outOfBounds": "out of bounds"}
+            how = ends.get(end.kind if end else "tackle", "touchdown")
+            x0 = kickoff_.at.x if kickoff_.at else None
+            x1 = end.at.x if end and end.at else None
+            back = f", {x0 - x1:.0f} yd" if x0 is not None and x1 is not None else ""
+            return f"kickoff return: {how}{back}"
+        how = "fair catch" if _beat(p, "fairCatch") else {
+            "touchback": "touchback", "outOfBounds": "out of bounds",
+        }.get(dead.how if dead and dead.how else "touchback", "touchback")  # fmt: skip
+        return f"kickoff: {how}"
     kicked = _beat(p, "punt")
     if kicked is not None:
         dead = _beat(p, "dead")

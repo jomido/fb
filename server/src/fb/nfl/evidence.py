@@ -5,9 +5,11 @@ scrambles), kneels, spikes, two-point tries and no-play fouls; so do kicks at
 the posts (field goals and extra points), with how they missed from the
 description's keywords (capture.py flags), and punts: nobody returned (fair
 caught, downed, out of bounds, touchbacks: the record's `kick_distance` is
-where) or returned (`return_yards` back from there). Kickoffs, blocked kicks,
-fumbles (muffs too) and laterals are `Skip`s with a reason (plans/current.md:
-later), and rows that are not plays at all (timeouts, quarter ends) are None.
+where) or returned (`return_yards` back from there); and kickoffs, drawn from the
+kicking team's side (the record's posteam receives): fair caught, touchbacks, out of
+bounds, or returned. Onside tries and squibs, free kicks, blocked kicks, fumbles (muffs
+too) and laterals are `Skip`s with a reason (plans/current.md: later), and rows that are
+not plays at all (timeouts, quarter ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -72,6 +74,7 @@ DEFENSE_ROLES = (
 KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
 AT_POSTS = {"field_goal": "field goal", "extra_point": "extra point"}  # kicks drawn: concept
 SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
+SHORT_KICK = 30.0  # yards: a kickoff shorter is an onside try or a squib (rare plays, later)
 
 # Participation's formation: the QB's alignment (2023+), or the set (2016-22).
 ALIGNMENTS: dict[str, QbLocation] = {
@@ -257,8 +260,8 @@ def _good(p: Play) -> bool:
 def _concept(row: Row, p: Play) -> str | None:
     if p.play_type in AT_POSTS:
         return AT_POSTS[p.play_type]
-    if p.play_type == "punt":
-        return "punt"
+    if p.play_type in ("punt", "kickoff"):
+        return p.play_type
     if p.qb_kneel:
         return "kneel"
     if p.qb_spike:
@@ -307,11 +310,13 @@ def _skip(row: Row, p: Play) -> Skip | None:
     at_posts = p.play_type in AT_POSTS
     if p.play_type == "punt" and row.get("punt_blocked"):
         return Skip("blocked kick")
-    if (p.play_type in KICKS and not at_posts and p.play_type != "punt") or p.play_type_nfl in (
-        "KICK_OFF",
-        "FREE_KICK",
-    ):
-        return Skip("kick")
+    if p.play_type == "kickoff" and p.play_type_nfl != "KICK_OFF":
+        return Skip("free kick")
+    short = p.kick_distance is not None and p.kick_distance < SHORT_KICK
+    if p.play_type == "kickoff" and (
+        (short and not row.get("kickoff_out_of_bounds")) or row.get("own_kickoff_recovery")
+    ):  # out of bounds, the record's distance is to the 40 it is spotted at
+        return Skip("short kick")
     if at_posts and _kick(row, p) is None:
         return Skip(
             "blocked kick"
@@ -337,6 +342,10 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
     gained = float(p.yards_gained) if p.yards_gained is not None else None
     pass_lane, run_lane = _lane(p.pass_location), _lane(p.run_location)
     team = players(row, p, roster)
+    kickoff = p.play_type == "kickoff"
+    if kickoff:  # the record's offense receives: the kicking team is the call's
+        flip: dict[Unit, Unit] = {"offense": "defense", "defense": "offense"}
+        team = [x.model_copy(update={"unit": flip[x.unit]}) for x in team]
     pos = {pl.person: pl.pos for pl in team}
     beats: list[PartialBeat] = []
     dropback: bool | None = None
@@ -371,6 +380,25 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             end = out - back if out is not None else None
             if p.touchdown and p.yardline_100 is not None:  # to the punting team's goal line
                 end = -float(100 - p.yardline_100)
+            beats.append(PartialBeat(kind="fielded", who=returner))
+            beats.append(_end(row, p, end, None))
+    elif kickoff:
+        out = float(p.kick_distance) if p.kick_distance is not None else None
+        returner = _ids(row, "kickoff_returner")
+        bounds = bool(row.get("kickoff_out_of_bounds"))  # the record keeps the 40, not where
+        beats.append(
+            PartialBeat(kind="kickoff", who=_ids(row, "kicker"), at=Spot(x=None if bounds else out))
+        )
+        if row.get("kickoff_fair_catch"):
+            beats.append(PartialBeat(kind="fairCatch", who=returner))
+        elif p.touchback:
+            beats.append(PartialBeat(kind="dead", how="touchback", who=returner))
+        elif bounds:
+            beats.append(PartialBeat(kind="dead", how="outOfBounds"))
+        else:  # caught and run back toward the kicker
+            end = out - float(p.return_yards or 0) if out is not None else None
+            if p.touchdown and p.yardline_100 is not None:  # to the kicking team's goal line
+                end = -float(p.yardline_100)
             beats.append(PartialBeat(kind="fielded", who=returner))
             beats.append(_end(row, p, end, None))
     elif p.qb_kneel:
@@ -422,6 +450,13 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
 
     charted = any(k.startswith("ftn_") for k in row)
     hit = _ids(row, "qb_hit_1", "qb_hit_2")
+    # A kickoff's yardline_100 is the receiving team's: the ball is that far from the
+    # kicking team's goal.
+    yardline = (
+        None if p.yardline_100 is None
+        else int(p.yardline_100) if kickoff
+        else 100 - p.yardline_100
+    )  # fmt: skip
 
     def flag(key: str) -> bool | None:
         return bool(row[key]) if charted and key in row else None
@@ -430,7 +465,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         id=str(p.play_id),
         down=p.down,
         distance=p.ydstogo,
-        yardline=100 - p.yardline_100 if p.yardline_100 is not None else None,
+        yardline=yardline,
         hash=HASHES.get(str(row.get("ftn_starting_hash"))),
         look=look(row, p),
         players=team,

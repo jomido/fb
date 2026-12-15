@@ -28,9 +28,10 @@ milestone 2, the server side. Suggested order:
    Milestone 2 is done but for the fill item under milestone 1. The 2023
    timing gap is mostly closed (94.6% clean; see the log). Now:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
-   heroism) is done but for a star the camera has left. Now: milestone 5,
-   kicks: tries, kicks at the posts and punts (returned or not) are
-   drawn; kickoffs next.
+   heroism) is done but for a star the camera has left. Milestone 5
+   (kicks) is done but for onside kicks and squibs, now rare plays: 98.4%
+   of 2023's downs are drawn. Next: the Later list (fumbles are most of
+   what is left).
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -385,13 +386,15 @@ its own formation, beats and poses:
 - [x] Punt returns (924 in 2023): the catch, the return, coverage
       tackling him; a returner's carry like an interception's
       (2026-12-14: build v34)
-- [ ] Kickoffs: the kicking line, the kick, coverage and return,
-      touchback, fair catch, onside
+- [x] Kickoffs: the kicking line, the kick, coverage and return,
+      touchback, fair catch (2026-12-15: build v35); onside kicks and
+      squibs moved to rare plays
 
 ### Later
 
 - [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
-      fumble returns, safeties
+      fumble returns, safeties, onside kicks and squibs (43 in 2023, a
+      kickoff under `evidence.SHORT_KICK`), free kicks
 - [ ] Fumbles the offense keeps (recovered, or out of bounds): every
       fumble is skipped today (`evidence._skip`)
 
@@ -1112,3 +1115,30 @@ its own formation, beats and poses:
   back toward its own goal). A returned punt chains the next spot. 2023:
   42,459 downs drawn (92.3%), clean 94.8%; 64 returns late to the tackle.
   Lab: punt-return, punt-return-td. Build v34.
+- 2026-12-15: kickoffs drawn, from the kicking team's side: the record's
+  posteam receives, so evidence swaps the units and takes the kicking
+  team's yardline (yardline_100 itself); the session sends the kicking
+  side as the down's `offense` (`sessions.down_of`), and `plan.next_spot`
+  mirrors a kickoff's spot for the receivers. Beat `kickoff` (where it
+  comes down); fair catch, `dead` (a touchback, caught in the end zone and
+  downed by the returner on KNEEL_SHARE 0.7 of them, a fill, else through
+  it; out of bounds, where a fill: the record keeps the 40), or fielded
+  and run back (`complete_return`, now shared with punts: each coverage
+  man away at his own time). Formations `kickoff` (five a side on the
+  line, the kicker 6 yd back) and `kickoffReturn` (five, three, two up
+  backs, the returner at the 2), with 2023's positions. The kick at 0.1 s
+  (the record times a kickoff from it), the run up before the snap; flight
+  kickoff now 18 yd/s. Client: `planKickoff`; the punt's ball (`bootTick`,
+  `bootDown`, `bootBall`) is now either kick's; on a return the coverage
+  heads him off (to where he will be, then after him) and the return team
+  walls and escorts; officials deep with the returner, the referee and the
+  umpire behind the kicker. Kicks under 30 yd (onside tries, squibs) are
+  skipped as short kicks; the test game's first and second-half kickoffs
+  became squibs so its undrawn downs stay. 2023: 45,243 downs drawn
+  (98.4%), clean 94.9%; 187 returns late. Lab: kickoff-touchback,
+  kickoff-through, kickoff-fair, kickoff-return, kickoff-return-td. Build
+  v35. Jon: the fair catch had room to run. In 2023 a kickoff fair caught
+  inside the 25 came out at the 25 (the rule, not a threat), but the
+  record times those at 4.1 s, so they were kicked high: flight skyKick
+  (15 yd/s), and the coverage runs at it flat out. It is still some 25 yd
+  off at the catch: no faster kick fits the record's time.

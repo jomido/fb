@@ -40,8 +40,14 @@ class Planned:
 
 
 def next_spot(p: PartialCall, call: PlayCall) -> float | None:
-    """Where the next snap goes across the field, from this offense's view;
+    """Where the next snap goes across the field, from this offense's view (the record's:
+    on a kickoff the receiving team, though the call is drawn from the kicking team's);
     None when the chain breaks."""
+    spot = _next_spot(p, call)
+    return -spot if spot is not None and call.concept == "kickoff" else spot
+
+
+def _next_spot(p: PartialCall, call: PlayCall) -> float | None:
     here = call.situation.hash
     foul = next((b for b in call.beats if isinstance(b, Foul)), None)
     if p.wiped or (foul is not None and foul.dead and foul.t <= 0):

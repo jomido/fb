@@ -30,6 +30,8 @@ import {
   type OffenseFormation,
   fieldGoal,
   fieldGoalBlock,
+  kickoff,
+  kickoffReturn,
   punt,
   puntReturn,
 } from './formations';
@@ -408,6 +410,41 @@ const punted = (
     assignments: jobs,
     beats: [{ kind: 'punt', t: 2.05, by: 'P', at: lands }, ...last],
     facts: ['beats.punt.at.0'],
+  };
+};
+
+/**
+ * A kickoff from the kicking team's 35, the middle of the field: it comes down at `lands`
+ * and ends as `end` says (the returner waits at the 2 yd line, across from it).
+ */
+const kickedOff = (id: string, title: string, lands: Point, end: readonly Beat[]): PlayCall => {
+  const offense = kickoff(0).map(own);
+  const back: Point = [63, Math.round(lands[1] * 50) / 100];
+  const defense = kickoffReturn(0, back).map(own);
+  const jobs: Jobs = {
+    K: { kind: 'kick' },
+    ...Object.fromEntries(
+      offense
+        .filter((a) => a.slot !== 'K')
+        .map((a): [string, Assignment] => [a.slot, { kind: 'cover' }]),
+    ),
+    ...Object.fromEntries(
+      defense.map((a): [string, Assignment] => [
+        a.slot,
+        a.slot === 'KR' ? { kind: 'return' } : { kind: 'protect' },
+      ]),
+    ),
+  };
+  return {
+    id,
+    title,
+    situation: { down: 1, distance: 10, yardline: 35, hash: 0 },
+    offense: { personnel: 'kickoff', formation: 'kickoff', players: offense },
+    defense: { personnel: 'return', front: 'kickoff return', coverage: 'none', players: defense },
+    concept: 'kickoff',
+    assignments: jobs,
+    beats: [{ kind: 'kickoff', t: 0.1, by: 'K', at: lands }, ...end],
+    facts: ['beats.kickoff.at.0'],
   };
 };
 
@@ -841,4 +878,51 @@ export const EXAMPLES: readonly PlayCall[] = [
       ],
     },
   }),
+  // Each comes down 6 ticks (0.1 s) and its flight (18 yd/s from the tee) after the snap; a
+  // knee 0.3 s after, a bounce on (7 yd/s) and 0.15 s to settle (complete.py
+  // complete_kickoff).
+  kickedOff(
+    'kickoff-touchback',
+    'Kickoff: touchback, downed in the end zone',
+    [70, 2],
+    [{ kind: 'dead', t: 4.28, at: [70, 2], how: 'touchback', by: 'KR' }],
+  ),
+  kickedOff(
+    'kickoff-through',
+    'Kickoff: touchback, through the end zone',
+    [72, -3],
+    [{ kind: 'dead', t: 4.97, at: [77, -3], how: 'touchback', by: null }],
+  ),
+  kickedOff(
+    'kickoff-fair',
+    'Kickoff: fair catch at the 7',
+    [58, 4],
+    [{ kind: 'fairCatch', by: 'KR' }],
+  ),
+  kickedOff(
+    'kickoff-return',
+    'Kickoff: returned 26, tackled',
+    [64, -2],
+    [
+      { kind: 'fielded', by: 'KR' },
+      { kind: 'tackle', t: 7.8, by: ['R3', 'L3'], at: [38, -9], via: [[52, 3]] },
+    ],
+  ),
+  kickedOff(
+    'kickoff-return-td',
+    'Kickoff: returned for a touchdown',
+    [66, 5],
+    [
+      { kind: 'fielded', by: 'KR' },
+      {
+        kind: 'touchdown',
+        t: 18.2,
+        at: [-36, 10],
+        via: [
+          [45, -6],
+          [10, 14],
+        ],
+      },
+    ],
+  ),
 ];

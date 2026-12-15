@@ -200,3 +200,61 @@ export const puntReturn = (offense: readonly Alignment[], returner: Point): Alig
 ];
 
 export type DefenseFront = keyof typeof DEFENSE;
+
+/** The ball on its tee, on the kicking team's line (formations.py TEE). */
+export const TEE: Point = [0, 0];
+/** Where the kicker starts his run up to it, before the snap (formations.py KICKER_BACK). */
+export const KICKER_BACK = -6;
+
+/**
+ * The kickoff (formations.py `kickoff`): five a side along the line, a yard behind the ball,
+ * spread to the sidelines (outside, corners and safeties; inside, linebackers), and the
+ * kicker back for his run up.
+ */
+export const kickoff = (hash: number): Alignment[] => [
+  player('K', 'K', 'light', [KICKER_BACK, 0], 'idle', 1),
+  ...([-1, 1] as const).flatMap((side) => {
+    const edge = HALF - side * hash - 2;
+    return (['LB', 'LB', 'S', 'CB', 'CB'] as const).map((pos, i) =>
+      player(
+        `${side < 0 ? 'L' : 'R'}${i + 1}`,
+        pos,
+        pos === 'LB' ? 'normal' : 'light',
+        [-1, Math.round(side * Math.min(edge, 3 + (i * (edge - 3)) / 4) * 100) / 100],
+        'idle',
+        (i * 3 + (side < 0 ? 0 : 1)) % 4,
+      ),
+    );
+  }),
+];
+
+/**
+ * Against the kickoff (formations.py `kickoffReturn`): five up front past the restraining
+ * line, three behind them, two up backs in front of the returner, deep at `returner`.
+ */
+export const kickoffReturn = (hash: number, returner: Point): Alignment[] => {
+  const across = (y: number): number =>
+    Math.round(Math.max(-(HALF + hash - 2), Math.min(HALF - hash - 2, y - hash)) * 100) / 100;
+  const up = returner[0] - 14;
+  return [
+    ...(
+      [
+        ['F1', 'TE', -16],
+        ['F2', 'LB', -8],
+        ['F3', 'LB', 0],
+        ['F4', 'LB', 8],
+        ['F5', 'TE', 16],
+      ] as const
+    ).map(([slot, pos, y], i) => player(slot, pos, 'normal', [11, across(y)], 'idle', i % 4)),
+    ...(
+      [
+        ['M1', 'CB', -10],
+        ['M2', 'FB', 0],
+        ['M3', 'S', 10],
+      ] as const
+    ).map(([slot, pos, y], i) => player(slot, pos, 'normal', [24, across(y)], 'idle', (i + 2) % 4)),
+    player('U1', 'RB', 'normal', [up, returner[1] - 5], 'idle', 3),
+    player('U2', 'WR', 'light', [up, returner[1] + 5], 'idle', 0),
+    player('KR', 'WR', 'light', returner, 'idle', 2),
+  ];
+};

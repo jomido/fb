@@ -69,7 +69,7 @@ import {
   type Track,
 } from './strip';
 import { separate } from './crowd';
-import { KICK_SPOT, PUNTER_AT, PUNT_SPOT } from './formations';
+import { KICK_SPOT, KICKER_BACK, PUNTER_AT, PUNT_SPOT, TEE } from './formations';
 import { featLabel } from './feats';
 
 /** Art px per yard, for stride timing. */
@@ -209,6 +209,7 @@ type ReturnHelpers = {
   readonly chaseThenHit: (plan: Plan, from: number, hit: Point, until: number) => void;
   readonly pursue: (plan: Plan, until: number, spread: number) => void;
   readonly escort: (plan: Plan, spread: number) => void;
+  readonly headOff: (plan: Plan, spread: number) => void;
 };
 
 /** Legs through `points` to arrive at the last at `t1`, at one speed all the way. */
@@ -625,38 +626,45 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     return [f.x, f.y];
   };
   // A punt: the long snap to the punter, the punt, the ball down the field to where it dies.
+  // A kickoff: off the tee down the field. Either is the boot: where it goes from, how.
   const punted = beatOf(call, 'punt');
+  const kickedOff = beatOf(call, 'kickoff');
+  const boot = punted ?? kickedOff;
+  const bootFrom: Point = punted ? PUNT_SPOT : TEE;
   const fair = beatOf(call, 'fairCatch');
+  // A kickoff fair caught was kicked high, a sky kick (complete.py KICKOFF_SKY_SPEED).
+  const bootFlight: FlightKind = punted ? 'punt' : fair ? 'skyKick' : 'kickoff';
   const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
   const punter = punted ? alignOf(punted.by) : undefined;
   const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
   const puntCaught =
     punted && snap !== null ? snap + flightTicks('longSnap', longSnapFrom, puntHands, 1) : null;
-  const puntTick = punted ? tickOf(punted.t) : null;
-  const puntDown =
-    punted && puntTick !== null ? puntTick + flightTicks('punt', PUNT_SPOT, punted.at, 1) : null;
-  /** Where a returned punt is after the catch: with the returner (planSnap sets it). */
+  const bootTick = boot ? tickOf(boot.t) : null;
+  /** When the boot comes down (complete.py caught_at). */
+  const bootDown =
+    boot && bootTick !== null ? bootTick + flightTicks(bootFlight, bootFrom, boot.at, 1) : null;
+  /** Where a returned kick is after the catch: with the returner (planSnap sets it). */
   let returnAt: At | null = null;
   /**
-   * Where the punted ball is at a tick: in flight, then bouncing on to where it dies, or
+   * Where the booted ball is at a tick: in flight, then bouncing on to where it dies, or
    * run back.
    */
-  const puntBall: At = (t) => {
-    if (!punted || puntTick === null || puntDown === null || t < puntTick) return PUNT_SPOT;
-    if (fielded && returnAt && t >= puntDown) return returnAt(t);
-    if (t < puntDown || !dead) {
-      const f = flightAt('punt', PUNT_SPOT, punted.at, 1, t - puntTick);
+  const bootBall: At = (t) => {
+    if (!boot || bootTick === null || bootDown === null || t < bootTick) return bootFrom;
+    if (fielded && returnAt && t >= bootDown) return returnAt(t);
+    if (t < bootDown || !dead) {
+      const f = flightAt(bootFlight, bootFrom, boot.at, 1, t - bootTick);
       return [f.x, f.y];
     }
-    const f = flightAt('bounce', punted.at, dead.at, 1, t - puntDown);
+    const f = flightAt('bounce', boot.at, dead.at, 1, t - bootDown);
     return [f.x, f.y];
   };
 
   // Who has the ball after the snap, and from when: the carrier at the end.
   const carrier: { id: string; from: number; at: Point } | null =
-    fielded && punted && puntDown !== null
-      ? { id: fielded.by, from: puntDown, at: punted.at }
+    fielded && boot && bootDown !== null
+      ? { id: fielded.by, from: bootDown, at: boot.at }
       : picked && arrive !== null
         ? { id: picked.by, from: arrive, at: pass!.at }
         : caught && arrive !== null
@@ -677,8 +685,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ? tickOf(deadFoul.t) + 20
     : kickArrive !== null
       ? kickArrive + KICK_AFTER
-      : fair && puntDown !== null
-        ? puntDown + FAIR_AFTER
+      : fair && bootDown !== null
+        ? bootDown + FAIR_AFTER
         : end?.kind === 'dead'
           ? endTick! + DEAD_AFTER
           : end?.kind === 'incomplete'
@@ -695,8 +703,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const deadSpot: Point =
     end?.kind === 'attempt'
       ? [0, 0]
-      : end?.kind === 'fairCatch' && punted
-        ? punted.at
+      : end?.kind === 'fairCatch' && boot
+        ? boot.at
         : end && 'at' in end
           ? end.at
           : end?.kind === 'incomplete'
@@ -963,6 +971,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const top = topOf(plan.actor.id);
       const leg = convoy(plan, 5, (spread - 1.2) * 3, top * 0.9);
       if (leg) plan.legs.push(leg);
+    };
+    /**
+     * Coming at a return from in front: to where he will be a little later (later the wider
+     * `spread`), a step or two off his way, and from there after him once he is by.
+     */
+    const headOff = (plan: Plan, spread: number): void => {
+      if (!carrier) return;
+      const last = endTick ?? whistle;
+      const meet = Math.min(last, carrier.from + 40 + spread * 25);
+      runLegs ??= carrierLegs();
+      const at = spotAt(carrier.at, runLegs, carrier.from, meet) ?? carrier.at;
+      const spot: Point = [at[0], inField(at[1] + (spread % 2 ? 1 : -1) * (2.5 + spread))];
+      plan.legs.push({
+        end: meet,
+        follow: { at: () => spot, speed: topOf(plan.actor.id), near: 0.3 },
+        face: { toward: ref(plan, carrier.id) },
+      });
+      if (meet < last) pursue(plan, last, spread * 0.5);
     };
     /**
      * A tackler from tick `from` to the hit: with long to wait, he chases the carrier first,
@@ -1258,11 +1284,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       plan.legs.push({ end: ticks });
     };
 
-    // A punt: its own story, its return drawn with the run's helpers.
-    if (punted && punter && puntTick !== null && puntCaught !== null && puntDown !== null) {
+    // A punt or a kickoff: its own story, a return drawn with the run's helpers.
+    const ret = { legs: carrierLegs, finish, chaseThenHit, pursue, escort, headOff };
+    if (punted && punter && bootTick !== null && puntCaught !== null && bootDown !== null) {
       returnAt = ballAt;
-      const ret = { legs: carrierLegs, finish, chaseThenHit, pursue, escort };
-      planPunt(puntTick, puntCaught, puntDown, punter, punted.at, dead?.at ?? punted.at, ret);
+      planPunt(bootTick, puntCaught, bootDown, punter, punted.at, dead?.at ?? punted.at, ret);
+      return;
+    }
+    if (kickedOff && bootTick !== null && bootDown !== null) {
+      returnAt = ballAt;
+      planKickoff(bootTick, bootDown, kickedOff.at, ret);
       return;
     }
 
@@ -2290,6 +2321,186 @@ export const choreograph = (call: PlayCall): ActionStrip => {
    * the man nearest downs it where it stops; or he catches it and runs it back (`ret`, the
    * run's helpers from planSnap), the coverage closing on him and the return team with him.
    */
+  /**
+   * A kick run back: after the catch `down`, a tackler of the coverage hits the returner and
+   * the rest pursue, or come at him from in front (`meet`: they are still on their way down)
+   * (`close`); the return team goes with him (`withHim`).
+   */
+  const afterCatch = (
+    ret: ReturnHelpers,
+    down: number,
+    meet = false,
+  ): { close: (plan: Plan, a: Alignment) => void; withHim: (plan: Plan) => void } => {
+    let spread = 0;
+    return {
+      close: (plan, a) => {
+        if (returnEnd?.kind === 'tackle' && endTick !== null && returnEnd.by.includes(a.slot)) {
+          const c = contactOf(a.build);
+          const hit = add(returnEnd.at, scale(unit(sub(a.at, returnEnd.at)), 0.7));
+          ret.chaseThenHit(plan, down, hit, endTick);
+          plan.acts.push({
+            from: endTick - c,
+            to: endTick - c + durationOf('tackle', a.build),
+            state: 'tackle',
+            since: endTick - c,
+          });
+        } else if (meet) ret.headOff(plan, spread++ % 4);
+        else ret.pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
+        plan.legs.push({ end: ticks });
+      },
+      withHim: (plan) => {
+        ret.escort(plan, (spread++ % 4) * 0.8);
+        plan.legs.push({ end: ticks });
+      },
+    };
+  };
+  /** A spot kept inside the sidelines, with room for a body. */
+  const inBounds = ([x, y]: Point): Point => {
+    const [edge, hash] = [HALF_WIDTH - 0.7, call.situation.hash];
+    return [x, Math.max(-edge - hash, Math.min(edge - hash, y))];
+  };
+
+  /**
+   * A kickoff: the kicker's run up from before the snap and the kick off the tee; the line
+   * moves up in stride and runs its lanes down the field, toward where it comes down; the
+   * return team turns and drops back to wall; the returner goes under it and waves for a fair
+   * catch, catches it in the end zone and takes a knee, watches it go through or out, or
+   * catches it and runs it back (`ret`), the coverage closing on him and the return team
+   * with him.
+   */
+  const planKickoff = (kick: number, down: number, lands: Point, ret: ReturnHelpers): void => {
+    const watch: Face = { toward: bootBall };
+    const stop = fielded ? down : whistle;
+    const { close, withHim } = afterCatch(ret, down, true);
+    const toGoal = 100 - call.situation.yardline;
+    // Short of a ball nobody runs back, the coverage pulls up round where it comes down.
+    // On a ball to be caught (run back or fair caught), flat out at where it comes down.
+    const atIt = fielded !== undefined || fair !== undefined;
+    const pull = atIt ? lands : ([Math.min(lands[0], toGoal) - 10, lands[1]] as Point);
+    let ring = 0;
+    for (const a of call.offense.players) {
+      const plan = planOf(a.slot);
+      // Up and away before the snap: no stance to hold.
+      plan.legs.length = 0;
+      plan.acts.length = 0;
+      const top = topOf(a.slot);
+      if (call.assignments[a.slot]?.kind === 'kick') {
+        // His run up, the plant, the swing through the ball; then he hangs back, the safety.
+        const plant: Point = add(TEE, [-0.69, -0.06]);
+        plan.legs.push(
+          { end: 4, face: 'E' },
+          { end: kick - KICK_CONTACT, to: add(plant, [-0.5, -0.25]), face: 'E' },
+          { end: kick, to: plant, face: 'E' },
+          { end: kick + durationOf('kick', a.build) - KICK_CONTACT, to: add(plant, [0.6, 0]) },
+        );
+        plan.acts.push({
+          from: kick - KICK_CONTACT,
+          to: kick - KICK_CONTACT + durationOf('kick', a.build),
+          state: 'kick',
+        });
+        const back: Point = inBounds([Math.max(5, pull[0] - 25), pull[1] * 0.5]);
+        plan.legs.push({
+          end: stop,
+          follow: { at: (t) => shuffle(back, t), speed: top * 0.7, near: 0 },
+          face: watch,
+        });
+        if (fielded) close(plan, a);
+        else plan.legs.push({ end: ticks, face: watch });
+        continue;
+      }
+      // In stride with the kicker, a yard short of the ball as it goes; then down his lane.
+      const i = ring++;
+      const r = COVER_RING[Math.min(i, COVER_RING.length - 1)]! + (atIt ? 0 : 2);
+      const lane = a.at[1] * 0.45 + pull[1] * 0.55;
+      const place = inBounds([pull[0] - r, lane + (lane > pull[1] ? r : -r) * 0.5]);
+      plan.legs.push(
+        { end: kick - 18, face: 'E' },
+        { end: kick, to: [-0.2, a.at[1]], face: 'E' },
+        {
+          end: stop,
+          follow: { at: (t) => shuffle(place, t), speed: top * (atIt ? 1 : 0.85), near: 0 },
+          face: { toward: (t) => (t < down ? place : bootBall(t)) },
+        },
+      );
+      if (fielded) close(plan, a);
+      else plan.legs.push({ end: ticks, face: watch });
+    }
+    for (const d of call.defense.players) {
+      const plan = planOf(d.slot);
+      const b = d.build;
+      if (call.assignments[d.slot]?.kind === 'return') {
+        const catchAt = down - ballMoment('catch', b, true);
+        const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
+        const kneels = dead?.how === 'touchback' && dead.by === d.slot;
+        if (fair || fielded || kneels) {
+          // Under it, and the catch.
+          plan.legs.push(
+            { end: kick + 10, face: watch },
+            { end: catchAt - 30, follow: { at: under, speed: 3, near: 0 }, face: watch },
+            { end: catchAt, to: lands, face: watch },
+            { end: down, face: watch },
+          );
+          // Down on a knee with it the moment it is his (complete.py KNEEL_SETTLE).
+          const held = kneels ? Math.min(catchAt + durationOf('catch', b), down + 6) : null;
+          plan.acts.push({
+            from: catchAt,
+            to: held ?? catchAt + durationOf('catch', b),
+            state: 'catch',
+          });
+          if (held !== null) plan.acts.push({ from: held, to: whistle + 40, state: 'kneel' });
+        }
+        if (fielded) {
+          plan.legs.push(...ret.legs());
+          ret.finish(plan, b);
+        } else if (fair) {
+          plan.legs.push({ end: ticks, face: watch });
+          plan.acts.push(
+            { from: catchAt - FAIR_WAVE, to: catchAt - 6, state: 'fairCatch' },
+            {
+              from: catchAt + durationOf('catch', b),
+              to: whistle + 30,
+              state: 'takeSnap',
+              frame: 2,
+            },
+          );
+        } else if (kneels) {
+          plan.legs.push({ end: ticks, face: 'W' });
+        } else {
+          // Through the end zone or out of bounds: he lets it go, and watches.
+          const clear: Point = add(lands, [-3, (d.at[1] >= lands[1] ? 1 : -1) * 3]);
+          plan.legs.push(
+            { end: kick + 10, face: watch },
+            { end: down - 50, follow: { at: under, speed: 3, near: 0 }, face: watch },
+            {
+              end: down - 10,
+              follow: { at: () => inBounds(clear), speed: topOf(d.slot) * 0.8, near: 0.3 },
+              face: watch,
+            },
+            { end: stop, follow: { at: bootBall, speed: 2, near: 6 }, face: watch },
+            { end: ticks, face: watch },
+          );
+        }
+        continue;
+      }
+      // Turned and back to wall for him: the front furthest, the up backs just ahead of him.
+      const depth = d.slot.startsWith('F') ? 30 : d.slot.startsWith('M') ? 18 : 7;
+      const wall = inBounds([
+        Math.max(d.at[0], lands[0] - depth),
+        d.slot.startsWith('U') ? d.at[1] : d.at[1] * 0.6 + lands[1] * 0.4,
+      ]);
+      plan.legs.push(
+        { end: kick + 6, face: 'W' },
+        {
+          end: stop,
+          follow: { at: (t) => shuffle(wall, t), speed: topOf(d.slot) * 0.8, near: 0 },
+          face: watch,
+        },
+      );
+      if (fielded) withHim(plan);
+      else plan.legs.push({ end: ticks, face: watch });
+    }
+  };
+
   const planPunt = (
     kick: number,
     caught: number,
@@ -2301,36 +2512,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   ): void => {
     const s = SET;
     const relax = kick + 10;
-    const watch: Face = { toward: puntBall };
+    const watch: Face = { toward: bootBall };
     // Run back, everyone's story turns at the catch; else it goes on to the whistle.
     const stop = fielded ? down : whistle;
-    let spread = 0;
-    /** After the catch: a tackler hits the returner, the rest of the coverage pursue. */
-    const close = (plan: Plan, a: Alignment): void => {
-      if (returnEnd?.kind === 'tackle' && endTick !== null && returnEnd.by.includes(a.slot)) {
-        const c = contactOf(a.build);
-        const hit = add(returnEnd.at, scale(unit(sub(a.at, returnEnd.at)), 0.7));
-        ret.chaseThenHit(plan, down, hit, endTick);
-        plan.acts.push({
-          from: endTick - c,
-          to: endTick - c + durationOf('tackle', a.build),
-          state: 'tackle',
-          since: endTick - c,
-        });
-      } else ret.pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.5);
-      plan.legs.push({ end: ticks });
-    };
-    /** After the catch: the return team goes with him. */
-    const withHim = (plan: Plan): void => {
-      ret.escort(plan, (spread++ % 4) * 0.8);
-      plan.legs.push({ end: ticks });
-    };
-
-    /** A spot kept inside the sidelines, with room for a body. */
-    const inField = ([x, y]: Point): Point => {
-      const [edge, hash] = [HALF_WIDTH - 0.7, call.situation.hash];
-      return [x, Math.max(-edge - hash, Math.min(edge - hash, y))];
-    };
+    const { close, withHim } = afterCatch(ret, down);
+    const inField = inBounds;
     /** Coverage: down the field to his place round where it dies, watching it. */
     let ring = 0;
     const cover = (plan: Plan, a: Alignment, from: number, top: number, pace: number): void => {
@@ -2345,7 +2531,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           end: stop,
           // Flat out to meet a return; a ball let go or fair caught, at his pace.
           follow: { at: (t) => shuffle(place, t), speed: top * (fielded ? 1 : pace), near: 0 },
-          face: { toward: (t) => (t < down ? place : puntBall(t)) },
+          face: { toward: (t) => (t < down ? place : bootBall(t)) },
         },
       );
       if (fielded) close(plan, a);
@@ -2361,7 +2547,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         { end: go, to: add(foot, [-0.5, 0]), face: 'E' },
         { end: kick, to: foot, face: 'E' },
         { end: go + durationOf('punt', p.build), to: add(foot, [0.5, 0]), face: 'E' },
-        { end: stop, follow: { at: puntBall, speed: 2, near: 30 }, face: watch },
+        { end: stop, follow: { at: bootBall, speed: 2, near: 30 }, face: watch },
       );
       // On a return he is the last man back.
       if (fielded) close(plan, p);
@@ -2550,7 +2736,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     | { kind: 'air'; flight: FlightKind; a: Point; b: Point }
     | { kind: 'ground'; at: Point }
   );
-  const holds: Hold[] = [{ from: 0, kind: 'held', id: center.slot }];
+  // On its tee for a kickoff; else in the center's hands.
+  const holds: Hold[] = [
+    kickedOff ? { from: 0, kind: 'ground', at: TEE } : { from: 0, kind: 'held', id: center.slot },
+  ];
   const events: StripEvent[] = [];
   const say = (tick: number, kind: string, text: string): void => {
     events.push({ tick, kind, text });
@@ -2586,25 +2775,36 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     };
     say(kickArrive!, 'attempt', words[attempt.result] ?? attempt.result);
   }
-  if (snap !== null && punted && punter && puntCaught !== null && puntTick !== null) {
+  if (snap !== null && punted && punter && puntCaught !== null && bootTick !== null) {
     say(snap, 'snap', 'snap');
     holds.push(
       { from: snap, kind: 'air', flight: 'longSnap', a: longSnapFrom, b: puntHands },
       { from: puntCaught, kind: 'held', id: punter.slot },
-      { from: puntTick, kind: 'air', flight: 'punt', a: PUNT_SPOT, b: punted.at },
+      { from: bootTick, kind: 'air', flight: 'punt', a: PUNT_SPOT, b: punted.at },
     );
-    say(puntTick, 'punt', `punted by ${punted.by}`);
-    if (fair && puntDown !== null) {
-      holds.push({ from: puntDown, kind: 'held', id: fair.by });
-      say(puntDown, 'fairCatch', `fair catch by ${fair.by}`);
-    } else if (fielded && puntDown !== null) {
-      holds.push({ from: puntDown, kind: 'held', id: fielded.by });
-      say(puntDown, 'fielded', `fielded by ${fielded.by}`);
-    } else if (dead && puntDown !== null) {
+    say(bootTick, 'punt', `punted by ${punted.by}`);
+  }
+  if (kickedOff && bootTick !== null) {
+    holds.push({ from: bootTick, kind: 'air', flight: bootFlight, a: TEE, b: kickedOff.at });
+    say(bootTick, 'kickoff', `kicked off by ${kickedOff.by}`);
+  }
+  if (boot && bootDown !== null) {
+    // Where the boot comes down: caught, or bouncing on to where it dies.
+    if (fair) {
+      holds.push({ from: bootDown, kind: 'held', id: fair.by });
+      say(bootDown, 'fairCatch', `fair catch by ${fair.by}`);
+    } else if (fielded) {
+      holds.push({ from: bootDown, kind: 'held', id: fielded.by });
+      say(bootDown, 'fielded', `fielded by ${fielded.by}`);
+    } else if (dead && kickedOff && dead.by) {
+      // Caught in the end zone, and downed there.
+      holds.push({ from: bootDown, kind: 'held', id: dead.by });
+      say(endTick!, 'dead', `touchback: downed by ${dead.by}`);
+    } else if (dead) {
       holds.push(
-        { from: puntDown, kind: 'air', flight: 'bounce', a: punted.at, b: dead.at },
+        { from: bootDown, kind: 'air', flight: 'bounce', a: boot.at, b: dead.at },
         {
-          from: puntDown + flightTicks('bounce', punted.at, dead.at, 1),
+          from: bootDown + flightTicks('bounce', boot.at, dead.at, 1),
           kind: 'ground',
           at: dead.at,
         },
@@ -2749,6 +2949,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     }
   }
   const returner = call.defense.players.find((p) => call.assignments[p.slot]?.kind === 'return');
+  if (kickedOff && returner) {
+    // A kickoff: the deep three back with the returner, the referee and the umpire behind the
+    // kicker, out of the coverage's way.
+    for (const o of crew) {
+      if (o.id === 'BJ') o.at = [returner.at[0] + 5, returner.at[1] + 2];
+      if (o.id === 'SJ') o.at = [returner.at[0] - 12, sideTop + 0.5];
+      if (o.id === 'FJ') o.at = [returner.at[0] - 12, sideBottom - 0.5];
+      if (o.id === 'R') o.at = [KICKER_BACK - 4, -3];
+      if (o.id === 'U') o.at = [KICKER_BACK - 4, 3];
+    }
+  }
   if (punted && returner) {
     // A punt: the deep three back with the returner, the referee behind the punter.
     const back = Math.min(returner.at[0], 100 - call.situation.yardline + 8);
@@ -2837,7 +3048,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       'at' in end &&
       end.kind !== 'touchdown' &&
       end.kind !== 'attempt' &&
-      !punted
+      !boot
     )
       signal(first ? 'firstDown' : 'spot', whistle + 70, whistle + 120);
     return plan;

@@ -236,3 +236,13 @@ def pacing_due(s: sessions.LiveSession, now: float) -> int:
     from fb.nfl import pacing
 
     return pacing.due(s.ats, s.emitted, sessions.position_of(s, now))
+
+
+def test_a_kickoff_goes_out_from_the_kicking_side() -> None:
+    s = new()
+    kicks = [m for m in TIMELINE.moments if isinstance(m, SnapMoment) and m.call is not None]
+    kick = next(m for m in kicks if m.call is not None and m.call.concept == "kickoff")
+    run = next(m for m in kicks if m.call is not None and m.call.concept != "kickoff")
+    receiving = TIMELINE.plays[kick.play].possession
+    assert sessions.down_of(s, kick, 0.0).offense not in (receiving, None)
+    assert sessions.down_of(s, run, 0.0).offense == TIMELINE.plays[run.play].possession

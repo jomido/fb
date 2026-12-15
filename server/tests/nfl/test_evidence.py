@@ -122,7 +122,10 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
 
 
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
-    assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
+    squib = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=12.0)
+    assert partial(squib, ROSTER) == Skip("short kick")
+    free = row(play_type="kickoff", play_type_nfl="FREE_KICK", kick_distance=50.0)
+    assert partial(free, ROSTER) == Skip("free kick")
     assert partial(row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0), ROSTER) == Skip(
         "blocked kick"
     )
@@ -282,3 +285,27 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
     )
     muffed = row(play_type="punt", play_type_nfl="PUNT", return_yards=0.0, fumble=1.0)
     assert partial(muffed, ROSTER) == Skip("fumble")
+
+
+def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:
+    def kicked(**over: Any) -> PartialCall:
+        # The record's posteam (LV) receives; CHI kicks from its 35.
+        base = {"play_type": "kickoff", "play_type_nfl": "KICK_OFF", "down": None,
+                "ydstogo": None, "yardline_100": 35.0, "kick_distance": 65.0,
+                "kicker_player_id": LB, "kickoff_returner_player_id": RB}  # fmt: skip
+        return of(**(base | over))
+
+    tb = kicked(touchback=1.0)
+    assert tb.concept == "kickoff" and tb.yardline == 35
+    assert kinds(tb) == ["kickoff", "dead"] and tb.beats[1].how == "touchback"
+    assert tb.beats[0].who == [LB] and tb.beats[0].at and tb.beats[0].at.x == 65
+    units = {x.person: x.unit for x in tb.players}
+    assert units[LB] == "offense" and units[RB] == "defense"  # the kicker's side is the call's
+    assert kinds(kicked(kickoff_fair_catch=1.0, kick_distance=60.0)) == ["kickoff", "fairCatch"]
+    out = kicked(kickoff_out_of_bounds=1.0, kick_distance=25.0)  # the record keeps the 40
+    assert kinds(out) == ["kickoff", "dead"] and out.beats[0].at and out.beats[0].at.x is None
+    back = kicked(return_yards=24.0, solo_tackle_1_player_id=WR)
+    assert kinds(back) == ["kickoff", "fielded", "tackle"] and back.beats[1].who == [RB]
+    assert back.beats[2].at and back.beats[2].at.x == 41
+    score = kicked(return_yards=100.0, touchdown=1.0)
+    assert score.beats[2].kind == "touchdown" and score.beats[2].at and score.beats[2].at.x == -35

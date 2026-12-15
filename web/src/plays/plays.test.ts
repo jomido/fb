@@ -347,24 +347,25 @@ describe('a punt nobody returns', () => {
     }
   });
 
-  it('has a fielded punt caught, run back and ended where the call says', () => {
-    const returns = punts.filter((c) => beatOf(c, 'fielded'));
-    expect(returns.length).toBeGreaterThan(1);
+  it('has a fielded punt or kickoff caught, run back and ended where the call says', () => {
+    const returns = EXAMPLES.filter((c) => beatOf(c, 'fielded'));
+    expect(returns.length).toBeGreaterThan(3);
     for (const c of returns) {
       const s = stripOf(c.id);
-      const punt = beatOf(c, 'punt')!;
+      const punt = (beatOf(c, 'punt') ?? beatOf(c, 'kickoff'))!;
+      const returner = c.defense.players.find((p) => c.assignments[p.slot]?.kind === 'return');
       const end = c.beats.at(-1)!;
-      if (!('at' in end) || !('t' in end)) throw new Error(c.id);
+      if (!returner || !('at' in end) || !('t' in end)) throw new Error(c.id);
       const t = tickOf(end.t);
-      const down = s.ball.findIndex((b) => b.holder === 'PR');
+      const down = s.ball.findIndex((b) => b.holder === returner.slot);
       expect([s.ball[down]!.x, s.ball[down]!.y], c.id).toEqual([punt.at[0], punt.at[1]]);
-      const pr = trackOf(s, 'PR').poses;
+      const pr = trackOf(s, returner.slot).poses;
       expect(
         pr.slice(down - 20, down + 1).some((p) => p.state === 'catch'),
         c.id,
       ).toBe(true);
       expect(Math.hypot(pr[t]!.x - end.at[0], pr[t]!.y - end.at[1]), c.id).toBeLessThan(0.5);
-      expect(s.ball[t]!.holder, c.id).toBe('PR');
+      expect(s.ball[t]!.holder, c.id).toBe(returner.slot);
       if (end.kind === 'tackle')
         for (const by of end.by) {
           const p = trackOf(s, by).poses[t]!;
@@ -385,6 +386,60 @@ describe('a punt nobody returns', () => {
         s.ball.some((b) => b.holder === 'PR'),
         c.id,
       ).toBe(false);
+    }
+  });
+});
+
+describe('a kickoff', () => {
+  const kicks = EXAMPLES.filter((c) => beatOf(c, 'kickoff'));
+
+  it('sits on its tee till the kicker gets to it, then goes down the field where the call says', () => {
+    expect(kicks.length).toBeGreaterThan(3);
+    for (const c of kicks) {
+      const s = stripOf(c.id);
+      const kick = beatOf(c, 'kickoff')!;
+      const k = tickOf(kick.t);
+      expect(
+        s.ball.slice(0, k).every((b) => b.holder === null && b.x === 0 && b.y === 0),
+        c.id,
+      ).toBe(true);
+      const kicker = trackOf(s, 'K').poses;
+      expect(kicker[k]!.state, c.id).toBe('kick');
+      expect(Math.hypot(kicker[k]!.x, kicker[k]!.y), c.id).toBeLessThan(1.2);
+      // The line is behind the ball as it goes.
+      for (const a of c.offense.players)
+        expect(trackOf(s, a.slot).poses[k]!.x, `${c.id}: ${a.slot}`).toBeLessThan(0);
+      const down = s.ball.findIndex(
+        (b, t) => t > k && Math.hypot(b.x - kick.at[0], b.y - kick.at[1]) < 0.05,
+      );
+      expect(down, c.id).toBeGreaterThan(k + 60);
+    }
+  });
+
+  it('ends in a fair catch, a knee in the end zone or a ball let go, as the call says', () => {
+    for (const c of kicks) {
+      const s = stripOf(c.id);
+      const dead = beatOf(c, 'dead');
+      const kr = trackOf(s, 'KR').poses;
+      if (beatOf(c, 'fairCatch')) {
+        expect(
+          kr.some((p) => p.state === 'fairCatch'),
+          c.id,
+        ).toBe(true);
+        expect(s.ball.at(-1)!.holder, c.id).toBe('KR');
+      }
+      if (dead?.by) {
+        const at = tickOf(dead.t);
+        expect([s.ball[at]!.holder, kr[at]!.state], c.id).toEqual(['KR', 'kneel']);
+        expect(kr[at]!.x, c.id).toBeGreaterThan(100 - c.situation.yardline);
+      } else if (dead) {
+        const at = s.ball[tickOf(dead.t)]!;
+        expect([at.holder, at.x, at.y], c.id).toEqual([null, dead.at[0], dead.at[1]]);
+        expect(
+          s.ball.some((b) => b.holder === 'KR'),
+          c.id,
+        ).toBe(false);
+      }
     }
   });
 });

@@ -110,7 +110,13 @@ const groundAt = (zoom: Zoom): Pixmap => {
 export const turned = (f: Facing): Facing => FACINGS[(FACINGS.indexOf(f) + 4) % 8]!;
 
 /** Flights that leave the players behind: once the ball is kicked, the camera goes with it. */
-const KICKED: ReadonlySet<string> = new Set(['fieldGoal', 'shortKick', 'punt', 'kickoff']);
+const KICKED: ReadonlySet<string> = new Set([
+  'fieldGoal',
+  'shortKick',
+  'punt',
+  'kickoff',
+  'skyKick',
+]);
 
 /**
  * The camera's top left on the field, per tick: on the ball, moved off it only as far as

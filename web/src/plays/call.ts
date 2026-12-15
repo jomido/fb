@@ -148,13 +148,16 @@ export type Beat =
     }
   /** `by` punts at `t`; the ball comes down at `at` (caught there, or where it lands). */
   | { readonly kind: 'punt'; readonly t: number; readonly by: string; readonly at: Point }
-  /** The returner `by` waves for a fair catch and catches the punt where it comes down. */
+  /** `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or lands). */
+  | { readonly kind: 'kickoff'; readonly t: number; readonly by: string; readonly at: Point }
+  /** The returner `by` waves for a fair catch and catches the kick where it comes down. */
   | { readonly kind: 'fairCatch'; readonly by: string }
-  /** The returner `by` catches the punt where it comes down and runs it back. */
+  /** The returner `by` catches the kick where it comes down and runs it back. */
   | { readonly kind: 'fielded'; readonly by: string }
   /**
-   * A punt nobody fields bounces on from where it lands and dies at `at` at `t`: downed by
-   * `by`, out of bounds, or in the end zone.
+   * A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
+   * downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is a
+   * touchback, through the end zone or caught in it by `by`, who takes a knee.
    */
   | {
       readonly kind: 'dead';
