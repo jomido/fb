@@ -1426,6 +1426,8 @@ def title(p: PartialCall, concept: str) -> str:
         return f"{foul.foul}: the play doesn't count"
     if end is None:
         return concept or "a down"
+    if p.two_point:
+        return f"two-point try: {'good' if end.kind == 'touchdown' else 'no good'}"
     x = end.at.x if end.at and end.at.x is not None else None
     gained = f", {x:+.0f}" if x is not None else ""
     words = {

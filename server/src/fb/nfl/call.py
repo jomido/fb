@@ -371,6 +371,7 @@ class PartialCall(BaseModel):
 
     id: str  # the source row's play_id
     # Situation: down and distance are missing on a try.
+    two_point: bool = False  # a try after a touchdown: good when it ends in the end zone
     down: int | None = None
     distance: int | None = None
     yardline: int | None = None  # yards from the offense's own goal line

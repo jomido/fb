@@ -223,13 +223,19 @@ def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[Partia
 
 
 def _end(row: Row, p: Play, x: float | None, lane: Lane | None) -> PartialBeat:
-    """How the ball carrier's run ends: a touchdown, out of bounds, or a tackle."""
+    """How the ball carrier's run ends: a touchdown (or a good two-point try: into the end
+    zone, though the record has no touchdown), out of bounds, or a tackle."""
     at = Spot(x=x, lane=lane)
-    if p.touchdown:
+    if p.touchdown or _good(p):
         return PartialBeat(kind="touchdown", at=at)
     if p.out_of_bounds:
         return PartialBeat(kind="outOfBounds", at=at)
     return PartialBeat(kind="tackle", who=_ids(row, *TACKLERS), at=at)
+
+
+def _good(p: Play) -> bool:
+    """A two-point try that scored (the record flags no catch or touchdown on one)."""
+    return p.two_point_conv_result == "success"
 
 
 def _concept(row: Row, p: Play) -> str | None:
@@ -243,8 +249,6 @@ def _concept(row: Row, p: Play) -> str | None:
 def _skip(row: Row, p: Play) -> Skip | None:
     if p.play_type in KICKS or p.play_type_nfl in ("KICK_OFF", "PUNT", "FREE_KICK"):
         return Skip("kick")
-    if p.play_type_nfl == "PAT2" or p.two_point_conv_result:
-        return Skip("try")
     if p.fumble:
         return Skip("fumble")
     if any(row.get(k) for k in row if k.startswith("lateral_")):
@@ -309,7 +313,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             if p.touchdown and p.yardline_100 is not None:  # returned to the offense's goal line
                 end = -float(100 - p.yardline_100)
             beats.append(_end(row, p, end, None))
-        elif p.complete_pass:
+        elif p.complete_pass or _good(p):
             beats.append(PartialBeat(kind="catch", who=receiver))
             beats.append(_end(row, p, gained, pass_lane))
         else:
@@ -353,6 +357,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         contested=flag("ftn_contested_ball") if dropback else None,
         created=flag("ftn_created_reception") if dropback else None,
         beats=beats,
+        two_point=bool(p.two_point_conv_result) or p.play_type_nfl == "PAT2",
         length=None if wiped or (p.play_type == "no_play") else _length(p),
         wiped=wiped,
     )

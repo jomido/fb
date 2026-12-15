@@ -1574,6 +1574,11 @@
             ],
             "title": "Throwaway"
           },
+          "two_point": {
+            "default": false,
+            "title": "Two Point",
+            "type": "boolean"
+          },
           "wiped": {
             "default": false,
             "title": "Wiped",

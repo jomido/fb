@@ -27,8 +27,9 @@ milestone 2, the server side. Suggested order:
    measure~~ done (`fb audit --season N` counts downs; 2026-12-14).
    Milestone 2 is done but for the fill item under milestone 1. The 2023
    timing gap is mostly closed (94.6% clean; see the log). Now:
-   milestone 3 and the milestone 2 fill are done. Next: milestone 4
-   (feats of heroism), then the Later list (kicks first).
+   milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
+   heroism) is done but for a star the camera has left. Now: milestone 5,
+   kicks.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -363,10 +364,27 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       and trips and falls (Jon's idea in the chasers note); a feat.
       (2026-12-14: `StiffArm` feat, a fill; build v19)
 
+### 5. Kicks
+
+2023 has 9,672 of them (`source.season_rows`): kickoffs 2,838 (2,076
+touchbacks, 607 returned, 94 fair caught, 2 onside), punts 2,352 (1,002
+returned, 676 fair caught, 268 downed, 227 out of bounds, 173 touchbacks,
+6 blocked), field goals 1,107 (950 made, 138 missed, 19 blocked), extra
+points 1,243 (1,187 good), two-point tries 132. The record keeps their
+numbers and ids (kick distance, return yards, kicker, punter, returner,
+the flags); `evidence._skip` skips them all today. Smallest first, each
+its own formation, beats and poses:
+
+- [x] Two-point tries: a run or pass from the 2 (2026-12-14: build v31)
+- [ ] Field goals and extra points: the snap to the holder, the hold, the
+      kick, the ball through the posts or not; blocked
+- [ ] Punts: the long snap, the punt, coverage; fair catch, return,
+      downed, out of bounds, touchback
+- [ ] Kickoffs: the kicking line, the kick, coverage and return,
+      touchback, fair catch, onside
+
 ### Later
 
-- [ ] Kicks: kickoff, punt, field goal, extra point, two-point try, onside
-      kick, fair catch, touchback, downed ball
 - [ ] Rare plays: laterals, muffs, fakes, blocked kicks, aborted snaps,
       fumble returns, safeties
 - [ ] Fumbles the offense keeps (recovered, or out of bounds): every
@@ -1030,3 +1048,10 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   a rusher who wins does it (rushMove), under the sack's star; struck.
   Open: a chase-down's tackler meets him from his own side (his hit spot
   leans toward where he lined up), not squarely from behind.
+- 2026-12-14: milestone 5 (kicks) planned; two-point tries drawn. The
+  record flags no catch or touchdown on a try, so evidence.py reads
+  `two_point_conv_result`: a good try is caught or run into the end zone,
+  a failed pass incomplete (nothing says caught short), a failed run
+  stopped at the record's yards. `PartialCall.two_point`; the text reads
+  "two-point try: good" or "no good". 2023: 132 more downs drawn (37,874),
+  clean 95.0%. Build v31.

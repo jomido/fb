@@ -40,6 +40,7 @@ from fb.nfl.complete import (
     nearest_on,
     pair_up,
     path_length,
+    title,
     top_speed,
 )
 from fb.nfl.formations import defense, offense, room
@@ -295,6 +296,14 @@ def test_a_catch_out_of_bounds_where_he_caught_it_is_a_toe_tap_at_the_sideline()
     gone = next(b for b in call.beats if isinstance(b, OutOfBounds))
     assert abs(gone.at[1] - throw.at[1]) < 1.2  # caught at the line he goes out at
     assert tapped(13)[0] == []  # he ran on 5 yd first
+
+
+def test_a_two_point_try_reads_good_or_no_good() -> None:
+    score = [RUN.beats[0], beat("touchdown", who=[], at=Spot(x=2, lane="right"))]
+    good = RUN.model_copy(update={"beats": score, "yardline": 98, "two_point": True})
+    assert title(good, "inside zone") == "two-point try: good"
+    stopped = good.model_copy(update={"beats": RUN.beats})
+    assert title(stopped, "inside zone") == "two-point try: no good"
 
 
 def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:

@@ -768,6 +768,11 @@ export interface components {
             /** Throwaway */
             throwaway?: boolean | null;
             /**
+             * Two Point
+             * @default false
+             */
+            two_point: boolean;
+            /**
              * Wiped
              * @default false
              */

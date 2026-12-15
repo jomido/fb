@@ -121,13 +121,27 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
     assert p.beats[-1].dead is False and p.beats[-1].t is None
 
 
-def test_kicks_tries_fumbles_and_laterals_wait_for_later() -> None:
+def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
     assert partial(row(play_type="punt", play_type_nfl="PUNT"), ROSTER) == Skip("kick")
-    two = row(play_type_nfl="PAT2", two_point_conv_result="success")
-    assert partial(two, ROSTER) == Skip("try")
     assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
+
+
+def test_a_two_point_try_good_ends_in_the_end_zone_and_no_good_short_of_it() -> None:
+    def tried(result: str, **over: Any) -> PartialCall:
+        return of(play_type_nfl="PAT2", down=None, ydstogo=None, yardline_100=2.0,
+                  two_point_conv_result=result, two_point_attempt=1.0, **over)  # fmt: skip
+
+    passed = {"play_type": "pass", "passer_player_id": QB, "receiver_player_id": WR}
+    good = tried("success", air_yards=2.0, yards_gained=2.0, **passed)
+    assert good.two_point and kinds(good) == ["throw", "catch", "touchdown"]
+    assert good.down is None and good.yardline == 98
+    assert kinds(tried("failure", air_yards=3.0, **passed)) == ["throw", "incomplete"]
+    run = {"rusher_player_id": RB}
+    assert kinds(tried("success", yards_gained=2.0, **run)) == ["handoff", "touchdown"]
+    stopped = tried("failure", yards_gained=1.0, **run)
+    assert kinds(stopped) == ["handoff", "tackle"]
 
 
 def test_rows_that_are_not_downs_are_none() -> None:
