@@ -175,7 +175,34 @@ export interface components {
              * Stance
              * @enum {string}
              */
-            stance: "stance3" | "stance2" | "underCenter" | "shotgun" | "idle";
+            stance: "stance3" | "stance2" | "underCenter" | "shotgun" | "idle" | "holdReady";
+        };
+        /**
+         * Attempt
+         * @description A kick at the posts (a field goal or an extra point): `by` kicks it off the hold at
+         *     `t`, and it ends as `result` says, reaching `at` (where it passes the end line, meets
+         *     the post, or comes down short).
+         */
+        Attempt: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "attempt";
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "good" | "wide" | "upright" | "crossbar" | "short";
+            /** T */
+            t: number;
         };
         /** Block */
         Block: {
@@ -469,6 +496,17 @@ export interface components {
              */
             type: "hello";
         };
+        /**
+         * Hold
+         * @description The holder: takes the long snap kneeling and puts the ball down for the kick.
+         */
+        Hold: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "hold";
+        };
         /** Incomplete */
         Incomplete: {
             /**
@@ -506,6 +544,14 @@ export interface components {
              * @enum {string}
              */
             type: "join";
+        };
+        /** Kick */
+        Kick: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "kick";
         };
         /** Kneel */
         Kneel: {
@@ -706,7 +752,9 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "foul";
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "foul";
+            /** Result */
+            result?: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
             /** T */
             t?: number | null;
             /**
@@ -810,10 +858,10 @@ export interface components {
         PlayCall: {
             /** Assignments */
             assignments: {
-                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"];
+                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"];
             };
             /** Beats */
-            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Foul"])[];
+            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Foul"])[];
             /** Concept */
             concept: string;
             defense: components["schemas"]["Defense"];

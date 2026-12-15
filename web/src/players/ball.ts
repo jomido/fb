@@ -30,6 +30,8 @@ export type FlightKind =
   | 'pitch'
   | 'punt'
   | 'fieldGoal'
+  | 'shortKick'
+  | 'carom'
   | 'kickoff'
   | 'loose'
   | 'flag';
@@ -56,6 +58,16 @@ export const FLIGHTS: Readonly<Record<FlightKind, Flight>> = {
   pitch: { title: 'pitch', apex: 1, speed: 9, spin: 'tumble', from: 1.2, to: 1.2 },
   punt: { title: 'punt', apex: 16, speed: 13, spin: 'spiral', from: 0.8, to: 1.5 },
   fieldGoal: { title: 'field goal', apex: 9, speed: 19, spin: 'tumble', from: 0, to: 3.5 },
+  shortKick: { title: 'kick falling short', apex: 11, speed: 19, spin: 'tumble', from: 0, to: 0 },
+  carom: {
+    title: 'kick coming down past or off the posts',
+    apex: 0.6,
+    speed: 7,
+    spin: 'tumble',
+    from: 3.5,
+    to: 0,
+    hops: 3,
+  },
   kickoff: { title: 'kickoff', apex: 17, speed: 15, spin: 'tumble', from: 0, to: 1.5 },
   loose: { title: 'loose ball', apex: 0.8, speed: 6, spin: 'tumble', from: 0.5, to: 0, hops: 3 },
   flag: { title: 'penalty flag', apex: 2, speed: 10, spin: 'flutter', from: 2, to: 0 },

@@ -68,7 +68,8 @@
               "stance2",
               "underCenter",
               "shotgun",
-              "idle"
+              "idle",
+              "holdReady"
             ],
             "title": "Stance",
             "type": "string"
@@ -83,6 +84,58 @@
           "stance"
         ],
         "title": "Alignment",
+        "type": "object"
+      },
+      "Attempt": {
+        "description": "A kick at the posts (a field goal or an extra point): `by` kicks it off the hold at\n`t`, and it ends as `result` says, reaching `at` (where it passes the end line, meets\nthe post, or comes down short).",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "attempt",
+            "default": "attempt",
+            "title": "Kind",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "good",
+              "wide",
+              "upright",
+              "crossbar",
+              "short"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "result",
+          "at"
+        ],
+        "title": "Attempt",
         "type": "object"
       },
       "Block": {
@@ -761,6 +814,19 @@
         "title": "Hello",
         "type": "object"
       },
+      "Hold": {
+        "description": "The holder: takes the long snap kneeling and puts the ball down for the kick.",
+        "properties": {
+          "kind": {
+            "const": "hold",
+            "default": "hold",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Hold",
+        "type": "object"
+      },
       "Incomplete": {
         "properties": {
           "defended": {
@@ -838,6 +904,18 @@
           "session"
         ],
         "title": "Join",
+        "type": "object"
+      },
+      "Kick": {
+        "properties": {
+          "kind": {
+            "const": "kick",
+            "default": "kick",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "Kick",
         "type": "object"
       },
       "Kneel": {
@@ -1349,10 +1427,29 @@
               "tackle",
               "outOfBounds",
               "touchdown",
+              "attempt",
               "foul"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "good",
+                  "wide",
+                  "upright",
+                  "crossbar",
+                  "short"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
           },
           "t": {
             "anyOf": [
@@ -1683,6 +1780,8 @@
               "discriminator": {
                 "mapping": {
                   "block": "#/components/schemas/Block",
+                  "hold": "#/components/schemas/Hold",
+                  "kick": "#/components/schemas/Kick",
                   "man": "#/components/schemas/Man",
                   "mesh": "#/components/schemas/Mesh",
                   "protect": "#/components/schemas/Protect",
@@ -1725,6 +1824,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/Stay"
+                },
+                {
+                  "$ref": "#/components/schemas/Hold"
+                },
+                {
+                  "$ref": "#/components/schemas/Kick"
                 }
               ]
             },
@@ -1735,6 +1840,7 @@
             "items": {
               "discriminator": {
                 "mapping": {
+                  "attempt": "#/components/schemas/Attempt",
                   "catch": "#/components/schemas/Catch",
                   "foul": "#/components/schemas/Foul",
                   "handoff": "#/components/schemas/Handoff",
@@ -1791,6 +1897,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Touchdown"
+                },
+                {
+                  "$ref": "#/components/schemas/Attempt"
                 },
                 {
                   "$ref": "#/components/schemas/Foul"

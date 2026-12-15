@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { FACINGS } from '../players/body';
 import { kitFor } from '../players/kit';
 import { TEAM_COLOURS } from '../teams/colours';
+import { beatOf } from './call';
 import { EXAMPLES } from './examples';
 import { sample } from './strip';
 import { createDownView, depthOf, turned, ZOOMS } from './view';
@@ -91,5 +92,19 @@ describe('draw order overhead', () => {
     expect(depthOf(300, 'down')).toBeLessThan(depthOf(100, 'run'));
     expect(depthOf(100, 'hurdle')).toBeGreaterThan(depthOf(300, 'run'));
     expect(depthOf(100, 'run')).toBeLessThan(depthOf(101, 'run')); // else by the row
+  });
+});
+
+describe('the camera on a kick', () => {
+  it('goes with the ball to the posts, leaving the players behind', () => {
+    const v = view('kick-good', false);
+    const at = beatOf(
+      EXAMPLES.find((c) => c.id === 'kick-good')!,
+      'attempt',
+    )!.at;
+    const inFrame = ([x, y]: readonly [number, number]): boolean =>
+      x >= 0 && x < SIZE[0] && y >= 0 && y < SIZE[1];
+    expect(inFrame(v.screenAt(16, v.strip.whistle, at[0], at[1]))).toBe(true);
+    expect(inFrame(v.screenAt(16, v.strip.whistle, 0, 0))).toBe(false); // the line, far behind
   });
 });

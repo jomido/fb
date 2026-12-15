@@ -117,11 +117,14 @@ def test_each_down_goes_out_with_its_call_and_its_players_by_ref() -> None:
     assert downs and all(i in calls for i in downs)
     for i in downs:
         assert calls[i].id == str(t.plays[i].seq)
-    # A kick is snapped, but not drawn: the field marks how long the ball was live.
-    kicks = [i for i, p in enumerate(t.plays) if p.kind in ("kick_off", "xp_kick")]
-    assert kicks and all(i not in calls for i in kicks)
-    assert all(snaps[i].live > 0 for i in kicks if i in snaps)
-    assert any(i in snaps for i in kicks)
+    # A kickoff is snapped, but not drawn: the field marks how long the ball was live.
+    kickoffs = [i for i, p in enumerate(t.plays) if p.kind == "kick_off"]
+    assert kickoffs and all(i not in calls for i in kickoffs)
+    assert all(snaps[i].live > 0 for i in kickoffs if i in snaps)
+    assert any(i in snaps for i in kickoffs)
+    # An extra point is drawn: the kick unit, and the ball to the posts.
+    tries = [i for i, p in enumerate(t.plays) if p.kind == "xp_kick"]
+    assert tries and all(calls[i].concept == "extra point" for i in tries)
     i, run = next((i, p) for i, p in enumerate(t.plays) if p.seq == 2)
     call = calls[i]
     handoff = next(b for b in call.beats if isinstance(b, Handoff))

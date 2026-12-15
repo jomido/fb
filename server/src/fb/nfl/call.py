@@ -26,10 +26,15 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 Point = tuple[float, float]
-Stance = Literal["stance3", "stance2", "underCenter", "shotgun", "idle"]
+Stance = Literal["stance3", "stance2", "underCenter", "shotgun", "idle", "holdReady"]
 BuildName = Literal["light", "normal", "heavy"]
 FlightKind = Literal["bullet", "touch", "lob"]
-Lane = Literal["left", "middle", "right"]  # from the offense's side, as nflverse charts it
+Lane = Literal["left", "middle", "right"]
+# How a kick at the posts ends: good, wide of an upright, off an upright or the crossbar, or
+# short. Which side is in where it goes (`Attempt.at`; a partial's `lane`).
+KickResult = Literal[
+    "good", "wide", "upright", "crossbar", "short"
+]  # from the offense's side, as nflverse charts it
 QbLocation = Literal["under center", "shotgun", "pistol"]
 
 
@@ -94,8 +99,18 @@ class Stay(BaseModel):
     kind: Literal["stay"] = "stay"
 
 
+class Hold(BaseModel):
+    """The holder: takes the long snap kneeling and puts the ball down for the kick."""
+
+    kind: Literal["hold"] = "hold"
+
+
+class Kick(BaseModel):
+    kind: Literal["kick"] = "kick"
+
+
 Assignment = Annotated[
-    Block | Protect | Route | Qb | Mesh | Rush | Man | Zone | Read | Stay,
+    Block | Protect | Route | Qb | Mesh | Rush | Man | Zone | Read | Stay | Hold | Kick,
     Field(discriminator="kind"),
 ]
 
@@ -194,6 +209,18 @@ class Touchdown(BaseModel):
     via: list[Point] | None = None
 
 
+class Attempt(BaseModel):
+    """A kick at the posts (a field goal or an extra point): `by` kicks it off the hold at
+    `t`, and it ends as `result` says, reaching `at` (where it passes the end line, meets
+    the post, or comes down short)."""
+
+    kind: Literal["attempt"] = "attempt"
+    t: float
+    by: str
+    result: KickResult
+    at: Point
+
+
 class Foul(BaseModel):
     kind: Literal["foul"] = "foul"
     t: float
@@ -204,7 +231,7 @@ class Foul(BaseModel):
 
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
-    | Spike | Tackle | OutOfBounds | Touchdown | Foul,
+    | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -315,7 +342,7 @@ class PlayCall(BaseModel):
 
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
-    "spike", "tackle", "outOfBounds", "touchdown", "foul",
+    "spike", "tackle", "outOfBounds", "touchdown", "attempt", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 
@@ -338,6 +365,7 @@ class PartialBeat(BaseModel):
     at: Spot | None = None
     foul: str | None = None  # the foul's name, lower case
     dead: bool | None = None  # a foul that stops play before the snap
+    result: KickResult | None = None  # a kick at the posts: how it ended
 
 
 class PartialPlayer(BaseModel):
@@ -378,7 +406,8 @@ class PartialCall(BaseModel):
     hash: float | None = None
     look: Look = Look()
     players: list[PartialPlayer] = []  # all 22 when participation has them, else those named
-    concept: str | None = None  # kneel, spike, play action, rpo, screen, sneak, trick
+    # kneel, spike, play action, rpo, screen, sneak, trick, field goal, extra point
+    concept: str | None = None
     dropback: bool | None = None  # the QB drops to pass (a pass, sack or scramble)
     gap: Literal["end", "tackle", "guard"] | None = None  # a run's hole, beside the lane
     route: str | None = None  # the target's route, as charted
@@ -396,7 +425,9 @@ class PartialCall(BaseModel):
 
 # ---- checks (call.ts `problems`) -----------------------------------------------------
 
-ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
+ENDS = (
+    "tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike", "attempt",
+)  # fmt: skip
 
 
 def problems(call: PlayCall) -> list[str]:

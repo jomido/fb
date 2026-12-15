@@ -16,12 +16,20 @@ import type {
   Beat,
   Evasion,
   Feat,
+  KickResult,
   LeadBlock,
   PlayCall,
   Point,
 } from './call';
 import { speedOf } from './choreo';
-import { DEFENSE, OFFENSE, type DefenseFront, type OffenseFormation } from './formations';
+import {
+  DEFENSE,
+  OFFENSE,
+  type DefenseFront,
+  type OffenseFormation,
+  fieldGoal,
+  fieldGoalBlock,
+} from './formations';
 
 type Jobs = Record<string, Assignment>;
 
@@ -291,6 +299,56 @@ const slant = (id: string, title: string, feats: readonly Feat[] = []): PlayCall
     ],
     facts: ['beats.throw.to', 'beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
   });
+
+/** The kick unit's blocks on the block unit, both lines in order across: the right edge comes free. */
+const KICK_BLOCKS: Readonly<Record<string, string>> = {
+  W2: 'EDGE', TE2: 'DL1', LT: 'DL2', LG: 'DL3', C: 'DL4',
+  RG: 'DL5', RT: 'DL6', TE: 'DL7', W: 'DL8',
+}; // prettier-ignore
+
+/**
+ * A kick at the posts from `yardline`, on `hash`: it reaches `at` (where it passes the end line,
+ * meets the post, or comes down) and ends as `result` says.
+ */
+const kick = (
+  id: string,
+  title: string,
+  concept: 'field goal' | 'extra point',
+  yardline: number,
+  hash: number,
+  result: KickResult,
+  at: Point,
+): PlayCall => {
+  const jobs: Jobs = {
+    ...Object.fromEntries(
+      Object.entries(KICK_BLOCKS).map(([b, on]): [string, Assignment] => [
+        b,
+        { kind: 'protect', on },
+      ]),
+    ),
+    H: { kind: 'hold' },
+    K: { kind: 'kick' },
+    ...everyone(Object.values(KICK_BLOCKS), { kind: 'rush' }),
+    EDGE2: { kind: 'rush' },
+    S: { kind: 'stay' },
+  };
+  return {
+    id,
+    title,
+    situation: { down: 4, distance: 6, yardline, hash },
+    offense: { personnel: 'kick', formation: 'field goal', players: fieldGoal().map(own) },
+    defense: {
+      personnel: 'block',
+      front: 'field goal block',
+      coverage: 'none',
+      players: fieldGoalBlock(Math.min(12, 100 - yardline + 8)).map(own),
+    },
+    concept,
+    assignments: jobs,
+    beats: [{ kind: 'attempt', t: 1.3, by: 'K', result, at }],
+    facts: ['beats.attempt.result', 'situation.yardline'],
+  };
+};
 
 export const EXAMPLES: readonly PlayCall[] = [
   call('run-inside', 'Inside zone right, 6 yards', {
@@ -660,4 +718,32 @@ export const EXAMPLES: readonly PlayCall[] = [
     facts: ['beats.foul'],
     hash: 3.1,
   }),
+  kick(
+    'kick-good',
+    'Field goal from the left hash, 44 yards: good',
+    'field goal',
+    73,
+    -3.1,
+    'good',
+    [37, 3.9],
+  ),
+  kick('kick-wide', 'Extra point: no good, wide right', 'extra point', 85, 0, 'wide', [25, 4.5]),
+  kick(
+    'kick-upright',
+    'Field goal, 50 yards: no good, off the left upright',
+    'field goal',
+    67,
+    0,
+    'upright',
+    [43, -3.08],
+  ),
+  kick(
+    'kick-short',
+    'Field goal, 58 yards: no good, short',
+    'field goal',
+    59,
+    3.1,
+    'short',
+    [47, -2.6],
+  ),
 ];

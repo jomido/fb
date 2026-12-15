@@ -28,6 +28,7 @@ from fb.nfl import evidence, tendencies
 from fb.nfl.call import (
     Alignment,
     Assignment,
+    Attempt,
     Beat,
     Block,
     BuildName,
@@ -41,8 +42,10 @@ from fb.nfl.call import (
     FlightKind,
     Foul,
     Handoff,
+    Hold,
     Incomplete,
     Interception,
+    Kick,
     Kneel,
     Knockdown,
     LeadBlock,
@@ -72,7 +75,16 @@ from fb.nfl.call import (
     Touchdown,
     Zone,
 )
-from fb.nfl.formations import Spot, defense, offense, room, victory
+from fb.nfl.formations import (
+    KICK_SPOT,
+    Spot,
+    defense,
+    field_goal,
+    field_goal_block,
+    offense,
+    room,
+    victory,
+)
 from fb.nfl.tendencies import Counts
 
 # Top speeds by position, yards per second (choreo.ts SPEED).
@@ -130,7 +142,16 @@ WEAVE_PACE = 0.7  # a carrier with time to spare runs at this share of his carry
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
 LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
-PLAY_ENDS = ("tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike")
+PLAY_ENDS = (
+    "tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike", "attempt",
+)  # fmt: skip
+KICKS = ("field goal", "extra point")  # concepts drawn by `complete_kick`
+KICK_T = (1.25, 1.4)  # seconds from the snap to the kick (a fill)
+KICK_SPEED = 19.0  # ball.ts FLIGHTS.fieldGoal (and .shortKick)
+WHISTLE_AFTER_KICK = 40  # ticks from the ball reaching the posts to the whistle
+POST = 3.08  # yards from the middle of the crossbar to an upright (18 ft 6 in apart)
+WIDE = (0.6, 2.5)  # yards a kick wide misses the upright by
+SHORT = (2.0, 6.0)  # yards short of the end line a short kick comes down
 # Usual weights by position, pounds: lighter than his is quicker (`top_speed`).
 NORM_WEIGHT = {
     "T": 315, "G": 315, "C": 305, "DT": 305, "DE": 270, "NT": 330, "QB": 220, "TE": 250,
@@ -194,6 +215,10 @@ def length(call: PlayCall) -> float:
         arrive = ticks(throw.t) + flight_ticks(FLIGHT_SPEED[throw.flight], pass_from, throw.at)
         return (
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
+        ) / HZ
+    if isinstance(end, Attempt):
+        return (
+            ticks(end.t) + flight_ticks(KICK_SPEED, KICK_SPOT, end.at) + WHISTLE_AFTER_KICK
         ) / HZ
     if isinstance(end, Spike):
         a, b = (qb_set[0] + 0.6, qb_set[1]), (qb_set[0] + 2, qb_set[1] + 0.4)
@@ -439,6 +464,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     """Every gap filled, in the order a snap is decided. `spot` is where the
     ball is across the field when the record doesn't say (chained from the
     play before, plan.py): used, but not a fact."""
+    if p.concept in KICKS:
+        return complete_kick(p, seed, spot)
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
@@ -1408,6 +1435,104 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     return Completed(call=call, people=people, notes=notes)
 
 
+def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
+    """A field goal or an extra point: the kick unit against the block unit (formations.py),
+    the line holding up the rush, the holder and the kicker, and the ball to the posts as
+    the record says it went. A foul on the kick is not drawn."""
+    rng = rng_for(seed)
+    facts: list[str] = []
+    notes: list[str] = []
+    for path, v in (("down", p.down), ("distance", p.distance), ("yardline", p.yardline),
+                    ("hash", p.hash)):  # fmt: skip
+        if v is not None:
+            facts.append(f"situation.{path}")
+    down, distance, yardline = p.down or 1, p.distance or 10, p.yardline or 85
+    extra_point = p.concept == "extra point"
+    hash_ = (
+        p.hash if p.hash is not None
+        else spot if spot is not None
+        else 0.0 if extra_point
+        else rng.choice((-HASH, 0.0, HASH))
+    )  # fmt: skip
+    attempt = _beat(p, "attempt")
+    if _beat(p, "foul"):
+        notes.append("a foul on the kick is not drawn")
+
+    to_goal = float(100 - yardline)
+    spots_o = field_goal()
+    spots_d = field_goal_block(min(12.0, to_goal + 8.0))
+    off_people = [(x.person, x.pos) for x in p.players if x.unit == "offense"]
+    def_people = [(x.person, x.pos) for x in p.players if x.unit == "defense"]
+    people: dict[str, str] = {}
+    # The kicker, the holder (the punter, or else a QB) and the long snapper by name.
+    kicker = attempt.who[0] if attempt and attempt.who else None
+    for slot, take in (("K", lambda q: q[0] == kicker), ("H", lambda q: q[1] == "P"),
+                       ("H", lambda q: q[1] == "QB"), ("C", lambda q: q[1] == "LS")):  # fmt: skip
+        who = next((q for q in off_people if take(q)), None)
+        if who and slot not in people:
+            people[slot] = who[0]
+            off_people.remove(who)
+    left = [sp for sp in spots_o if sp.slot not in people]
+    people |= place(left, off_people, {}) | place(spots_d, def_people, {})
+    weight = {x.person: x.weight for x in p.players}
+
+    def align(sp: Spot) -> Alignment:
+        person = people.get(sp.slot)
+        key = person or f"{seed}:{sp.slot}"
+        return Alignment(
+            slot=sp.slot,
+            pos=sp.pos,
+            build=build_of(weight.get(person) if person else None, sp.pos),
+            skin=skin_of(key),
+            at=r2(sp.at),
+            speed=top_speed(sp.pos, weight.get(person) if person else None, key),
+            stance=sp.stance,
+        )
+
+    o_align, d_align = [align(sp) for sp in spots_o], [align(sp) for sp in spots_d]
+    at_of = {a.slot: a.at for a in [*o_align, *d_align]}
+    blockers = ["LT", "LG", "C", "RG", "RT", "TE", "TE2", "W", "W2"]
+    rushers = [sp.slot for sp in spots_d if sp.slot != "S"]
+    pairs = pair_up(blockers, rushers, at_of)
+    jobs: dict[str, Assignment] = {s: Protect(on=pairs.get(s)) for s in blockers}
+    jobs |= {"H": Hold(), "K": Kick(), "S": Stay()} | {s: Rush() for s in rushers}
+
+    # Where the ball goes: the posts are in the middle of the field, at the end line.
+    result = attempt.result if attempt and attempt.result else "good"
+    lane = attempt.at.lane if attempt and attempt.at else None
+    side = -1 if lane == "left" else 1 if lane == "right" else rng.choice((-1, 1))
+    end_line, middle = to_goal + 10.0, -hash_
+    at: Point = {
+        "good": (end_line, middle + rng.uniform(-2.2, 2.2)),
+        "wide": (end_line, middle + side * (POST + rng.uniform(*WIDE))),
+        "upright": (end_line, middle + side * POST),
+        "crossbar": (end_line, middle + rng.uniform(-1.5, 1.5)),
+        "short": (end_line - rng.uniform(*SHORT), middle + rng.uniform(-2.0, 2.0)),
+    }[result]
+    if attempt and attempt.result:
+        facts.append("beats.attempt.result")
+    if kicker:
+        facts.append("beats.attempt.by")
+    for unit in ("offense", "defense"):
+        if sum(x.unit == unit for x in p.players) == 11:
+            facts.append(f"{unit}.players")
+    kick_t = round(rng.uniform(*KICK_T), 2)
+    call = PlayCall(
+        id=p.id,
+        title=title(p, p.concept or "field goal"),
+        situation=Situation(down=down, distance=distance, yardline=yardline, hash=hash_),
+        offense=Offense(personnel="kick", formation="field goal", players=o_align),
+        defense=Defense(
+            personnel="block", front="field goal block", coverage="none", players=d_align
+        ),
+        concept=p.concept or "field goal",
+        assignments=jobs,
+        beats=[Attempt(t=kick_t, by="K", result=result, at=r2(at))],
+        facts=sorted(set(facts)),
+    )
+    return Completed(call=call, people=people, notes=notes)
+
+
 def title(p: PartialCall, concept: str) -> str:
     """A short line for the lab: what happened, in plain words."""
     end = next(
@@ -1420,6 +1545,16 @@ def title(p: PartialCall, concept: str) -> str:
         None,
     )
     foul = _beat(p, "foul")
+    attempt = _beat(p, "attempt")
+    if attempt is not None:
+        how = {
+            "good": "good", "wide": "no good, wide", "upright": "no good, off the upright",
+            "crossbar": "no good, off the crossbar", "short": "no good, short",
+        }[attempt.result or "good"]  # fmt: skip
+        if attempt.at and attempt.at.lane and attempt.result == "wide":
+            how += f" {attempt.at.lane}"
+        yards = f", {100 - p.yardline + 17} yd" if p.yardline and concept == "field goal" else ""
+        return f"{concept}: {how}{yards}"
     if foul and foul.dead:
         return f"{foul.foul}, before the snap"
     if p.wiped and foul:

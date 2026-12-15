@@ -44,7 +44,7 @@ import {
   type Official,
   type OfficialStateName,
 } from '../players/officials';
-import { BUILDS, type BuildName, STATES, type StateName } from '../players/poses';
+import { BUILDS, type BuildName, HOLD_PLACE, STATES, type StateName } from '../players/poses';
 import type { Hand } from '../players/sprite';
 import {
   type Alignment,
@@ -69,6 +69,7 @@ import {
   type Track,
 } from './strip';
 import { separate } from './crowd';
+import { KICK_SPOT } from './formations';
 import { featLabel } from './feats';
 
 /** Art px per yard, for stride timing. */
@@ -496,8 +497,20 @@ const ENDS = [
   'sack',
   'kneel',
   'spike',
+  'attempt',
 ] as const;
 type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
+
+/** Ticks from a kick reaching the posts to the whistle (complete.py WHISTLE_AFTER_KICK). */
+const KICK_AFTER = 40;
+/** Ticks into the kick when the foot meets the ball: the swing's frame (poses.ts `kick`). */
+const KICK_CONTACT = 14;
+/** The kicker sets off on his approach this long before the kick, ticks. */
+const KICK_APPROACH = 44;
+/** On the kick, the line holds on this long after the ball is away, ticks. */
+const KICK_HOLD = 20;
+/** Then each man walks on up his lane watching it, yd/s. */
+const KICK_DRIFT = 1.2;
 
 /** Ticks a beaten man takes to slip half past the blocker who grabs him (holding). */
 const SLIP = 30;
@@ -535,6 +548,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const foul = beatOf(call, 'foul');
   const deadFoul = foul?.dead ? foul : undefined;
   const end = call.beats.find((b): b is EndBeat => (ENDS as readonly string[]).includes(b.kind));
+  const attempt = beatOf(call, 'attempt');
+  const holder = call.offense.players.find((p) => call.assignments[p.slot]?.kind === 'hold');
 
   const snap = deadFoul && deadFoul.t < 0 ? null : SET;
   const qbSet = call.qb?.set ?? qb?.at ?? [-1.2, 0];
@@ -571,6 +586,24 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const passFrom: Point = add(throwFrom, [0.5, 0]);
   const arrive =
     pass && release !== null ? release + flightTicks(pass.flight, passFrom, pass.at, 1) : null;
+  // A kick at the posts: the long snap to the holder's hands, the kick, the ball at the posts.
+  const longSnapFrom: Point = add(center.at, [0.6, 0]);
+  /** The long snap comes to the holder's hands, in front of him. */
+  const holdHands: Point = holder ? add(holder.at, [0.4, 0]) : KICK_SPOT;
+  const kickCaught =
+    attempt && snap !== null ? snap + flightTicks('snap', longSnapFrom, holdHands, 1) : null;
+  const kickTick = attempt ? tickOf(attempt.t) : null;
+  const kickFlight: FlightKind = attempt?.result === 'short' ? 'shortKick' : 'fieldGoal';
+  const kickArrive =
+    attempt && kickTick !== null
+      ? kickTick + flightTicks(kickFlight, KICK_SPOT, attempt.at, 1)
+      : null;
+  /** Where the kicked ball is at a tick (on the hold before it goes). */
+  const kickBall: At = (t) => {
+    if (!attempt || kickTick === null || t < kickTick) return KICK_SPOT;
+    const f = flightAt(kickFlight, KICK_SPOT, attempt.at, 1, t - kickTick);
+    return [f.x, f.y];
+  };
 
   // Who has the ball after the snap, and from when: the carrier at the end.
   const carrier: { id: string; from: number; at: Point } | null =
@@ -590,18 +623,27 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const spikeLand: Point = add(qbSet, [2, 0.4]);
   const whistle = deadFoul
     ? tickOf(deadFoul.t) + 20
-    : end?.kind === 'incomplete'
-      ? landTick! + 10
-      : end?.kind === 'spike'
-        ? spikeRelease! + flightTicks('loose', add(qbSet, [0.6, 0]), spikeLand, 1) + 10
-        : end?.kind === 'kneel'
-          ? endTick! + 50
-          : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
-            ? endTick! + 6
-            : endTick! + 12;
+    : kickArrive !== null
+      ? kickArrive + KICK_AFTER
+      : end?.kind === 'incomplete'
+        ? landTick! + 10
+        : end?.kind === 'spike'
+          ? spikeRelease! + flightTicks('loose', add(qbSet, [0.6, 0]), spikeLand, 1) + 10
+          : end?.kind === 'kneel'
+            ? endTick! + 50
+            : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
+              ? endTick! + 6
+              : endTick! + 12;
   const ticks = whistle + AFTER;
   /** Where the play ended: the dead-ball spot. */
-  const deadSpot: Point = end && 'at' in end ? end.at : end?.kind === 'incomplete' ? [0, 0] : qbSet;
+  const deadSpot: Point =
+    end?.kind === 'attempt'
+      ? [0, 0]
+      : end && 'at' in end
+        ? end.at
+        : end?.kind === 'incomplete'
+          ? [0, 0]
+          : qbSet;
 
   const done = new Map<string, readonly Pose<string>[]>();
   const poseAt = (id: string, t: number): Pose<string> | null => {
@@ -2063,7 +2105,118 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     }
   }
 
+  /**
+   * A kick at the posts: the line holds up the rush, a man nobody blocks comes free off the
+   * edge and leaps at it, the holder takes the snap and puts it down, the kicker steps in and
+   * kicks; then everyone watches the ball.
+   */
+  const planKick = (kick: number): void => {
+    const s = SET;
+    const relax = kick + KICK_HOLD;
+    const watch: Face = { toward: kickBall };
+    /** Once it is away: a few steps on up his lane, watching the ball, then stand. */
+    const drift = (plan: Plan, from: Point): void => {
+      const ahead: Point = add(from, [10, 0]);
+      plan.legs.push(
+        { end: whistle, follow: { at: () => ahead, speed: KICK_DRIFT, near: 0 }, face: watch },
+        { end: ticks, face: watch },
+      );
+    };
+    const blocked = new Set<string>();
+    for (const a of call.offense.players) {
+      const job = call.assignments[a.slot]!;
+      const plan = planOf(a.slot);
+      if (a.slot === center.slot)
+        plan.acts.push({
+          from: s,
+          to: s + 6,
+          state: 'snap',
+          since: s - ballMoment('snap', a.build, false),
+        });
+      if (job.kind === 'hold') {
+        // Kneeling, hands out; the ball comes back, and he stands it on its tip for the kick.
+        plan.legs.push({ end: ticks, face: 'E' });
+        plan.acts.push(
+          { from: s, to: kickCaught!, state: 'holdReady' },
+          { from: kickCaught!, to: kickCaught! + HOLD_PLACE, state: 'hold', frame: 0 },
+          { from: kickCaught! + HOLD_PLACE, to: kick, state: 'hold', frame: 1 },
+          { from: kick, to: whistle, state: 'hold', frame: 2 },
+          { from: whistle, to: whistle + durationOf('getUp', a.build), state: 'getUp' },
+        );
+        continue;
+      }
+      if (job.kind === 'kick') {
+        // Two steps in at an angle, the plant, the swing through the ball, the follow-through.
+        const plant: Point = add(KICK_SPOT, [-0.69, -0.06]);
+        plan.legs.push(
+          { end: kick - KICK_APPROACH, face: 'E' },
+          { end: kick - KICK_CONTACT, to: add(plant, [-0.5, -0.25]), face: 'E' },
+          { end: kick, to: plant, face: 'E' },
+          { end: kick + durationOf('kick', a.build) - KICK_CONTACT, to: add(plant, [0.6, 0]) },
+        );
+        drift(plan, add(plant, [0.6, 0]));
+        plan.acts.push({
+          from: kick - KICK_CONTACT,
+          to: kick - KICK_CONTACT + durationOf('kick', a.build),
+          state: 'kick',
+        });
+        continue;
+      }
+      const on = job.kind === 'protect' ? job.on : null;
+      if (on) {
+        // Shoulder to shoulder: he sets, his man drives into him, and they hold to the kick.
+        blocked.add(on);
+        const d = alignOf(on);
+        const oSpot: Point = add(a.at, [-0.3, (d.at[1] - a.at[1]) * 0.3]);
+        const dSpot = add(oSpot, [GAP, 0]);
+        const travel = Math.max(dist(a.at, oSpot), dist(d.at, dSpot));
+        const meet = s + Math.max(12, Math.round((travel / 4.5) * HZ));
+        plan.legs.push({ end: meet, to: oSpot, face: 'E' }, { end: relax, face: 'E' });
+        plan.acts.push({ from: meet, to: relax, state: 'block' });
+        const rush = planOf(on);
+        rush.legs.push({ end: meet, to: dSpot, face: 'W' }, { end: relax, face: 'W' });
+        rush.acts.push({ from: meet, to: relax, state: 'drive' });
+        const mid = lerp(oSpot, dSpot, 0.5);
+        bouts.push({
+          blocker: a.slot,
+          rusher: on,
+          builds: [a.build, d.build],
+          from: meet,
+          to: relax,
+          centre: () => mid,
+          gap: GAP,
+          pass: true,
+        });
+        drift(rush, dSpot);
+        drift(plan, oSpot);
+      } else {
+        const set = add(a.at, [-0.4, 0]);
+        plan.legs.push({ end: s + 12, to: set, face: 'E' }, { end: relax });
+        plan.acts.push({ from: s + 6, to: relax, state: 'block' });
+        drift(plan, set);
+      }
+    }
+    for (const d of call.defense.players) {
+      const job = call.assignments[d.slot]!;
+      const plan = planOf(d.slot);
+      if (job.kind !== 'rush' || blocked.has(d.slot)) {
+        if (!blocked.has(d.slot)) plan.legs.push({ end: ticks, face: watch });
+        continue;
+      }
+      // Free: off the edge at the kick, as far as he can get, and up with his arms as it goes.
+      const go = s + 6;
+      const leap = kick - 6;
+      const want: Point = add(KICK_SPOT, [2.2, sign(d.at[1]) * 1.2]);
+      const most = (topOf(d.slot) * 0.95 * (leap - go)) / HZ;
+      const to = dist(d.at, want) <= most ? want : add(d.at, scale(unit(sub(want, d.at)), most));
+      plan.legs.push({ end: go }, { end: leap, to, face: { toward: () => KICK_SPOT } });
+      drift(plan, to);
+      plan.acts.push({ from: leap, to: leap + durationOf('batDown', d.build), state: 'batDown' });
+    }
+  };
+
   if (deadFoul) planFoul(deadFoul);
+  else if (kickTick !== null && holder) planKick(kickTick);
   else planSnap();
 
   // The struggle on the line, then simulate in dependency order.
@@ -2094,6 +2247,37 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const say = (tick: number, kind: string, text: string): void => {
     events.push({ tick, kind, text });
   };
+  if (snap !== null && attempt && holder && kickCaught !== null && kickTick !== null) {
+    say(snap, 'snap', 'snap');
+    holds.push(
+      { from: snap, kind: 'air', flight: 'snap', a: longSnapFrom, b: holdHands },
+      { from: kickCaught, kind: 'held', id: holder.slot },
+      { from: kickTick, kind: 'air', flight: kickFlight, a: KICK_SPOT, b: attempt.at },
+    );
+    say(kickTick, 'kick', `kicked by ${attempt.by}`);
+    // Past the end line it comes down beyond the posts; off the post or the bar it drops back;
+    // short, it bounces on.
+    const at = attempt.at;
+    const on: Point =
+      attempt.result === 'good' || attempt.result === 'wide'
+        ? add(at, scale(unit(sub(at, KICK_SPOT)), 2.5))
+        : attempt.result === 'short'
+          ? add(at, [2, 0])
+          : add(at, [-2.5, 0.4 * sign(at[1] + call.situation.hash)]);
+    const bounce: FlightKind = attempt.result === 'short' ? 'loose' : 'carom';
+    holds.push(
+      { from: kickArrive!, kind: 'air', flight: bounce, a: at, b: on },
+      { from: kickArrive! + flightTicks(bounce, at, on, 1), kind: 'ground', at: on },
+    );
+    const words: Readonly<Record<string, string>> = {
+      good: 'good',
+      wide: 'no good: wide',
+      upright: 'no good: off the upright',
+      crossbar: 'no good: off the crossbar',
+      short: 'no good: short',
+    };
+    say(kickArrive!, 'attempt', words[attempt.result] ?? attempt.result);
+  }
   if (snap !== null && qb) {
     say(snap, 'snap', 'snap');
     if (shotgun) {
@@ -2202,7 +2386,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     at: Point;
     facing: Facing;
     skin: number;
-    role: 'wing' | 'deep' | 'back';
+    role: 'wing' | 'deep' | 'back' | 'post';
   }[] = [
     { id: 'R', at: [-11, 3], facing: 'E', skin: 1, role: 'back' },
     { id: 'U', at: [7.5, 0.5], facing: 'W', skin: 3, role: 'back' },
@@ -2212,6 +2396,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     { id: 'FJ', at: [deep - 2, sideBottom - 0.5], facing: 'W', skin: 2, role: 'deep' },
     { id: 'BJ', at: [deep + 4, 1], facing: 'W', skin: 0, role: 'deep' },
   ];
+  if (attempt) {
+    // A kick at the posts: two under them, one outside each upright; the rest stand and watch.
+    const endLine = 100 - call.situation.yardline + 10;
+    for (const o of crew) {
+      if (o.id === 'BJ' || o.id === 'FJ') {
+        o.at = [endLine + 1, -call.situation.hash + (o.id === 'BJ' ? -3.8 : 3.8)];
+        o.facing = 'W';
+        o.role = 'post';
+      } else o.role = 'back';
+    }
+  }
   const ballAt = (t: number): Point => {
     const b = ball[Math.max(0, Math.min(ball.length - 1, t))]!;
     return [b.x, b.y];
@@ -2258,8 +2453,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       else plan.legs.push({ end: whistle, face: watch });
     }
     // After the whistle: in toward the spot, and the signals.
-    const target: Point =
-      o.role === 'wing'
+    const target: Point = attempt
+      ? o.at
+      : o.role === 'wing'
         ? [deadSpot[0], o.at[1]]
         : add(deadSpot, scale(unit(sub(o.at, deadSpot)), 5));
     plan.legs.push({
@@ -2279,7 +2475,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     if (o.id === 'R' && end?.kind === 'touchdown') signal('touchdown', whistle + 10, whistle + 100);
     if (o.id === 'R' && end?.kind === 'incomplete')
       signal('incomplete', whistle + 10, whistle + 70);
-    if (o === nearestWing && end && 'at' in end && end.kind !== 'touchdown')
+    if (o.role === 'post' && attempt && kickArrive !== null) {
+      if (attempt.result === 'good') signal('touchdown', kickArrive + 6, whistle + 100);
+      else signal('incomplete', kickArrive + 6, kickArrive + 66);
+    }
+    if (
+      o === nearestWing &&
+      end &&
+      'at' in end &&
+      end.kind !== 'touchdown' &&
+      end.kind !== 'attempt'
+    )
       signal(first ? 'firstDown' : 'spot', whistle + 70, whistle + 120);
     return plan;
   });

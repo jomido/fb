@@ -1,9 +1,11 @@
 """A source row to a PartialCall: what the record says about one down. Pure.
 
-Only scrimmage downs become PartialCalls: runs, passes (with sacks and
-scrambles), kneels, spikes and no-play fouls. Kicks, tries, fumbles and
-laterals are `Skip`s with a reason (plans/current.md: later), and rows that
-are not plays at all (timeouts, quarter ends) are None.
+Scrimmage downs become PartialCalls: runs, passes (with sacks and
+scrambles), kneels, spikes, two-point tries and no-play fouls; so do kicks at
+the posts (field goals and extra points), with how they missed from the
+description's keywords (capture.py flags). Punts, kickoffs, blocked kicks,
+fumbles and laterals are `Skip`s with a reason (plans/current.md: later), and
+rows that are not plays at all (timeouts, quarter ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -31,7 +33,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from fb.nfl import transform
-from fb.nfl.call import Lane, Look, PartialBeat, PartialCall, PartialPlayer, QbLocation, Spot, Unit
+from fb.nfl.call import (
+    KickResult,
+    Lane,
+    Look,
+    PartialBeat,
+    PartialCall,
+    PartialPlayer,
+    QbLocation,
+    Spot,
+    Unit,
+)
 from fb.nfl.models import Play, RosterEntry
 
 Row = dict[str, Any]
@@ -55,6 +67,7 @@ DEFENSE_ROLES = (
     "qb_hit_1", "qb_hit_2",
 )  # fmt: skip
 KICKS = frozenset({"kickoff", "punt", "field_goal", "extra_point"})
+AT_POSTS = {"field_goal": "field goal", "extra_point": "extra point"}  # kicks drawn: concept
 SNAP_TYPES = frozenset({"run", "pass", "qb_kneel", "qb_spike", "no_play"})
 
 # Participation's formation: the QB's alignment (2023+), or the set (2016-22).
@@ -239,6 +252,8 @@ def _good(p: Play) -> bool:
 
 
 def _concept(row: Row, p: Play) -> str | None:
+    if p.play_type in AT_POSTS:
+        return AT_POSTS[p.play_type]
     if p.qb_kneel:
         return "kneel"
     if p.qb_spike:
@@ -246,9 +261,42 @@ def _concept(row: Row, p: Play) -> str | None:
     return next((c for k, c in CONCEPTS if row.get(k)), None)
 
 
+def _kick(row: Row, p: Play) -> tuple[KickResult, Lane | None] | None:
+    """How a kick at the posts went, and to which side, from the kicker's view; None when
+    it was blocked or never got off."""
+    result = p.field_goal_result or p.extra_point_result
+    if result in ("made", "good"):
+        return "good", None
+    if result not in ("missed", "failed"):
+        return None
+    side: Lane | None = (
+        "left" if row.get("fb_wide_left") or row.get("fb_left_upright")
+        else "right" if row.get("fb_wide_right") or row.get("fb_right_upright")
+        else None
+    )  # fmt: skip
+    if row.get("fb_left_upright") or row.get("fb_right_upright"):
+        return "upright", side
+    if row.get("fb_crossbar"):
+        return "crossbar", None
+    if row.get("fb_short"):
+        return "short", None
+    return "wide", side
+
+
 def _skip(row: Row, p: Play) -> Skip | None:
-    if p.play_type in KICKS or p.play_type_nfl in ("KICK_OFF", "PUNT", "FREE_KICK"):
+    at_posts = p.play_type in AT_POSTS
+    if (p.play_type in KICKS and not at_posts) or p.play_type_nfl in (
+        "KICK_OFF",
+        "PUNT",
+        "FREE_KICK",
+    ):
         return Skip("kick")
+    if at_posts and _kick(row, p) is None:
+        return Skip(
+            "blocked kick"
+            if "blocked" in (p.field_goal_result, p.extra_point_result)
+            else "aborted kick"
+        )
     if p.fumble:
         return Skip("fumble")
     if any(row.get(k) for k in row if k.startswith("lateral_")):
@@ -282,6 +330,12 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         else:
             wiped = True
             beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
+    elif p.play_type in AT_POSTS:
+        result, side = _kick(row, p) or ("good", None)
+        attempt = PartialBeat(
+            kind="attempt", who=_ids(row, "kicker"), result=result, at=Spot(lane=side)
+        )
+        beats.append(attempt)
     elif p.qb_kneel:
         beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
     elif p.qb_spike:

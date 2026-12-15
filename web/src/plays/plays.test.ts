@@ -4,6 +4,7 @@ import { BUILDS, STATES, type StateName } from '../players/poses';
 import { beatOf, problems, provenance } from './call';
 import { SET, choreograph } from './choreo';
 import { EXAMPLES } from './examples';
+import { KICK_SPOT } from './formations';
 import type { ActionStrip, Track } from './strip';
 import { crowding, idleStretches, sample } from './strip';
 
@@ -265,6 +266,46 @@ describe('an interception', () => {
             Math.hypot(o[t]!.x - d[t]!.x, o[t]!.y - d[t]!.y),
             `${id} ${slot} at ${t}`,
           ).toBeLessThan(2.5);
+      }
+    }
+  });
+});
+
+describe('a kick at the posts', () => {
+  const kicks = EXAMPLES.filter((c) => beatOf(c, 'attempt'));
+
+  it('goes from the snap to the holder, off the hold at the kick, and reaches the posts', () => {
+    expect(kicks.length).toBeGreaterThan(0);
+    for (const c of kicks) {
+      const s = stripOf(c.id);
+      const attempt = beatOf(c, 'attempt')!;
+      const kick = tickOf(attempt.t);
+      expect(s.ball[kick - 1]!.holder, c.id).toBe('H');
+      expect(trackOf(s, 'K').poses[kick]!.state, c.id).toBe('kick');
+      const off = s.ball[kick]!;
+      expect([off.holder, off.x, off.y], c.id).toEqual([null, KICK_SPOT[0], KICK_SPOT[1]]);
+      const there = s.ball.findIndex(
+        (b, t) => t > kick && Math.hypot(b.x - attempt.at[0], b.y - attempt.at[1]) < 0.05,
+      );
+      expect(there, c.id).toBeGreaterThan(kick);
+      // Over the bar, or down short of the end line.
+      if (attempt.result === 'short') expect(s.ball[there]!.height, c.id).toBeLessThanOrEqual(0.5);
+      else expect(s.ball[there]!.height, c.id).toBeGreaterThan(3.3);
+      expect(s.whistle, c.id).toBeGreaterThan(there);
+    }
+  });
+
+  it('is signalled good or no good by the officials under the posts', () => {
+    for (const c of kicks) {
+      const s = stripOf(c.id);
+      const good = beatOf(c, 'attempt')!.result === 'good';
+      for (const id of ['BJ', 'FJ']) {
+        const poses = trackOf(s, id).poses;
+        expect(poses[0]!.x, `${c.id}: ${id}`).toBeGreaterThan(100 - c.situation.yardline + 10);
+        expect(
+          poses.some((p) => p.state === (good ? 'touchdown' : 'incomplete')),
+          `${c.id}: ${id}`,
+        ).toBe(true);
       }
     }
   });

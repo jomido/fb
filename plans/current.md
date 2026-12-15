@@ -29,7 +29,7 @@ milestone 2, the server side. Suggested order:
    timing gap is mostly closed (94.6% clean; see the log). Now:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
    heroism) is done but for a star the camera has left. Now: milestone 5,
-   kicks.
+   kicks: tries and kicks at the posts are drawn; punts next.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -376,8 +376,9 @@ the flags); `evidence._skip` skips them all today. Smallest first, each
 its own formation, beats and poses:
 
 - [x] Two-point tries: a run or pass from the 2 (2026-12-14: build v31)
-- [ ] Field goals and extra points: the snap to the holder, the hold, the
-      kick, the ball through the posts or not; blocked
+- [x] Field goals and extra points: the snap to the holder, the hold, the
+      kick, the ball through the posts or not (2026-12-14: build v32);
+      blocked kicks wait for rare plays
 - [ ] Punts: the long snap, the punt, coverage; fair catch, return,
       downed, out of bounds, touchback
 - [ ] Kickoffs: the kicking line, the kick, coverage and return,
@@ -1055,3 +1056,20 @@ its own formation, beats and poses:
   stopped at the record's yards. `PartialCall.two_point`; the text reads
   "two-point try: good" or "no good". 2023: 132 more downs drawn (37,874),
   clean 95.0%. Build v31.
+- 2026-12-14: field goals and extra points drawn. The kick unit
+  (formations `field_goal`: seven tight on the line, two wings, the holder
+  kneeling beside the spot, the kicker back and to his left) against the
+  block unit (eight down, two edges, a man back); the line holds up the
+  rush (bouts), the man nobody blocks leaps at it (batDown), the long snap
+  to the holder (holdReady, then hold: caught, put down at his left,
+  gone), the kicker steps in and kicks (KICK_T 1.25 to 1.4 s, a fill);
+  then everyone walks on up his lane watching. Beat `attempt` (result
+  good, wide, upright, crossbar, short; `at` where it reaches the posts)
+  and jobs `hold`, `kick`. How it missed is from the description's
+  keywords, kept as capture flags (fb_wide_left and the rest; games
+  captured before need `fb select` again, else a miss is drawn wide to a
+  random side). Flights shortKick and carom. Two officials stand under
+  the posts and signal good or no good; the camera goes with a kicked
+  ball. A foul on a kick is noted, not drawn; blocked and aborted kicks
+  are skipped. 2023: 40,192 downs drawn (87.4%), clean 95.2%. Lab:
+  kick-good, kick-wide, kick-upright, kick-short. Build v32.

@@ -711,6 +711,12 @@ const balance = (b: Build): Pick<Figure, 'right' | 'left'> => ({
   left: { elbow: [1, -(b.pad + 2)], hand: [3, -out(b, 4.5)] },
 });
 
+/** Ticks the holder has the snap in his hands before he puts it down (`hold`, frame 0). */
+export const HOLD_PLACE = 8;
+/** Where he puts it down, px: this far to his left and ahead, whatever his build. */
+export const HOLD_BESIDE = 11.6;
+export const HOLD_AHEAD = 1.6;
+
 /** The second list: snaps, footwork, contact, the ground, the air, kicks. */
 const SECOND = {
   snap: {
@@ -1208,17 +1214,36 @@ const SECOND = {
   },
   hold: {
     title: 'holding for a kick',
-    loop: true,
+    loop: false,
     frames: (b) => {
-      const pose = (ball: boolean): Figure =>
+      // Kneeling beside the spot, the ball to his left (a right-footed kicker plants on the
+      // other side of it): caught in front, put down on its tip under a finger, kicked away.
+      const caught = kneeling(b, holdingBall(b));
+      const down = (ball: boolean): Figure =>
         kneeling(b, {
-          right: { elbow: [5, 3], hand: [8.5, 1] },
-          left: hanging(b, -1, 3),
-          ...(ball ? { ball: [9.5, 0] as Point, ballRound: true } : {}),
+          right: hanging(b, 1, 3),
+          left: { elbow: [3, -(b.pad + 1)], hand: [2, -(HOLD_BESIDE - 1.5)] },
+          ...(ball ? { ball: [HOLD_AHEAD, -HOLD_BESIDE] as Point, ballRound: true } : {}),
         });
       return [
-        { figure: pose(true), ticks: 60 },
-        { figure: pose(false), ticks: 30 },
+        { figure: caught, ticks: HOLD_PLACE },
+        { figure: down(true), ticks: 60 },
+        { figure: down(false), ticks: 30 },
+      ];
+    },
+  },
+  holdReady: {
+    title: 'holder waiting for the snap',
+    loop: true,
+    frames: (b) => {
+      const pose = (reach: number): Figure =>
+        kneeling(b, {
+          right: { elbow: [4.5, 3.5], hand: [7.5 + reach, 2] },
+          left: { elbow: [4.5, -3.5], hand: [7.5 + reach, -2] },
+        });
+      return [
+        { figure: pose(0), ticks: 70 },
+        { figure: pose(0.5), ticks: 30 },
       ];
     },
   },

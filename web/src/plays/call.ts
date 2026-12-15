@@ -22,7 +22,13 @@ import type { BuildName } from '../players/poses';
 export type Point = readonly [x: number, y: number];
 
 /** How a player waits for the snap. */
-export type Stance = 'stance3' | 'stance2' | 'underCenter' | 'shotgun' | 'idle';
+export type Stance = 'stance3' | 'stance2' | 'underCenter' | 'shotgun' | 'idle' | 'holdReady';
+
+/**
+ * How a kick at the posts ends: good, wide of an upright, off an upright or the crossbar, or
+ * short. Which side is in where it goes (the attempt's `at`).
+ */
+export type KickResult = 'good' | 'wide' | 'upright' | 'crossbar' | 'short';
 
 export type Alignment = {
   /** The player's place in this call: LT, C, QB, RB, X, DE1, MLB, CB1, FS... */
@@ -67,7 +73,11 @@ export type Assignment =
   /** Read the play, then pursue (linebackers against the run). */
   | { readonly kind: 'read' }
   /** Stand where lined up (victory formation). */
-  | { readonly kind: 'stay' };
+  | { readonly kind: 'stay' }
+  /** The holder: takes the long snap kneeling and puts the ball down for the kick. */
+  | { readonly kind: 'hold' }
+  /** The kicker. */
+  | { readonly kind: 'kick' };
 
 /** What the QB does after the snap, besides the beats. */
 export type Drop = {
@@ -117,6 +127,17 @@ export type Beat =
       readonly t: number;
       readonly at: Point;
       readonly via?: readonly Point[] | null;
+    }
+  /**
+   * A kick at the posts: `by` kicks it off the hold at `t`, and it ends as `result` says,
+   * reaching `at` (where it passes the end line, meets the post, or comes down short).
+   */
+  | {
+      readonly kind: 'attempt';
+      readonly t: number;
+      readonly by: string;
+      readonly result: KickResult;
+      readonly at: Point;
     }
   /** A foul at `t` by `by`; `dead` fouls stop play before the snap (t < 0 is before it). */
   | {
@@ -259,7 +280,16 @@ export const problems = (call: PlayCall): string[] => {
       if (!known.has(w)) out.push(`${b.kind} names unknown ${w}`);
   }
   const ends = call.beats.filter((b) =>
-    ['tackle', 'outOfBounds', 'touchdown', 'incomplete', 'sack', 'kneel', 'spike'].includes(b.kind),
+    [
+      'tackle',
+      'outOfBounds',
+      'touchdown',
+      'incomplete',
+      'sack',
+      'kneel',
+      'spike',
+      'attempt',
+    ].includes(b.kind),
   );
   const dead = call.beats.some((b) => b.kind === 'foul' && b.dead);
   if (ends.length !== 1 && !dead) out.push('a play needs exactly one way to end');

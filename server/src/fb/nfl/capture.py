@@ -55,6 +55,13 @@ FLAGS = {
     "fb_injury": re.compile(r"\binjur", re.IGNORECASE),
     "fb_suspended": re.compile(r"\bsuspended\b", re.IGNORECASE),
     "fb_resumed": re.compile(r"\bresumed\b", re.IGNORECASE),
+    # How a kick at the posts missed, from the kicker's side (2023: all but 2 of 181 say).
+    "fb_wide_left": re.compile(r"\bwide left\b", re.IGNORECASE),
+    "fb_wide_right": re.compile(r"\bwide right\b", re.IGNORECASE),
+    "fb_left_upright": re.compile(r"\bleft upright\b", re.IGNORECASE),
+    "fb_right_upright": re.compile(r"\bright upright\b", re.IGNORECASE),
+    "fb_crossbar": re.compile(r"\bcrossbar\b", re.IGNORECASE),
+    "fb_short": re.compile(r"\bno good, short\b", re.IGNORECASE),
 }
 
 

@@ -170,3 +170,45 @@ def defense(
     elif safeties == 1:
         out.append(Spot("FS", "S", "DB", (13.0, 0.0), "idle"))
     return out
+
+
+KICK_SPOT = (-7.0, 0.0)  # where the holder puts the ball down: 7 yd behind it (formations.ts)
+HOLD_AT = (KICK_SPOT[0] - 0.1, 0.73)  # the holder, beside it: the ball to his left
+
+
+def field_goal() -> list[Spot]:
+    """The kick: seven on the line, tight, a wing outside each end, the holder kneeling
+    beside where the ball goes down, and the kicker back and to his left, a right-footed kicker's
+    angle (formations.ts `fieldGoal`)."""
+    line = [
+        Spot(slot, pos, "OL", (-0.6 if slot == "C" else LINE_X, y), "stance3")
+        for slot, pos, y in (
+            ("LT", "T", -2.6), ("LG", "G", -1.3), ("C", "C", 0.0), ("RG", "G", 1.3),
+            ("RT", "T", 2.6),
+        )
+    ]  # fmt: skip
+    return [
+        *line,
+        Spot("TE", "TE", "TE", (-0.9, 3.9), "stance3"),
+        Spot("TE2", "TE", "TE", (-0.9, -3.9), "stance3"),
+        Spot("W", "TE", "TE", (-1.9, 5.0), "stance2"),
+        Spot("W2", "TE", "TE", (-1.9, -5.0), "stance2"),
+        Spot("H", "P", "H", HOLD_AT, "holdReady"),
+        Spot("K", "K", "K", (KICK_SPOT[0] - 3.2, -1.3), "idle"),
+    ]
+
+
+def field_goal_block(deep: float) -> list[Spot]:
+    """Against the kick: eight down in the gaps, a rusher off each edge, and a man back
+    `deep` yards for a miss (formations.ts `fieldGoalBlock`)."""
+    ys = (-4.55, -3.25, -1.95, -0.65, 0.65, 1.95, 3.25, 4.55)
+    out = [
+        Spot(f"DL{i + 1}", "DT" if abs(y) < 2 else "DE", "DL", (0.9, y), "stance3")
+        for i, y in enumerate(ys)
+    ]
+    out += [
+        Spot("EDGE", "LB", "LB", (1.2, -6.2), "stance2"),
+        Spot("EDGE2", "LB", "LB", (1.2, 6.2), "stance2"),
+        Spot("S", "S", "DB", (deep, 0.0), "idle"),
+    ]
+    return out

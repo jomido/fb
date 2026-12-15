@@ -124,6 +124,10 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(play_type="kickoff", play_type_nfl="KICK_OFF"), ROSTER) == Skip("kick")
     assert partial(row(play_type="punt", play_type_nfl="PUNT"), ROSTER) == Skip("kick")
+    blocked = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked")
+    assert partial(blocked, ROSTER) == Skip("blocked kick")
+    never = row(play_type="extra_point", play_type_nfl="XP_KICK", extra_point_result=None)
+    assert partial(never, ROSTER) == Skip("aborted kick")
     assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
@@ -212,3 +216,26 @@ def test_2016_to_2022_participation_has_ids_and_groups_but_no_positions() -> Non
         5,
     )
     assert look.defense_personnel == "4-2-5"
+
+
+def test_a_kick_at_the_posts_keeps_the_kicker_and_how_it_went() -> None:
+    def kicked(result: str, **flags: Any) -> PartialCall:
+        return of(play_type="field_goal", play_type_nfl="FIELD_GOAL", down=4.0,
+                  yardline_100=27.0, field_goal_result=result, kicker_player_id=WR,
+                  **flags)  # fmt: skip
+
+    good = kicked("made")
+    assert good.concept == "field goal" and kinds(good) == ["attempt"]
+    attempt = good.beats[0]
+    assert attempt.who == [WR] and attempt.result == "good" and good.yardline == 73
+    wide = kicked("missed", fb_wide_left=1).beats[0]
+    assert wide.result == "wide" and wide.at and wide.at.lane == "left"
+    post = kicked("missed", fb_right_upright=1).beats[0]
+    assert post.result == "upright" and post.at and post.at.lane == "right"
+    assert kicked("missed", fb_short=1).beats[0].result == "short"
+    assert kicked("missed", fb_crossbar=1).beats[0].result == "crossbar"
+    unsaid = kicked("missed").beats[0]  # no side in the record: completion picks one
+    assert unsaid.result == "wide" and unsaid.at and unsaid.at.lane is None
+    xp = of(play_type="extra_point", play_type_nfl="XP_KICK", down=None, ydstogo=None,
+            yardline_100=15.0, extra_point_result="failed", fb_wide_right=1)  # fmt: skip
+    assert xp.concept == "extra point" and xp.beats[0].result == "wide"

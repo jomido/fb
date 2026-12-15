@@ -109,11 +109,15 @@ const groundAt = (zoom: Zoom): Pixmap => {
 /** A facing turned half round. */
 export const turned = (f: Facing): Facing => FACINGS[(FACINGS.indexOf(f) + 4) % 8]!;
 
+/** Flights that leave the players behind: once the ball is kicked, the camera goes with it. */
+const KICKED: ReadonlySet<string> = new Set(['fieldGoal', 'shortKick', 'punt', 'kickoff']);
+
 /**
  * The camera's top left on the field, per tick: on the ball, moved off it only as far as
  * takes every player in, and only when they all fit. So the play is centred where it
- * happens, and nobody is cut off who need not be. Eased; inside the field (a field smaller
- * than the frame sits in its middle).
+ * happens, and nobody is cut off who need not be. Once the ball is kicked it is on the
+ * ball alone, to the end (the posts, the officials' signal). Eased; inside the field (a
+ * field smaller than the frame sits in its middle).
  */
 export const cameraPath = (
   strip: ActionStrip,
@@ -131,9 +135,11 @@ export const cameraPath = (
   const players = strip.tracks.filter((t) => t.actor.kind === 'player');
   const out: [number, number][] = [];
   let cam: [number, number] | null = null;
+  let kicked = false;
   strip.ball.forEach((b, t) => {
+    kicked ||= b.flight !== null && KICKED.has(b.flight.kind);
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const p of players) {
+    for (const p of kicked ? [] : players) {
       const [px, py] = toPx(p.poses[t]!.x, p.poses[t]!.y);
       [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
     }

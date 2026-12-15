@@ -142,6 +142,9 @@ const BUSY = new Set([
   'shotgun',
   'takeSnap',
   'celebrate',
+  'holdReady',
+  'hold',
+  'kick',
 ]);
 
 /**

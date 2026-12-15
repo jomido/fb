@@ -1,10 +1,12 @@
 """Completion: every gap filled, every fact kept, and a call the client can draw."""
 
+import math
 from typing import Any
 
 import pytest
 
 from fb.nfl.call import (
+    Attempt,
     BeatKind,
     Block,
     Burst,
@@ -33,6 +35,8 @@ from fb.nfl.call import (
     problems,
 )
 from fb.nfl.complete import (
+    HASH,
+    POST,
     SPEED,
     Styles,
     complete,
@@ -43,7 +47,7 @@ from fb.nfl.complete import (
     title,
     top_speed,
 )
-from fb.nfl.formations import defense, offense, room
+from fb.nfl.formations import KICK_SPOT, defense, offense, room
 
 OFFENSE = [("qb", "QB"), ("rb", "RB"), ("x", "WR"), ("z", "WR"), ("sl", "WR"), ("te", "TE"),
            ("lt", "T"), ("lg", "G"), ("c", "C"), ("rg", "G"), ("rt", "T")]  # fmt: skip
@@ -589,3 +593,48 @@ def test_a_tackler_too_far_to_make_it_is_left_and_noted() -> None:
     # The far end, across the field from a catch at the sideline: no drop gets him there.
     out = complete(quick_catch("de1", 2.9, rushers=4), Styles(), "d")
     assert any("the record has it over" in n for n in out.notes)
+
+
+def kick(result: str | None, lane: Lane | None = None, **over: Any) -> PartialCall:
+    at = Spot(lane=lane)
+    attempt = beat("attempt", who=["k"], result=result, at=at)
+    base: dict[str, Any] = {"concept": "field goal", "down": 4, "yardline": 73, "hash": -HASH}
+    kicker = [PartialPlayer(person="k", unit="offense", pos="K")]
+    return partial(attempt, players=kicker, **(base | over))
+
+
+def test_a_kick_goes_to_the_posts_as_the_record_says() -> None:
+    def ends(p: PartialCall) -> Attempt:
+        call = done(p)
+        assert call.offense.formation == "field goal" and call.concept == p.concept
+        return next(b for b in call.beats if isinstance(b, Attempt))
+
+    good = ends(kick("good"))
+    end_line, middle = 100 - 73 + 10, HASH  # the posts, seen from a ball on the left hash
+    assert good.by == "K" and good.result == "good" and good.at[0] == end_line
+    assert abs(good.at[1] - middle) < POST
+    wide = ends(kick("wide", "left"))
+    assert wide.at[1] < middle - POST  # the kicker's left: the offense's
+    assert ends(kick("wide", "right")).at[1] > middle + POST
+    assert ends(kick("upright", "right")).at[1] == pytest.approx(middle + POST)
+    assert ends(kick("short")).at[0] < end_line
+    assert ends(kick("crossbar")).result == "crossbar"
+    call = done(kick("good"))
+    assert {a.slot: a for a in call.offense.players}["K"].pos == "K"
+    attempt = next(b for b in call.beats if isinstance(b, Attempt))
+    flight = math.hypot(attempt.at[0] - KICK_SPOT[0], attempt.at[1] - KICK_SPOT[1]) / 19 * 60
+    assert length(call) == pytest.approx((round(attempt.t * 60) + round(flight) + 40) / 60)
+
+
+def test_a_kick_has_its_unit_against_the_block_and_reads_how_it_went() -> None:
+    call = done(kick("good"))
+    jobs = call.assignments
+    assert jobs["H"].kind == "hold" and jobs["K"].kind == "kick"
+    blocked = {j.on for j in jobs.values() if isinstance(j, Protect) and j.on}
+    rushers = [s for s, j in jobs.items() if j.kind == "rush"]
+    assert len(blocked) == 9 and len(rushers) == 10  # one comes free off an edge
+    assert title(kick("good"), "field goal") == "field goal: good, 44 yd"
+    assert title(kick("wide", "left"), "field goal") == "field goal: no good, wide left, 44 yd"
+    xp = kick("upright", concept="extra point", yardline=85, down=None, distance=None)
+    assert title(xp, "extra point") == "extra point: no good, off the upright"
+    assert done(xp).situation.yardline == 85
