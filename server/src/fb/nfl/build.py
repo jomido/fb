@@ -74,7 +74,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 47
+VERSION = 48
 
 # A down is sent this long before its snap: choreo.ts SET, the 45 ticks a strip
 # shows its players set before the ball moves.

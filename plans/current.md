@@ -1357,3 +1357,21 @@ its own formation, beats and poses:
   r302 now drawn within the rules, r349 and r361 left. 2023: clean 95.2% to
   95.7%; late tackle notes 575 to 477, out of bounds 329 to 255, can't reach
   unchanged at 143. Build v47.
+- 2026-12-15: the record's precision (Jon). The record's length is two feed
+  stamps, snap and whistle; half the late downs were under 0.5 s late, within
+  that. `complete.ON_TIME` = 0.5: a down drawn within it of the record's time
+  keeps to the record and is not noted (the time is claimed as a fact only
+  when drawn exactly). 2023: clean 95.7% to 97.3%; late tackle notes 477 to
+  215. From here the audit's percentage stops being the guide: next is a
+  visual review of sampled downs in the lab. Build v48.
+- 2026-12-15: visual review, first pass (Jon). A scratch server serves the
+  lab a random 2023 sample (people p1..), sheets of six frames a down, and
+  denser strips around moments. Fixed: a breakaway needs BURST_GAIN (10 yd)
+  downfield, not a sweep run out of room at the sideline (1,733 to 1,336);
+  an incomplete pass's title says how far it was thrown, not a gain. Found,
+  next: a short catch the record gives a long time (723 downs: the carrier
+  under 2.5 yd/s for over 1 s, a yard after the catch, about 2 s to the
+  tackle) drifts about alone. The record's story is forward progress (Jon):
+  wrapped up at the catch or handoff, held up (perhaps driven back) while
+  the clock runs, whistled dead at the record's time, the ball spotted at
+  his furthest point forward (the record's spot, not where he ends up).
