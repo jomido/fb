@@ -77,9 +77,9 @@ export const POP = 8;
 const PULSE = 12;
 
 /** A feat's name over the star: a burst that makes the tackle runs the carrier down. */
-export const featLabel = (kind: Feat['kind'], chase: boolean): string =>
+export const featLabel = (kind: Feat['kind'], chase: boolean, shoestring = false): string =>
   ({
-    burst: chase ? 'CHASE-DOWN' : 'BREAKAWAY',
+    burst: shoestring ? 'SHOESTRING TACKLE' : chase ? 'CHASE-DOWN' : 'BREAKAWAY',
     pancake: 'PANCAKE',
     leadBlock: 'LEAD BLOCK',
     sack: 'SACK',

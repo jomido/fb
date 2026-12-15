@@ -355,3 +355,16 @@ describe('a lead block in space', () => {
     expect(f.from).toBeGreaterThan(k);
   });
 });
+
+describe('a shoestring tackle', () => {
+  it('ends the chase-down with him laid out at the ankles, under one star', () => {
+    const s = choreograph(EXAMPLES.find((e) => e.id === 'run-shoestring')!);
+    const fs = s.tracks.find((x) => x.actor.id === 'FS')!.poses;
+    const k = SET + Math.round(5.6 * 60);
+    expect(fs[k - 4]!.state).toBe('diveTackle');
+    expect(fs[k + 30]!.state).toBe('down'); // laid out where he caught him
+    expect(s.tracks.find((x) => x.actor.id === 'RB')!.poses[k + 2]!.state).toBe('tackled');
+    const mine = s.feats.filter((f) => f.by === 'FS');
+    expect(mine.map((f) => f.label)).toEqual(['SHOESTRING TACKLE']);
+  });
+});

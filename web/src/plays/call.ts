@@ -132,13 +132,15 @@ export type BeatKind = Beat['kind'];
 /**
  * A feat of heroism (plans/current.md, milestone 4): one man's effort, shaping how he moves
  * between beats, never where or when they land. A `burst`: he runs flat out, quicker than
- * before and after, from `start` to `end` (seconds after the snap).
+ * before and after, from `start` to `end` (seconds after the snap). A chase-down may end in a
+ * `shoestring` tackle: he dives at the carrier's ankles.
  */
 export type Burst = {
   readonly kind: 'burst';
   readonly by: string;
   readonly start: number;
   readonly end: number;
+  readonly shoestring?: boolean;
 };
 
 /**

@@ -101,6 +101,7 @@ LEAD_ALONG = (0.3, 0.8)  # ...on a man who would cut it off this far along...
 LEAD_SHORT = 1.5  # ...met this many yards short of its way...
 LEAD_EARLY = 0.5  # ...this many seconds before the carrier gets there...
 LEAD_SHARE = 0.5  # ...on this share of the runs that have one
+SHOESTRING = 0.35  # the share of chase-downs ended by a dive at the ankles (a fill)
 DIVE_BREAKUP = 0.4  # the share of starred breakups made laid out (a fill)
 TOE_TAP = 1.0  # yards after a catch that ends out of bounds: caught at the line
 TOE_IN = 1.0  # yards inside the sideline a toe tap is caught
@@ -725,7 +726,15 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
 
             closes = (CHASE_TRAIL + pace * CHASE_BURST) / CHASE_BURST <= CHASE_MAX
             if behind and closes and speed_of[chaser] >= pace:
-                feats.append(Burst(by=chaser, start=round(t - CHASE_BURST, 2), end=round(t, 2)))
+                dives = rng.random() < SHOESTRING
+                feats.append(
+                    Burst(
+                        by=chaser,
+                        start=round(t - CHASE_BURST, 2),
+                        end=round(t, 2),
+                        shoestring=dives,
+                    )
+                )
         chased = any(f.by == chaser for f in feats) if chaser else False
         if run >= BURST_RUN and t - start_t >= BURST_AFTER * 2 and not chased:
             # A long gain: somewhere along it he finds another gear (a feat).

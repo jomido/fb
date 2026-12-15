@@ -126,7 +126,7 @@ describe('the beats are where and when the record says', () => {
       const tick = tickOf(tackle.t);
       const p = trackOf(s, tackle.by[0]!).poses[tick]!;
       expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1]), c.id).toBeLessThan(1.2);
-      expect(p.state).toBe('tackle');
+      expect(['tackle', 'diveTackle']).toContain(p.state); // or at his ankles
     }
   });
 

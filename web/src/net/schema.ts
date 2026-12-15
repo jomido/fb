@@ -206,7 +206,8 @@ export interface components {
         /**
          * Burst
          * @description A feat: `by` runs flat out, quicker than before and after, from `start` to `end`
-         *     (seconds). It shapes his pace between beats, never where or when they land.
+         *     (seconds). It shapes his pace between beats, never where or when they land. A chase-down
+         *     may end in a `shoestring` tackle: he dives at the carrier's ankles (a fill).
          */
         Burst: {
             /** By */
@@ -218,6 +219,11 @@ export interface components {
              * @enum {string}
              */
             kind: "burst";
+            /**
+             * Shoestring
+             * @default false
+             */
+            shoestring: boolean;
             /** Start */
             start: number;
         };

@@ -166,8 +166,16 @@ const DEFENSE_SLOTS = DEFENSE.base().map((p) => p.slot);
 // ---- the calls -------------------------------------------------------------------
 
 /** The inside zone run down from behind, the free safety's chase; got by the SS on the way. */
-/** `on`: the carrier's evasion of the strong safety on the way, or a lead block. */
-const runDown = (id: string, title: string, on: Evasion['kind'] | LeadBlock): PlayCall =>
+/**
+ * `on`: the carrier's evasion of the strong safety on the way, or a lead block; with
+ * `shoestring`, the free safety's chase-down ends at his ankles.
+ */
+const runDown = (
+  id: string,
+  title: string,
+  on: Evasion['kind'] | LeadBlock,
+  shoestring = false,
+): PlayCall =>
   call(id, title, {
     formation: 'singleback',
     front: 'nickel',
@@ -198,7 +206,7 @@ const runDown = (id: string, title: string, on: Evasion['kind'] | LeadBlock): Pl
     feats: [
       { kind: 'pancake', by: 'RG' },
       typeof on === 'string' ? { kind: on, by: 'RB', on: 'SS', t: 2.9 } : on,
-      { kind: 'burst', by: 'FS', start: 4.6, end: 5.6 },
+      { kind: 'burst', by: 'FS', start: 4.6, end: 5.6, shoestring },
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by'],
   });
@@ -344,6 +352,12 @@ export const EXAMPLES: readonly PlayCall[] = [
     'run-down',
     'Inside zone, 26 yards: a stiff arm, then run down from behind by the free safety',
     'stiffArm',
+  ),
+  runDown(
+    'run-shoestring',
+    'Inside zone, 26 yards: the free safety runs him down and dives at his ankles',
+    'stiffArm',
+    true,
   ),
   runDown('run-spin', 'Inside zone, 26 yards: a spin past the strong safety', 'spin'),
   runDown('run-juke', 'Inside zone, 26 yards: the strong safety dives and misses', 'juke'),

@@ -145,7 +145,7 @@
         "type": "object"
       },
       "Burst": {
-        "description": "A feat: `by` runs flat out, quicker than before and after, from `start` to `end`\n(seconds). It shapes his pace between beats, never where or when they land.",
+        "description": "A feat: `by` runs flat out, quicker than before and after, from `start` to `end`\n(seconds). It shapes his pace between beats, never where or when they land. A chase-down\nmay end in a `shoestring` tackle: he dives at the carrier's ankles (a fill).",
         "properties": {
           "by": {
             "title": "By",
@@ -160,6 +160,11 @@
             "default": "burst",
             "title": "Kind",
             "type": "string"
+          },
+          "shoestring": {
+            "default": false,
+            "title": "Shoestring",
+            "type": "boolean"
           },
           "start": {
             "title": "Start",

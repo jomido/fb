@@ -340,8 +340,8 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
       edge, or hold the camera a beat?)
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, ~~broken tackle~~, diving
       and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
-      ~~diving breakup~~, ~~a leaping interception~~, a shoestring tackle, a
-      swim or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
+      ~~diving breakup~~, ~~a leaping interception~~, ~~a shoestring tackle~~, a
+      ~~swim~~ or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
       over the goal line, ~~a lead block in space~~
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
@@ -1020,3 +1020,13 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
   and down, gets up and chases; the blocker follows the play. stopAt (the
   interception fix's cut) is shared. Star LEAD BLOCK when his man is down.
   2023: 863 lead blocks; clean 95.0%. Lab: run-lead. Build v29.
+- 2026-12-14: the shoestring tackle, as how a chase-down ends, under its
+  one star (no second star on a man already starred): `Burst.shoestring`
+  on 35% of chase-downs (a fill); the tackler leaves his feet 16 ticks
+  before the tackle (diveTackle) and stays down till the whistle; star
+  SHOESTRING TACKLE in place of CHASE-DOWN. fb audit counts them apart.
+  2023: 1506 shoestring, 2839 chase-downs; clean 95.0%. Lab:
+  run-shoestring. Build v30. The swim past a blocker was already drawn:
+  a rusher who wins does it (rushMove), under the sack's star; struck.
+  Open: a chase-down's tackler meets him from his own side (his hit spot
+  leans toward where he lined up), not squarely from behind.

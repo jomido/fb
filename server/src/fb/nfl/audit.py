@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from fb.nfl import build, capture, evidence, transform
-from fb.nfl.call import Tackle, problems
+from fb.nfl.call import Burst, Tackle, problems
 from fb.nfl.models import CatalogGame, Franchise, RosterEntry
 from fb.nfl.plan import Planned
 from fb.nfl.tendencies import Counts
@@ -89,7 +89,13 @@ def count_downs(
         call = planned.done.call
         tacklers = {s for b in call.beats if isinstance(b, Tackle) for s in b.by}
         downs.feats.update(
-            f.kind if f.kind != "burst" else "chase-down" if f.by in tacklers else "breakaway"
+            f.kind
+            if not isinstance(f, Burst)
+            else "breakaway"
+            if f.by not in tacklers
+            else "shoestring"
+            if f.shoestring
+            else "chase-down"
             for f in call.feats
         )
         found = set(map(kind, planned.done.notes)) | {

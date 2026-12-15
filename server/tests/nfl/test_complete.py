@@ -160,6 +160,17 @@ def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts()
     [burst] = bursts(long)
     assert burst.by == tackle.by[0] == slot_of(RUN, "fs")
     assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
+    # Some chase-downs end in a dive at his ankles: a fill.
+    chase = partial(
+        beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=25, lane="right")),
+        players=ALL_22, dropback=False, gap="tackle", length=6.5,
+    )  # fmt: skip
+    dives = set()
+    for n in range(20):
+        call = done(chase, seed=f"game:{n}")
+        by = next(b for b in call.beats if isinstance(b, Tackle)).by[0]
+        dives |= {b.shoestring for b in bursts(call) if b.by == by}
+    assert dives == {True, False}
 
 
 def test_a_short_run_past_a_linebacker_is_run_down_but_not_one_a_safety_meets() -> None:

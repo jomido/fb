@@ -284,6 +284,8 @@ const LEAD_PACE = 0.8;
 const LEAD_LATE = 90;
 /** ...and he drives the man off the carrier's way for this many, and down. */
 const LEAD_DRIVE = 24;
+/** A shoestring tackle: he leaves his feet this many ticks before the tackle (crouch, flight). */
+const SHOESTRING_DIVE = 16;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
 const DIVE_LEAD = 18;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
@@ -1886,6 +1888,25 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       man.legs.push({ end: ticks });
     }
 
+    // A shoestring tackle (a feat): the chase-down ends with him laid out at the ankles.
+    for (const f of call.feats ?? []) {
+      if (f.kind !== 'burst' || !f.shoestring || end?.kind !== 'tackle' || endTick === null)
+        continue;
+      if (end.by[0] !== f.by) continue;
+      const plan = planOf(f.by);
+      const dive = endTick - SHOESTRING_DIVE;
+      const laid = dive + durationOf('diveTackle', alignOf(f.by).build);
+      plan.acts.push(
+        { from: dive, to: laid, state: 'diveTackle', since: dive },
+        { from: laid, to: whistle + 50, state: 'down' },
+        {
+          from: whistle + 50,
+          to: whistle + 50 + durationOf('getUp', alignOf(f.by).build),
+          state: 'getUp',
+        },
+      );
+    }
+
     // Got by (a feat): the man meets the carrier on his way, misses him, goes down or
     // stumbles on past, gets up and chases on.
     for (const f of call.feats ?? []) {
@@ -2325,7 +2346,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (f.kind === 'burst') {
         const chase = call.beats.some((b) => b.kind === 'tackle' && b.by[0] === f.by);
         const span = { from: tickOf(f.start), to: tickOf(f.end) };
-        return [{ kind: f.kind, label: featLabel(f.kind, chase), by: f.by, ...span }];
+        const label = featLabel(f.kind, chase, chase && f.shoestring === true);
+        return [{ kind: f.kind, label, by: f.by, ...span }];
       }
       // A knockdown or a lead block lands when his man is down: the one he blocks, or the
       // passer.
