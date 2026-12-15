@@ -137,6 +137,23 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
 
+def test_a_fumbled_snap_is_off_the_quarterback_s_hands_then_fallen_on() -> None:
+    # The record calls it an aborted run, and often a lateral recovery.
+    snap = {"aborted_play": 1.0, "fumble": 1.0, "rusher_player_id": QB, "yards_gained": 0.0,
+            "fumbled_1_player_id": QB, "lateral_recovery": 1.0}  # fmt: skip
+    kept = of(**snap, fumble_recovery_1_player_id=QB)
+    assert kinds(kept) == ["muff", "fumble"] and kept.beats[0].who == [QB]
+    assert kept.beats[1].who == [QB] and not kept.beats[1].how and kept.dropback is False
+    lost = of(**snap, fumble_lost=1.0, fumble_recovery_1_player_id=DE)
+    assert kinds(lost) == ["muff", "fumble"] and lost.beats[1].how == "lost"
+    # A handoff gone wrong, one out of bounds, or carried on with, waits.
+    handed = row(**snap | {"rusher_player_id": RB}, fumble_recovery_1_player_id=RB)
+    assert partial(handed, ROSTER) == Skip("fumble")
+    out = row(**snap, fumble_out_of_bounds=1.0)
+    on = row(**snap, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=6.0)
+    assert all(isinstance(partial(r, ROSTER), Skip) for r in (out, on))
+
+
 def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
     run = {"rusher_player_id": RB, "yards_gained": 4.0, "fumble": 1.0, "fumbled_1_player_id": RB,
            "forced_fumble_player_1_player_id": LB, "solo_tackle_1_player_id": CB}  # fmt: skip

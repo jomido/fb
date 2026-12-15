@@ -312,6 +312,26 @@ def _unreturned(row: Row, p: Play) -> DeadHow | Literal["fairCatch"] | None:
 Loose = Literal["recovered", "outOfBounds", "lost", "returned"]
 
 
+def _fumbled_snap(row: Row, p: Play) -> bool:
+    """A snap that never became a play (the record's `aborted_play`, a run): off the hands of
+    whoever took it, nobody forcing it, fallen on near where it came loose (one rolling out
+    of bounds, from the middle of the field, waits).
+    Whether it was the quarterback's snap (and not a handoff gone wrong) needs positions:
+    `partial` decides."""
+    return bool(
+        p.play_type == "run"
+        and row.get("aborted_play")
+        and p.fumble
+        and not p.touchdown
+        and not row.get("forced_fumble_player_1_player_id")
+        and not row.get("fumbled_2_player_id")
+        and not row.get("fumble_recovery_2_player_id")
+        and not row.get("fumble_out_of_bounds")
+        and _ids(row, "fumble_recovery_1")
+        and abs(float(row.get("fumble_recovery_1_yards") or 0)) <= MOVED
+    )
+
+
 def _muffed(row: Row, p: Play) -> bool:
     """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, and
     it was neither run back nor fair caught (one he picks up and is tackled with waits)."""
@@ -334,6 +354,8 @@ def _loose(row: Row, p: Play) -> Loose | None:
     for any other (a second fumble, a lateral, the offense running on with it, a muff...).
     On a kick, a returner's fumble forced on his return, or a punt muffed (`_muffed`), `lost`
     to the kicking team; a muff picked up and run on waits."""
+    if _fumbled_snap(row, p):
+        return "lost" if row.get("fumble_lost") else "recovered"
     kick = p.play_type in ("punt", "kickoff")
     returner = _ids(row, "punt_returner" if p.play_type == "punt" else "kickoff_returner")
     forced = bool(row.get("forced_fumble_player_1_player_id"))
@@ -403,7 +425,7 @@ def _skip(row: Row, p: Play) -> Skip | None:
         )
     if p.fumble and _loose(row, p) is None:
         return Skip("fumble lost" if row.get("fumble_lost") else "fumble")
-    if any(row.get(k) for k in row if k.startswith("lateral_")):
+    if any(row.get(k) for k in row if k.startswith("lateral_")) and not _fumbled_snap(row, p):
         return Skip("lateral")
     return None
 
@@ -485,6 +507,16 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
     elif p.qb_spike:
         beats.append(PartialBeat(kind="spike"))
+    elif _fumbled_snap(row, p):  # the quarterback's, off his hands (or the center's snap)
+        dropback = False
+        fumbler = _ids(row, "fumbled_1")
+        if (
+            not rusher
+            or pos.get(rusher[0]) != "QB"
+            or (fumbler != rusher and GROUPS.get(str(pos.get(fumbler[0]))) != "OL")
+        ):  # a handoff or pitch gone wrong, or not a quarterback's snap: later
+            return Skip("fumble lost" if row.get("fumble_lost") else "fumble")
+        beats.append(PartialBeat(kind="muff", who=rusher))
     elif p.play_type == "run" and not p.qb_scramble:
         dropback = False
         if rusher and pos.get(rusher[0]) != "QB":

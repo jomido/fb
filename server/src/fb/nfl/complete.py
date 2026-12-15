@@ -87,6 +87,7 @@ from fb.nfl.call import (
     Unit,
     Zone,
 )
+from fb.nfl.call import Spot as call_spot
 from fb.nfl.formations import (
     KICK_SPOT,
     PUNT_SPOT,
@@ -187,6 +188,10 @@ FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has 
 FUMBLE_PACE = 0.85  # the share of top speed a teammate gets to it at (choreo.ts recover)
 MUFF_BOUNCE = (2.0, 5.0)  # yards a muffed punt bounces off the returner
 MUFF_JOG = 0.6  # the share of his top speed a punt rusher heads back at (choreo.ts)
+SNAP_SPEED = 14.0  # ball.ts FLIGHTS.snap: a shotgun snap
+TAKE_SNAP = 8  # ticks under center from the snap to the ball in his hands (choreo.ts takeSnap)
+SNAP_BOUNCE = (1.0, 3.0)  # yards a fumbled snap rolls off him, back from the line
+SNAP_SCRAMBLE = 3.0  # seconds a scramble for a fumbled snap lasts at most
 KICK_SCRAMBLE = 3.0  # seconds a scramble for a kick returner's fumble lasts at most
 FUMBLE_WHISTLE = 0.2  # seconds from a fumble fallen on to the whistle (choreo.ts, 12 ticks)
 KICK_CLOSE = 5.0  # yards off a kick return's end its tackler is when it comes loose (a guess)
@@ -543,7 +548,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     if p.concept in KICKS:
         return complete_kick(p, seed, spot)
     if _beat(p, "muff"):
-        return complete_muff(p, styles, seed, spot)
+        if p.concept == "punt":
+            return complete_muff(p, styles, seed, spot)
+        return complete_fumbled_snap(p, styles, seed, spot)
     if _beat(p, "fumble"):
         return complete_fumble(p, styles, seed, spot)
     if p.concept == "punt":
@@ -1993,6 +2000,83 @@ def complete_muff(p: PartialCall, styles: Styles, seed: str, spot: float | None)
     return Completed(call=call, people=done.people, notes=notes)
 
 
+def complete_fumbled_snap(
+    p: PartialCall, styles: Styles, seed: str, spot: float | None
+) -> Completed:
+    """A snap off the quarterback's hands: the down completed as if he kept it and went down
+    where he stood (his line and the defense set and away as on any run), then cut at the
+    snap reaching him (in the shotgun, its flight; under center, TAKE_SNAP): it rolls
+    SNAP_BOUNCE back off him and is fallen on by
+    the man the record names (else the quarterback, or lost, the defender nearest it), timed
+    from his spot at the snap; the record's time after the snap is the scramble, up to
+    SNAP_SCRAMBLE."""
+    muffed, loose = _beat(p, "muff"), _beat(p, "fumble")
+    assert muffed is not None and loose is not None
+    plain = p.model_copy(
+        update={
+            "beats": [
+                PartialBeat(kind="tackle", at=call_spot(x=0.0)) if b is muffed else b
+                for b in p.beats
+                if b is not loose
+            ],
+            "concept": None,
+            "length": None,
+        }
+    )
+    done = complete(plain, styles, seed, spot)
+    call, notes = done.call, done.notes
+    qb = next(a for a in call.offense.players if a.slot == "QB")
+    gun = qb.stance == "shotgun"
+    got = (flight_ticks(SNAP_SPEED, (0.0, 0.0), qb.at) if gun else TAKE_SNAP) / HZ
+    rng = rng_for(f"{seed}:snap")
+    hash_ = call.situation.hash
+    lo, hi = -(room(-1, hash_) - 1.0), room(1, hash_) - 1.0
+    x, y = qb.at
+    way, r = rng.uniform(0.6 * math.pi, 1.4 * math.pi), rng.uniform(*SNAP_BOUNCE)
+    ly = y + r * math.sin(way)  # back off him, away from the line
+    lands = (x + r * math.cos(way), ly if lo <= ly <= hi else y - r * math.sin(way))
+    bounce = flight_ticks(LOOSE_SPEED, qb.at, lands) / HZ
+    slot_of = {who: slot for slot, who in done.people.items()}
+    facts = [f for f in call.facts if not f.startswith("beats.tackle")]
+    facts.append("beats.muff")
+    named = slot_of.get(loose.who[0]) if loose.who else None
+    nearest = min(call.defense.players, key=lambda d: dist(d.at, lands)).slot
+    by = named or (nearest if loose.how == "lost" else "QB")
+    if named:
+        facts.append("beats.fumble.by")
+    else:
+        did = "the nearest defender did" if loose.how == "lost" else "the quarterback did"
+        notes.append(f"whoever fell on the snap is not on the field: {did}")
+    wait = bounce + FUMBLE_DIVE
+    if by != "QB":
+        a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == by)
+        there = _at_the_hit(call, by, Tackle(t=got, by=[], at=qb.at))
+        speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
+        wait = max(wait, dist(there, lands) / speed + FUMBLE_DIVE)
+    after = wait
+    if p.length is not None:
+        after = min(SNAP_SCRAMBLE, max(wait, p.length - FUMBLE_WHISTLE - got))
+        if wait > after + 1 / HZ:
+            notes.append(f"the snap is fallen on {wait:.1f}s after it; the record has {after:.1f}s")
+        elif got + after + FUMBLE_WHISTLE < p.length - 1 / HZ:
+            notes.append(
+                f"the snap is fallen on at {got + after:.1f}s; "
+                f"the record has {p.length - FUMBLE_WHISTLE:.1f}s"
+            )
+    t = got + max(wait, after)
+    # Nothing of the run he never made: only what came before the snap (a foul) stays.
+    beats: list[Beat] = [b for b in call.beats if isinstance(b, Foul)]
+    beats += [
+        Muff(t=round(got, 2), by="QB", at=qb.at),
+        Fumble(t=round(t, 2), lands=r2(lands), by=by),
+    ]
+    facts.append("beats.fumble")
+    call = call.model_copy(
+        update={"beats": beats, "facts": sorted(set(facts)), "title": title(p, "run")}
+    )
+    return Completed(call=call, people=done.people, notes=notes)
+
+
 def complete_kickoff(p: PartialCall, seed: str) -> Completed:
     """A kickoff, from the kicking team's side: five a side and the kicker against the
     return (formations.py), the kick off the tee down the field to where the record says it
@@ -2198,6 +2282,10 @@ def title(p: PartialCall, concept: str) -> str:
     foul = _beat(p, "foul")
     attempt = _beat(p, "attempt")
     kickoff_ = _beat(p, "kickoff")
+    loose = _beat(p, "fumble")
+    loose_how = "out of bounds" if loose and loose.how == "outOfBounds" else (
+        "lost" if loose and loose.how == "lost" else "kept"
+    )  # fmt: skip
     if kickoff_ is not None:
         dead = _beat(p, "dead")
         if _beat(p, "fielded"):
@@ -2225,16 +2313,14 @@ def title(p: PartialCall, concept: str) -> str:
             )
             return f"punt return: {how}{back}"
         if _beat(p, "muff"):
-            loose = _beat(p, "fumble")
-            how = "out of bounds" if loose and loose.how == "outOfBounds" else (
-                "lost" if loose and loose.how == "lost" else "kept"
-            )  # fmt: skip
-            return f"punt: muffed, {how}"
+            return f"punt: muffed, {loose_how}"
         how = "fair catch" if _beat(p, "fairCatch") else {
             "downed": "downed", "outOfBounds": "out of bounds", "touchback": "touchback",
         }[dead.how if dead and dead.how else "downed"]  # fmt: skip
         x = kicked.at.x if kicked.at and kicked.at.x is not None else None
         return f"punt: {how}" + (f", {x:.0f} yd" if x is not None else "")
+    if _beat(p, "muff"):
+        return f"fumbled snap: {loose_how}"
     if attempt is not None:
         how = {
             "good": "good", "wide": "no good, wide", "upright": "no good, off the upright",

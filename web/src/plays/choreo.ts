@@ -709,7 +709,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const bootFlight: FlightKind = punted ? 'punt' : fair ? 'skyKick' : 'kickoff';
   const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
-  /** A kick off the returner's hands as it comes down: a fumble follows, from there. */
+  /** A kick off the returner's hands as it comes down, or a snap off the quarterback's: a
+   * fumble follows, from there. */
   const muff = beatOf(call, 'muff');
   const punter = punted ? alignOf(punted.by) : undefined;
   const puntHands: Point = punter ? add(punter.at, [0.5, 0]) : PUNTER_AT;
@@ -749,6 +750,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             : scramble && qb
               ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
               : null;
+  /** A snap off his hands: the run he never made is set up, then cut there. */
+  const snapMuff = muff !== undefined && !boot;
   // A muff is when the boot comes down, as its flight has it.
   const endTick = muff && bootDown !== null ? bootDown : end && 't' in end ? tickOf(end.t) : null;
   /** How a punt return ends. */
@@ -865,7 +868,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     const s = SET;
     const throwing = pass !== undefined;
     // A designed QB run is drawn as a quick scramble: everyone plays it as a run.
-    const running = handoff !== undefined || (scramble !== undefined && !pass && scramble.t < 1);
+    const running =
+      handoff !== undefined || snapMuff || (scramble !== undefined && !pass && scramble.t < 1);
     const possession = carrier?.from ?? endTick ?? whistle;
 
     // Who blocks whom, both ways round.
@@ -1394,7 +1398,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       if (shotgun) plan.acts.push({ from: s, to: got, state: 'shotgun' });
       else plan.acts.push({ from: s, to: s + 8, state: 'takeSnap', frame: 0 });
       const after = shotgun ? got : s + 8;
-      if (kneel) {
+      if (snapMuff && endTick !== null) {
+        // Where he took it, till it is off his hands (the loose ball takes him from there).
+        plan.legs.push({ end: endTick });
+      } else if (kneel) {
         const k = tickOf(kneel.t);
         plan.legs.push({ end: k });
         plan.acts.push({ from: after, to: k, state: 'takeSnap', since: s });
@@ -1943,7 +1950,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       } else if (job.kind === 'read') {
         const step: Point = add(a.at, running ? [-0.8, 0] : [3, 0]);
         const qbAt = qb ? ref(plan, qb.slot) : () => null;
-        plan.legs.push({ end: Math.min(jobEnd, s + 40), to: step, face: { toward: qbAt } });
+        // Cut short (the ball loose at the snap), as far as he gets.
+        const stepEnd = Math.min(jobEnd, s + 40);
+        const part = lerp(a.at, step, Math.max(0, Math.min(1, (stepEnd - s) / 40)));
+        plan.legs.push({ end: stepEnd, to: part, face: { toward: qbAt } });
         plan.legs.push({ end: jobEnd, face: { toward: qbAt } });
       } else if (job.kind === 'rush') {
         if (running || !qb) plan.legs.push({ end: jobEnd, to: add(a.at, [-1.2, 0]), face: 'W' });
@@ -2812,15 +2822,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     let go = want;
     if (leg) {
       const start = plan.legs[i - 1]?.end ?? 0;
-      const from = i === 0 ? plan.start : plan.legs[i - 1]!.to;
+      // From where the legs before left him (a leg that stands keeps him where he was).
+      const from = plan.legs.slice(0, i).findLast((l) => l.to)?.to ?? plan.start;
       const part = leg.to
-        ? from
-          ? {
-              ...leg,
-              end: want,
-              to: lerp(from, leg.to, (want - start) / Math.max(1, leg.end - start)),
-            }
-          : leg
+        ? {
+            ...leg,
+            end: want,
+            to: lerp(from, leg.to, (want - start) / Math.max(1, leg.end - start)),
+          }
         : { ...leg, end: want };
       go = part.end;
       plan.legs.splice(i, plan.legs.length - i, part);
@@ -3067,19 +3076,31 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       };
     }
     /**
-     * The i'th man's spot round the ball from `go`: all the way round (a golden angle apart),
-     * closing in by `until`, working round the pile, clear of the men down where he was hit.
+     * The i'th man's spot round the ball from `go`: on the side he comes from (`from`), spread
+     * within 60 degrees of it by a golden angle, closing in by `until`, working round the
+     * pile, clear of the men down where he was hit (further round, never through the pile).
      */
     const round =
-      (i: number, go: number, until: number): At =>
+      (i: number, go: number, until: number, from: Point): At =>
       (t) => {
         const r = PILE_RING + (i % 3) * 0.9;
         const turn = (i % 2 ? 1 : -1) * PILE_TURN;
         const k = Math.max(0, Math.min(1, (t - go) / Math.max(1, until - go)));
-        const [rr, a] = [Math.max(PILE_RING, r - PILE_CLOSE * k), i * 2.4 + (turn * (t - go)) / HZ];
-        const at = add(f.lands, [rr * Math.cos(a), rr * Math.sin(a)]);
-        return dist(at, hitAt) >= FUMBLE_CLEAR ? at : sub(scale(f.lands, 2), at);
+        const rr = Math.max(PILE_RING, r - PILE_CLOSE * k);
+        const side = Math.atan2(from[1] - f.lands[1], from[0] - f.lands[0]);
+        const a = side + (((i * 2.4) % Math.PI) - Math.PI / 2) + (turn * (t - go)) / HZ;
+        const spot = (b: number): Point => add(f.lands, [rr * Math.cos(b), rr * Math.sin(b)]);
+        const away = sign(
+          Math.sin(a - Math.atan2(hitAt[1] - f.lands[1], hitAt[0] - f.lands[0])) || 1,
+        );
+        for (let n = 0; n < 4; n++) {
+          const at = spot(a + away * n * 0.6);
+          if (dist(at, hitAt) >= FUMBLE_CLEAR) return at;
+        }
+        return sub(scale(f.lands, 2), spot(a));
       };
+    /** Where his plan has him as he goes (a guess, as the recoverer's aim). */
+    const came = (plan: Plan): Point => plan.legs.findLast((l) => l.to)?.to ?? plan.start;
     players.forEach((p, i) => {
       if (p.slot === f.by || (p.slot === carrierId && !runBack)) return;
       const plan = planOf(p.slot);
@@ -3106,14 +3127,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           f.by,
           runBack,
           backTick,
-          round(i, go, fumbleHeld ?? backTick),
+          round(i, go, fumbleHeld ?? backTick, came(plan)),
         );
         return;
       }
       plan.legs.push(
         {
           end: whistle,
-          follow: { at: round(i, go, whistle), speed: topOf(p.slot) * 0.85, near: 0 },
+          follow: { at: round(i, go, whistle, came(plan)), speed: topOf(p.slot) * 0.85, near: 0 },
         },
         { end: ticks },
       );

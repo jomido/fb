@@ -46,6 +46,7 @@ from fb.nfl.complete import (
     HASH,
     KICK_SCRAMBLE,
     POST,
+    SNAP_SCRAMBLE,
     SPEED,
     Styles,
     complete,
@@ -819,6 +820,35 @@ def test_a_muffed_punt_comes_off_his_hands_and_is_fallen_on() -> None:
         assert length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
         word = {None: "kept", "lost": "lost", "outOfBounds": "out of bounds"}[how]
         assert call.title == f"punt: muffed, {word}"
+
+
+def test_a_fumbled_snap_rolls_back_off_him_and_is_fallen_on() -> None:
+    for gun in (True, False):
+        for how, who in ((None, []), ("lost", []), ("lost", ["mlb"])):
+            muff = beat("muff", who=["qb"])
+            p = partial(muff, beat("fumble", who=who, how=how), length=3.5, players=ALL_22,
+                        look=Look(formation="shotgun" if gun else "under center"))  # fmt: skip
+            call = done(p)
+            assert [b.kind for b in call.beats] == ["muff", "fumble"]
+            muffed = next(b for b in call.beats if isinstance(b, Muff))
+            loose = next(b for b in call.beats if isinstance(b, Fumble))
+            qb = next(a for a in call.offense.players if a.slot == "QB")
+            assert muffed.by == "QB" and muffed.at == qb.at
+            # In the shotgun the snap's flight; under center as he takes it.
+            want = round(5 / 14 * 60) / 60 if gun else 8 / 60
+            assert muffed.t == pytest.approx(want, abs=0.02)
+            assert 1.0 <= math.dist(loose.lands, qb.at) <= 3.0 + 1e-6
+            assert loose.lands[0] < qb.at[0]  # back, away from the line
+            if how is None:
+                assert loose.by == "QB"
+            elif who:
+                assert loose.by == slot_of(p, "mlb")
+            else:
+                assert loose.by in {a.slot for a in call.defense.players}
+            assert loose.t - muffed.t <= SNAP_SCRAMBLE + 0.01
+            assert length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
+            word = "kept" if how is None else "lost"
+            assert call.title == f"fumbled snap: {word}"
 
 
 def kicked_off(*after: PartialBeat, x: float | None = 65.0, **over: Any) -> PartialCall:

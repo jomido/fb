@@ -862,6 +862,26 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     facts: ['beats.tackle.at', 'beats.tackle.by', 'beats.fumble.by'],
   }),
+  // Under center he has it 8 ticks after the snap (takeSnap): off his hands there, it rolls
+  // back, and a tackle through the line falls on it.
+  call('fumble-snap', 'Fumbled snap: off his hands, the defense falls on it', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'block' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'muff', t: 0.13, by: 'QB', at: [-1.2, 0] },
+      { kind: 'fumble', t: 2.2, lands: [-3, -1], by: 'DT1' },
+    ],
+    facts: ['beats.muff', 'beats.fumble.by'],
+  }),
   call('fumble-return', 'Inside zone: it comes out, the will linebacker runs it back 11 yards', {
     formation: 'singleback',
     front: 'nickel',

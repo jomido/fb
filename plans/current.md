@@ -401,7 +401,10 @@ its own formation, beats and poses:
 - [x] Fumbles returned (2026-12-15: build v38)
 - [x] Kick returners stripped on the return (2026-12-15: build v39)
 - [x] Muffed punts (2026-12-15: build v40)
-- [ ] Muffed kickoffs, and muffs picked up and run on or tackled
+- [x] Fumbled snaps (2026-12-15: build v41)
+- [ ] Punt muffs picked up and tackled (15 in 2023); handoffs and pitches
+      fumbled at the exchange; punt-formation snaps (kickoffs had no muffs
+      in 2023)
 
 ## Progress log
 
@@ -1243,3 +1246,23 @@ its own formation, beats and poses:
   the rules. 2023: 45,740 downs drawn (99.4%), clean 94.2%. Lab:
   punt-muff. Contract gains a muff lost and a muff kept by a teammate.
   Build v40.
+- 2026-12-15: fumbled snaps. Most of 2023's laterals (71 of 82) were
+  not: the record flags a fumbled snap `aborted_play` and often
+  `lateral_recovery`. Evidence (`_fumbled_snap`): an aborted run, the
+  quarterback the rusher, fumbled by him or a lineman, nobody forcing it,
+  fallen on within MOVED: a `muff` by him (now any ball off a man's
+  hands as it reaches him), then the fumble kept or lost; out of bounds,
+  run on, or a handoff or pitch gone wrong waits. Completion
+  (`complete_fumbled_snap`): the down set up as a run, cut at the snap
+  reaching him (the shotgun flight, or TAKE_SNAP); it rolls SNAP_BOUNCE
+  back off him and is fallen on by the record's man, else the quarterback
+  (kept) or the defender nearest it (lost); the scramble up to
+  SNAP_SCRAMBLE. Client: a fumbled snap is a run; the quarterback stands
+  where he took it; a read step cut short goes only as far as the time
+  allows; `leaveAt` cuts a leg after one that stands (a receiver walking
+  a decoy route kept walking it); the pile's ring sits on the side each
+  man comes from, so none runs through it. Sweep: all 77 drawn within the
+  rules; earlier fumble sweeps no worse (kept 6 failing to 1, all
+  pre-existing). 2023: 45,809 downs drawn (99.6%), clean 94.1%. Lab:
+  fumble-snap. Contract gains a fumbled snap lost and one kept by a
+  teammate. Build v41.
