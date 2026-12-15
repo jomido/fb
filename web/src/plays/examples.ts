@@ -313,7 +313,8 @@ const KICK_BLOCKS: Readonly<Record<string, string>> = {
 
 /**
  * A kick at the posts from `yardline`, on `hash`: it reaches `at` (where it passes the end line,
- * meets the post, or comes down) and ends as `result` says.
+ * meets the post, or comes down) and ends as `result` says; or, given `blocked`, it never gets
+ * there: those beats stand in for the attempt.
  */
 const kick = (
   id: string,
@@ -323,6 +324,7 @@ const kick = (
   hash: number,
   result: KickResult,
   at: Point,
+  blocked?: Beat[],
 ): PlayCall => {
   const jobs: Jobs = {
     ...Object.fromEntries(
@@ -350,8 +352,10 @@ const kick = (
     },
     concept,
     assignments: jobs,
-    beats: [{ kind: 'attempt', t: 1.3, by: 'K', result, at }],
-    facts: ['beats.attempt.result', 'situation.yardline'],
+    beats: blocked ?? [{ kind: 'attempt', t: 1.3, by: 'K', result, at }],
+    facts: blocked
+      ? ['beats.blocked', 'situation.yardline']
+      : ['beats.attempt.result', 'situation.yardline'],
   };
 };
 
@@ -1020,6 +1024,21 @@ export const EXAMPLES: readonly PlayCall[] = [
     [37, 3.9],
   ),
   kick('kick-wide', 'Extra point: no good, wide right', 'extra point', 85, 0, 'wide', [25, 4.5]),
+  // Blocked: the free edge gets a hand on it just off the foot; it drops behind the line and
+  // he falls on it.
+  kick(
+    'kick-blocked',
+    'Field goal: blocked, fallen on',
+    'field goal',
+    70,
+    0,
+    'good',
+    [0, 0],
+    [
+      { kind: 'blocked', t: 1.48, by: 'EDGE2', at: [-5.24, 0.96] },
+      { kind: 'fumble', t: 3.2, lands: [-8.5, 1.8], by: 'EDGE2' },
+    ],
+  ),
   kick(
     'kick-upright',
     'Field goal, 50 yards: no good, off the left upright',

@@ -292,6 +292,17 @@ class Muff(BaseModel):
     at: Point
 
 
+class Blocked(BaseModel):
+    """The kick (at the posts, or a punt) meets the hands of `by`, a rusher come free, at `at`
+    at `t`, just off the foot: a `fumble` follows (where it bounces, who falls on it). It
+    stands in for a kick at the posts' `attempt`; a punt's `at` is where it is blocked."""
+
+    kind: Literal["blocked"] = "blocked"
+    t: float
+    by: str
+    at: Point
+
+
 class Dead(BaseModel):
     """A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
     downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is
@@ -328,7 +339,7 @@ class Foul(BaseModel):
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
     | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Kickoff | Fielded | FairCatch
-    | Muff | Dead | Fumble | Foul,
+    | Muff | Blocked | Dead | Fumble | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -440,7 +451,7 @@ class PlayCall(BaseModel):
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
     "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "kickoff", "fielded",
-    "fairCatch", "muff", "dead", "fumble", "foul",
+    "fairCatch", "muff", "blocked", "dead", "fumble", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 
@@ -527,7 +538,7 @@ class PartialCall(BaseModel):
 
 ENDS = (
     "tackle", "outOfBounds", "touchdown", "incomplete", "sack", "kneel", "spike", "attempt",
-    "fairCatch", "muff", "dead",
+    "fairCatch", "muff", "blocked", "dead",
 )  # fmt: skip
 
 

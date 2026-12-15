@@ -37,6 +37,7 @@ export type FlightKind =
   | 'kickoff'
   | 'skyKick'
   | 'onside'
+  | 'blocked'
   | 'loose'
   | 'flag';
 
@@ -87,6 +88,8 @@ export const FLIGHTS: Readonly<Record<FlightKind, Flight>> = {
   skyKick: { title: 'sky kick', apex: 26, speed: 15, spin: 'tumble', from: 0, to: 1.5 },
   // Driven into the turf off the tee: a big hop, then rolling (complete.py ONSIDE_SPEED).
   onside: { title: 'onside kick', apex: 4, speed: 11, spin: 'tumble', from: 0, to: 0, hops: 3 },
+  // Low off the foot into a rusher's hands (complete.py BLOCKED_SPEED).
+  blocked: { title: 'kick blocked', apex: 0.4, speed: 19, spin: 'tumble', from: 0.3, to: 2.2 },
   loose: { title: 'loose ball', apex: 0.8, speed: 6, spin: 'tumble', from: 0.5, to: 0, hops: 3 },
   flag: { title: 'penalty flag', apex: 2, speed: 10, spin: 'flutter', from: 2, to: 0 },
 };

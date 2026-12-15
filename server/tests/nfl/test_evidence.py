@@ -121,6 +121,20 @@ def test_a_foul_on_a_play_that_counts_follows_it() -> None:
     assert p.beats[-1].dead is False and p.beats[-1].t is None
 
 
+def test_a_kick_blocked_and_fallen_on_is_the_block_then_a_lost_fumble() -> None:
+    fg = of(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked",
+            blocked_player_id=DE)  # fmt: skip
+    assert kinds(fg) == ["blocked", "fumble"]
+    assert fg.beats[0].who == [DE] and fg.beats[1].how == "lost"
+    xp = of(play_type="extra_point", play_type_nfl="XP_KICK", extra_point_result="blocked",
+            blocked_player_id=DE)  # fmt: skip
+    assert kinds(xp) == ["blocked", "fumble"]
+    punt = of(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0, punter_player_id=RB,
+              blocked_player_id=DE)  # fmt: skip
+    assert kinds(punt) == ["punt", "blocked", "fumble"]
+    assert punt.beats[0].who == [RB] and punt.beats[1].who == [DE]
+
+
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     back = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=50.0,
                own_kickoff_recovery=1.0)  # fmt: skip
@@ -132,6 +146,12 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     )
     blocked = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked")
     assert partial(blocked, ROSTER) == Skip("blocked kick")
+    run = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked",
+              blocked_player_id=DE, solo_tackle_1_player_id=RB)  # fmt: skip
+    assert partial(run, ROSTER) == Skip("blocked kick")  # run back: later
+    scored = row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0,
+                 blocked_player_id=DE, touchdown=1.0)  # fmt: skip
+    assert partial(scored, ROSTER) == Skip("blocked kick")
     never = row(play_type="extra_point", play_type_nfl="XP_KICK", extra_point_result=None)
     assert partial(never, ROSTER) == Skip("aborted kick")
     assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")

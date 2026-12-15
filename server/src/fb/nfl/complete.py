@@ -32,6 +32,7 @@ from fb.nfl.call import (
     Attempt,
     Beat,
     Block,
+    Blocked,
     BuildName,
     Burst,
     Catch,
@@ -198,6 +199,11 @@ ONSIDE_SPEED = 11.0  # ball.ts FLIGHTS.onside: along the ground, a big hop, roll
 ONSIDE_ACROSS = (6.0, 16.0)  # yards toward a sideline an onside kick goes (a fill)
 ONSIDE_SQUIB = 15.0  # yards: a short kick this long or more is a squib, straight on
 ONSIDE_SCRAMBLE = 3.0  # seconds a scramble for an onside kick lasts at most, once it is still
+FREE_IN = (2.2, 1.2)  # yards in front of the kick, and to his side, a free rusher goes for
+FREE_PACE = 0.95  # ...at this share of his top speed (choreo.ts planKick, planPunt)
+BLOCKED_SPEED = 19.0  # ball.ts FLIGHTS.blocked: low off the foot into his hands
+BLOCK_HANDS = 0.5  # yards in front of him his hands meet it
+BLOCK_BOUNCE = (2.0, 6.0)  # yards a blocked kick skids back toward the kicking team
 KICK_SCRAMBLE = 3.0  # seconds a scramble for a kick returner's fumble lasts at most
 FUMBLE_WHISTLE = 0.2  # seconds from a fumble fallen on to the whistle (choreo.ts, 12 ticks)
 KICK_CLOSE = 5.0  # yards off a kick return's end its tackler is when it comes loose (a guess)
@@ -557,6 +563,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if p.concept == "punt":
             return complete_muff(p, styles, seed, spot)
         return complete_fumbled_snap(p, styles, seed, spot)
+    if p.concept == "punt" and _beat(p, "blocked"):
+        return complete_punt(p, seed, spot)
     if p.concept == "kickoff" and _onside(p):
         return complete_onside(p, seed)
     if _beat(p, "fumble"):
@@ -1598,6 +1606,49 @@ def kick_situation(
     ), facts
 
 
+def _free_rush(a: Alignment, spot: Point, kick_t: float) -> Point:
+    """Where a rusher nobody blocks gets to as the kick goes (choreo.ts planKick, planPunt):
+    away 6 ticks after the snap for just in front of the kick, FREE_IN, at FREE_PACE of his
+    top speed, and up with his arms 6 ticks before it."""
+    want = (spot[0] + FREE_IN[0], spot[1] + (-1 if a.at[1] < 0 else 1) * FREE_IN[1])
+    most = (a.speed or SPEED.get(a.pos, 7.0)) * FREE_PACE * (ticks(kick_t) - 12) / HZ
+    return want if dist(a.at, want) <= most else point_along([a.at, want], most)
+
+
+def _block(
+    rng: random.Random, kick_from: Point, kick_t: float, blocker: Alignment,
+    defense: list[Alignment], hash_: float, length: float | None, notes: list[str],
+) -> tuple[Blocked, Fumble]:  # fmt: skip
+    """A kick blocked: off the foot at `kick_t` (low, BLOCKED_SPEED) into the hands of the
+    `blocker`, come free (`_free_rush`), BLOCK_HANDS in front of him; it skids back
+    BLOCK_BOUNCE toward the kicking team and is fallen on by the defender nearest it (the
+    record never says who), timed from his stance (the blocker, from where he blocked it) at
+    FUMBLE_PACE; the record's time after the block is the scramble, up to KICK_SCRAMBLE."""
+    free = _free_rush(blocker, kick_from, kick_t)
+    at = point_along([free, kick_from], BLOCK_HANDS)
+    hit = (ticks(kick_t) + flight_ticks(BLOCKED_SPEED, kick_from, at)) / HZ
+    lo, hi = -(room(-1, hash_) - 1.0), room(1, hash_) - 1.0
+    lands = (
+        at[0] - rng.uniform(*BLOCK_BOUNCE),
+        clamp(at[1] + rng.uniform(-3.0, 3.0), lo, hi),
+    )
+    there = {d.slot: free if d.slot == blocker.slot else d.at for d in defense}
+    by = min(there, key=lambda s: dist(there[s], lands))
+    a = next(d for d in defense if d.slot == by)
+    speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
+    bounce = flight_ticks(LOOSE_SPEED, at, lands) / HZ
+    wait = max(bounce, dist(there[by], lands) / speed) + FUMBLE_DIVE
+    after = wait
+    if length is not None:
+        after = min(KICK_SCRAMBLE, max(wait, length - FUMBLE_WHISTLE - hit))
+        if wait > after + 1 / HZ:
+            notes.append(
+                f"the block is fallen on {wait:.1f}s after it; the record has {after:.1f}s"
+            )
+    loose = Fumble(t=round(hit + max(wait, after), 2), lands=r2(lands), by=by)
+    return Blocked(t=round(hit, 2), by=blocker.slot, at=r2(at)), loose
+
+
 def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
     """A field goal or an extra point: the kick unit against the block unit (formations.py),
     the line holding up the rush, the holder and the kicker, and the ball to the posts as
@@ -1607,6 +1658,7 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
     situation, facts = kick_situation(p, rng, spot, p.concept == "extra point")
     yardline, hash_ = situation.yardline, situation.hash
     attempt = _beat(p, "attempt")
+    blocked = _beat(p, "blocked")
     if _beat(p, "foul"):
         notes.append("a foul on the kick is not drawn")
 
@@ -1615,15 +1667,21 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
     spots_d = field_goal_block(min(12.0, to_goal + 8.0))
     # The kicker, the holder (the punter, or else a QB) and the long snapper by name.
     kicker = attempt.who[0] if attempt and attempt.who else None
+    # A block: the man who made it comes free off an edge.
+    hand = blocked.who[0] if blocked and blocked.who else None
+    edge = rng.choice(("EDGE", "EDGE2")) if blocked else "EDGE"
     named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
-        ("K", "offense", lambda q: q[0] == kicker), ("H", "offense", lambda q: q[1] == "P"),
-        ("H", "offense", lambda q: q[1] == "QB"), ("C", "offense", lambda q: q[1] == "LS"),
+        ("K", "offense", lambda q: q[0] == kicker), ("K", "offense", lambda q: q[1] == "K"),
+        ("H", "offense", lambda q: q[1] == "P"), ("H", "offense", lambda q: q[1] == "QB"),
+        ("C", "offense", lambda q: q[1] == "LS"), (edge, "defense", lambda q: q[0] == hand),
     ]  # fmt: skip
     o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
     at_of = {a.slot: a.at for a in [*o_align, *d_align]}
     blockers = ["LT", "LG", "C", "RG", "RT", "TE", "TE2", "W", "W2"]
-    rushers = [sp.slot for sp in spots_d if sp.slot != "S"]
+    rushers = [sp.slot for sp in spots_d if sp.slot != "S" and not (blocked and sp.slot == edge)]
     pairs = pair_up(blockers, rushers, at_of)
+    if blocked:
+        rushers.append(edge)
     jobs: dict[str, Assignment] = {s: Protect(on=pairs.get(s)) for s in blockers}
     jobs |= {"H": Hold(), "K": Kick(), "S": Stay()} | {s: Rush() for s in rushers}
 
@@ -1645,6 +1703,13 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
         facts.append("beats.attempt.by")
     facts += players_known(p)
     kick_t = round(rng.uniform(*KICK_T), 2)
+    beats: list[Beat] = [Attempt(t=kick_t, by="K", result=result, at=r2(at))]
+    if blocked:
+        if hand:
+            facts.append("beats.blocked.by")
+        free = next(a for a in d_align if a.slot == edge)
+        beats = [*_block(rng, KICK_SPOT, kick_t, free, d_align, hash_, p.length, notes)]
+        facts = [f for f in facts if not f.startswith("beats.attempt")] + ["beats.blocked"]
     call = PlayCall(
         id=p.id,
         title=title(p, p.concept or "field goal"),
@@ -1655,7 +1720,7 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
         ),
         concept=p.concept or "field goal",
         assignments=jobs,
-        beats=[Attempt(t=kick_t, by="K", result=result, at=r2(at))],
+        beats=beats,
         facts=sorted(set(facts)),
     )
     return Completed(call=call, people=people, notes=notes)
@@ -1705,16 +1770,21 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     punter = kicked.who[0] if kicked and kicked.who else None
     caught = fair or fielded
     returner = caught.who[0] if caught and caught.who else None
+    # A block: the man who made it comes free off an edge.
+    blocked = _beat(p, "blocked")
+    hand = blocked.who[0] if blocked and blocked.who else None
+    edge = rng.choice(("DL1", "DL6")) if blocked else "DL6"
     named: list[tuple[str, Unit, Callable[[tuple[str, str | None]], bool]]] = [
         ("P", "offense", lambda q: q[0] == punter), ("P", "offense", lambda q: q[1] == "P"),
         ("C", "offense", lambda q: q[1] == "LS"), ("PR", "defense", lambda q: q[0] == returner),
+        (edge, "defense", lambda q: q[0] == hand),
     ]  # fmt: skip
     o_align, d_align, people = special_teams(p, seed, spots_o, spots_d, named)
     facts += players_known(p)
     at_of = {a.slot: a.at for a in [*o_align, *d_align]}
     shield = ["LT", "LG", "C", "RG", "RT", "W", "W2"]
     rushers = [f"DL{i}" for i in range(1, 7)]
-    pairs = pair_up(shield, rushers, at_of)
+    pairs = pair_up(shield, [r for r in rushers if not (blocked and r == edge)], at_of)
     jobs: dict[str, Assignment] = {s: Protect(on=pairs.get(s)) for s in shield}
     jobs |= {"PP": Protect(), "G": Cover(), "G2": Cover(), "P": Kick(), "PR": Return()}
     jobs |= {s: Rush() for s in rushers}
@@ -1722,7 +1792,14 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
 
     t = round(rng.uniform(*PUNT_T), 2)
     beats: list[Beat] = [Punt(t=t, by="P", at=r2(lands))]
-    if fair:
+    if blocked:
+        if hand:
+            facts.append("beats.blocked.by")
+        free = next(a for a in d_align if a.slot == edge)
+        block, loose = _block(rng, PUNT_SPOT, t, free, d_align, hash_, p.length, notes)
+        beats = [Punt(t=t, by="P", at=block.at), block, loose]
+        facts = [f for f in facts if f != "beats.punt.at.0"] + ["beats.blocked"]
+    elif fair:
         beats.append(FairCatch(by="PR"))
         facts.append("beats.fairCatch")
     elif fielded:
@@ -2405,6 +2482,8 @@ def title(p: PartialCall, concept: str) -> str:
         }.get(dead.how if dead and dead.how else "touchback", "touchback")  # fmt: skip
         return f"kickoff: {how}"
     kicked = _beat(p, "punt")
+    if kicked is not None and _beat(p, "blocked"):
+        return "punt: blocked"
     if kicked is not None:
         dead = _beat(p, "dead")
         if _beat(p, "fielded"):
@@ -2424,6 +2503,8 @@ def title(p: PartialCall, concept: str) -> str:
         }[dead.how if dead and dead.how else "downed"]  # fmt: skip
         x = kicked.at.x if kicked.at and kicked.at.x is not None else None
         return f"punt: {how}" + (f", {x:.0f} yd" if x is not None else "")
+    if _beat(p, "blocked"):
+        return f"{concept}: blocked"
     if _beat(p, "muff"):
         return f"fumbled snap: {loose_how}"
     if attempt is not None:

@@ -164,6 +164,12 @@ export type Beat =
    */
   | { readonly kind: 'muff'; readonly t: number; readonly by: string; readonly at: Point }
   /**
+   * The kick (at the posts, or a punt) meets the hands of `by`, a rusher come free, at `at`
+   * at `t`, just off the foot: a `fumble` follows (where it bounces, who falls on it). It
+   * stands in for a kick at the posts' `attempt`; a punt's `at` is where it is blocked.
+   */
+  | { readonly kind: 'blocked'; readonly t: number; readonly by: string; readonly at: Point }
+  /**
    * A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
    * downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is a
    * touchback, through the end zone or caught in it by `by`, who takes a knee.
@@ -342,6 +348,7 @@ export const problems = (call: PlayCall): string[] => {
       'attempt',
       'fairCatch',
       'muff',
+      'blocked',
       'dead',
     ].includes(b.kind);
   const ends = before.filter(isEnd);

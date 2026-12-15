@@ -521,6 +521,7 @@ const ENDS = [
   'attempt',
   'fairCatch',
   'muff',
+  'blocked',
   'dead',
 ] as const;
 type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
@@ -691,18 +692,31 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const longSnapFrom: Point = add(center.at, [0.6, 0]);
   /** The long snap comes to the holder's hands, in front of him. */
   const holdHands: Point = holder ? add(holder.at, [0.4, 0]) : KICK_SPOT;
+
+  /** A kick blocked: low off the foot into a free rusher's hands (at the posts, or a punt). */
+  const blockedKick = beatOf(call, 'blocked');
+  /** Where a kick at the posts goes: to the posts, or into the blocker's hands. */
+  const kickAt: Point | null = attempt?.at ?? (blockedKick && holder ? blockedKick.at : null);
+  const kickFlight: FlightKind = attempt
+    ? attempt.result === 'short'
+      ? 'shortKick'
+      : 'fieldGoal'
+    : 'blocked';
+  const kickTick = attempt
+    ? tickOf(attempt.t)
+    : blockedKick && holder
+      ? tickOf(blockedKick.t) - flightTicks('blocked', KICK_SPOT, blockedKick.at, 1)
+      : null;
   const kickCaught =
-    attempt && snap !== null ? snap + flightTicks('snap', longSnapFrom, holdHands, 1) : null;
-  const kickTick = attempt ? tickOf(attempt.t) : null;
-  const kickFlight: FlightKind = attempt?.result === 'short' ? 'shortKick' : 'fieldGoal';
+    kickAt && snap !== null ? snap + flightTicks('snap', longSnapFrom, holdHands, 1) : null;
   const kickArrive =
     attempt && kickTick !== null
       ? kickTick + flightTicks(kickFlight, KICK_SPOT, attempt.at, 1)
       : null;
   /** Where the kicked ball is at a tick (on the hold before it goes). */
   const kickBall: At = (t) => {
-    if (!attempt || kickTick === null || t < kickTick) return KICK_SPOT;
-    const f = flightAt(kickFlight, KICK_SPOT, attempt.at, 1, t - kickTick);
+    if (!kickAt || kickTick === null || t < kickTick) return KICK_SPOT;
+    const f = flightAt(kickFlight, KICK_SPOT, kickAt, 1, t - kickTick);
     return [f.x, f.y];
   };
   // A punt: the long snap to the punter, the punt, the ball down the field to where it dies.
@@ -713,7 +727,15 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const bootFrom: Point = punted ? PUNT_SPOT : TEE;
   const fair = beatOf(call, 'fairCatch');
   // A kickoff fair caught was kicked high, a sky kick (complete.py KICKOFF_SKY_SPEED).
-  const bootFlight: FlightKind = punted ? 'punt' : onside ? 'onside' : fair ? 'skyKick' : 'kickoff';
+  const bootFlight: FlightKind = punted
+    ? blockedKick
+      ? 'blocked'
+      : 'punt'
+    : onside
+      ? 'onside'
+      : fair
+        ? 'skyKick'
+        : 'kickoff';
   const fielded = beatOf(call, 'fielded');
   const dead = beatOf(call, 'dead');
   /** A kick off the returner's hands as it comes down, or a snap off the quarterback's: a
@@ -2796,6 +2818,13 @@ export const choreograph = (call: PlayCall): ActionStrip => {
                 frame: 2,
               },
             );
+        } else if (blockedKick) {
+          // Blocked at the line: he comes up, watching it.
+          plan.legs.push(
+            { end: s + 20, face: watch },
+            { end: whistle, follow: { at: () => blockedKick.at, speed: 3, near: 8 }, face: watch },
+            { end: ticks, face: watch },
+          );
         } else {
           // He lets it go: off to the side of where it comes down, out of its way.
           const clear: Point = add(lands, [3, (d.at[1] >= lands[1] ? 1 : -1) * 3]);
@@ -3235,14 +3264,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const say = (tick: number, kind: string, text: string): void => {
     events.push({ tick, kind, text });
   };
-  if (snap !== null && attempt && holder && kickCaught !== null && kickTick !== null) {
+  if (snap !== null && kickAt && holder && kickCaught !== null && kickTick !== null) {
     say(snap, 'snap', 'snap');
     holds.push(
       { from: snap, kind: 'air', flight: 'snap', a: longSnapFrom, b: holdHands },
       { from: kickCaught, kind: 'held', id: holder.slot },
-      { from: kickTick, kind: 'air', flight: kickFlight, a: KICK_SPOT, b: attempt.at },
+      { from: kickTick, kind: 'air', flight: kickFlight, a: KICK_SPOT, b: kickAt },
     );
-    say(kickTick, 'kick', `kicked by ${attempt.by}`);
+    const kicker = call.offense.players.find((p) => call.assignments[p.slot]?.kind === 'kick');
+    say(kickTick, 'kick', `kicked by ${attempt?.by ?? kicker?.slot ?? 'K'}`);
+  }
+  if (snap !== null && attempt && holder && kickTick !== null) {
     // Past the end line it comes down beyond the posts; off the post or the bar it drops back;
     // short, it bounces on.
     const at = attempt.at;
@@ -3271,7 +3303,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     holds.push(
       { from: snap, kind: 'air', flight: 'longSnap', a: longSnapFrom, b: puntHands },
       { from: puntCaught, kind: 'held', id: punter.slot },
-      { from: bootTick, kind: 'air', flight: 'punt', a: PUNT_SPOT, b: punted.at },
+      { from: bootTick, kind: 'air', flight: bootFlight, a: PUNT_SPOT, b: punted.at },
     );
     say(bootTick, 'punt', `punted by ${punted.by}`);
   }
@@ -3380,7 +3412,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     // It comes out the tick after the hit: the carrier has it as he is hit.
     holds.push({ from: endTick + 1, kind: 'air', flight: 'loose', a: from, b: fumble.lands });
     holds.push({ from: endTick + 1 + lands, kind: 'ground', at: fumble.lands });
-    say(endTick, 'fumble', muff ? `muffed by ${muff.by}` : 'fumble');
+    say(
+      endTick,
+      'fumble',
+      muff ? `muffed by ${muff.by}` : blockedKick ? `blocked by ${blockedKick.by}` : 'fumble',
+    );
     if (fumble.by) {
       holds.push({ from: fumbleHeld, kind: 'held', id: fumble.by });
       say(fumbleHeld, 'recovered', `${runBack ? 'scooped up' : 'recovered'} by ${fumble.by}`);

@@ -8,8 +8,9 @@ caught, downed, out of bounds, touchbacks: the record's `kick_distance` is
 where) or returned (`return_yards` back from there); and kickoffs, drawn from the
 kicking team's side (the record's posteam receives): fair caught, touchbacks, out of
 bounds, or returned. A fumble fallen on where it came to rest, by either side (`lost` to
-the defense), or out of bounds, follows its down's end. Onside tries and squibs, free
-kicks, blocked kicks, other fumbles (returned, muffs) and laterals are `Skip`s with a
+the defense), or out of bounds, follows its down's end; a kick blocked and fallen on is
+a block, then that fumble. Free kicks, blocked kicks run back, scored or ending in a
+safety, other fumbles and laterals are `Skip`s with a
 reason (plans/current.md: later), and rows that are not plays at all (timeouts, quarter
 ends) are None.
 
@@ -406,8 +407,27 @@ def _ids_by(row: Row, team: str | None, *roles: str) -> list[str]:
     ]
 
 
+def _blocked(row: Row, p: Play) -> bool:
+    """A kick blocked (at the posts, or a punt) by the man the record names, and nothing
+    after it but the ball fallen on: no return (a tackle), touchdown or safety (later)."""
+    at_posts = p.play_type in AT_POSTS
+    blocked = (p.play_type == "punt" and row.get("punt_blocked")) or (
+        at_posts and "blocked" in (p.field_goal_result, p.extra_point_result)
+    )
+    return bool(
+        blocked
+        and _ids(row, "blocked")
+        and not _ids(row, *TACKLERS)
+        and not p.touchdown
+        and not row.get("safety")
+        and not p.fumble
+    )
+
+
 def _skip(row: Row, p: Play) -> Skip | None:
     at_posts = p.play_type in AT_POSTS
+    if _blocked(row, p):
+        return None
     if p.play_type == "punt" and row.get("punt_blocked"):
         return Skip("blocked kick")
     if p.play_type == "kickoff" and p.play_type_nfl != "KICK_OFF":
@@ -458,6 +478,12 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         else:
             wiped = True
             beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
+    elif _blocked(row, p):  # off the blocker's hands, and fallen on by the defense
+        # A punt is kicked, then blocked; at the posts the block stands in for the attempt.
+        if p.play_type == "punt":
+            beats.append(PartialBeat(kind="punt", who=_ids(row, "punter")))
+        beats.append(PartialBeat(kind="blocked", who=_ids(row, "blocked")))
+        beats.append(PartialBeat(kind="fumble", how="lost"))
     elif p.play_type in AT_POSTS:
         result, side = _kick(row, p) or ("good", None)
         attempt = PartialBeat(

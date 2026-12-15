@@ -392,8 +392,10 @@ its own formation, beats and poses:
 
 ### Later
 
-- [ ] Rare plays: laterals, fakes, blocked kicks (33 in 2023), safeties,
-      free kicks, a deep kickoff the kicking team gets back
+- [ ] Rare plays: laterals, fakes, blocked kicks run back, scored or
+      safeties (14 in 2023), free kicks, a deep kickoff the kicking team
+      gets back
+- [x] Blocked kicks fallen on (2026-12-15: build v43)
 - [x] Onside kicks and squibs nobody runs back (2026-12-15: build v42)
 - [x] Fumbles the offense keeps (recovered, or out of bounds)
       (2026-12-15: build v36)
@@ -1285,3 +1287,14 @@ its own formation, beats and poses:
   45,852 downs drawn (99.7%), clean 94.1%. Lab: onside-kick. Contract
   gains one recovered by the receivers and one by the kicking team.
   Build v42.
+- 2026-12-15: blocked kicks fallen on. A kick at the posts or a punt the
+  record says was blocked (by a named man), with no tackle, touchdown,
+  safety or fumble after it, is a `blocked` beat (an end, standing in for
+  the attempt; a punt is kicked first), then a fumble lost. The blocker
+  comes free off an edge (EDGE or EDGE2 on a kick, DL1 or DL6 on a punt),
+  his hands just off the foot on his way in; the ball drops 2 to 6 yd
+  back and he falls on it himself (the defender nearest it, which so far
+  is always him). The punt returner jogs up watching. Sweep: all 19
+  drawn within the rules. 2023: 45,871 downs drawn (99.7%), clean 94.1%;
+  14 blocked kicks run back, scored or safeties wait. Lab: kick-blocked.
+  Contract gains a field goal and a punt blocked. Build v43.

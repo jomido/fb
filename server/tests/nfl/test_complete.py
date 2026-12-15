@@ -9,6 +9,7 @@ from fb.nfl.call import (
     Attempt,
     BeatKind,
     Block,
+    Blocked,
     Burst,
     Dead,
     Evasion,
@@ -702,6 +703,33 @@ def test_a_kick_has_its_unit_against_the_block_and_reads_how_it_went() -> None:
     xp = kick("upright", concept="extra point", yardline=85, down=None, distance=None)
     assert title(xp, "extra point") == "extra point: no good, off the upright"
     assert done(xp).situation.yardline == 85
+
+
+def test_a_blocked_kick_comes_off_a_free_edge_s_hands_and_drops_behind_the_line() -> None:
+    people = [PartialPlayer(person="k", unit="offense", pos="K"),
+              PartialPlayer(person="de", unit="defense", pos="DE")]  # fmt: skip
+    lost = beat("fumble", how="lost")
+    fg = partial(beat("blocked", who=["de"]), lost, players=people, concept="field goal",
+                 down=4, yardline=73, hash=-HASH)  # fmt: skip
+    punt = partial(beat("punt", who=["pt"]), beat("blocked", who=["de"]), lost,
+                   players=[*people, PartialPlayer(person="pt", unit="offense", pos="P")],
+                   concept="punt", down=4, yardline=30, hash=0.0)  # fmt: skip
+    for p, spot, edges in ((fg, KICK_SPOT, ("EDGE", "EDGE2")), (punt, PUNT_SPOT, ("DL1", "DL6"))):
+        call = done(p)
+        assert not problems(call)
+        block = next(b for b in call.beats if isinstance(b, Blocked))
+        loose = next(b for b in call.beats if isinstance(b, Fumble))
+        assert block.by in edges and slot_of(p, "de") == block.by
+        assert call.assignments[block.by].kind == "rush"
+        assert not any(
+            isinstance(j, Protect) and j.on == block.by for j in call.assignments.values()
+        )
+        assert math.dist(block.at, spot) < 4  # just off the foot
+        assert block.at[0] - loose.lands[0] >= 2.0 - 0.01  # it drops back, behind the line
+        assert loose.by == block.by and loose.t > block.t
+        assert length(call) == pytest.approx(loose.t + 0.2, abs=0.02)
+    assert [b.kind for b in done(punt).beats] == ["punt", "blocked", "fumble"]
+    assert done(fg).title == "field goal: blocked" and done(punt).title == "punt: blocked"
 
 
 def punted(end: PartialBeat, x: float | None = 44.0, **over: Any) -> PartialCall:
