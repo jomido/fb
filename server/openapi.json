@@ -3026,12 +3026,35 @@
         "type": "object"
       },
       "Protect": {
+        "description": "Pass protection on `on`; on a screen he lets him by at `release` (seconds) and leads\nthe catch from `lead`.",
         "properties": {
           "kind": {
             "const": "protect",
             "default": "protect",
             "title": "Kind",
             "type": "string"
+          },
+          "lead": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lead"
           },
           "on": {
             "anyOf": [
@@ -3044,6 +3067,18 @@
             ],
             "default": null,
             "title": "On"
+          },
+          "release": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Release"
           }
         },
         "title": "Protect",

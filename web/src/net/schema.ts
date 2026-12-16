@@ -1252,7 +1252,11 @@ export interface components {
             /** T */
             t: number;
         };
-        /** Protect */
+        /**
+         * Protect
+         * @description Pass protection on `on`; on a screen he lets him by at `release` (seconds) and leads
+         *     the catch from `lead`.
+         */
         Protect: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1260,10 +1264,23 @@ export interface components {
              */
             kind: "protect";
             /**
+             * Lead
+             * @default null
+             */
+            lead: [
+                number,
+                number
+            ] | null;
+            /**
              * On
              * @default null
              */
             on: string | null;
+            /**
+             * Release
+             * @default null
+             */
+            release: number | null;
         };
         /**
          * Punt

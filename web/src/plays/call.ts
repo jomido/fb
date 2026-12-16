@@ -59,8 +59,16 @@ export type Assignment =
       readonly drive?: Point | null;
       readonly finish?: 'pancake' | null;
     }
-  /** Pass protection: set back, then engage defender `on`. */
-  | { readonly kind: 'protect'; readonly on?: string | null }
+  /**
+   * Pass protection: set back, then engage defender `on`. On a screen he lets him by at
+   * `release` (seconds) and leads the catch from `lead`.
+   */
+  | {
+      readonly kind: 'protect';
+      readonly on?: string | null;
+      readonly release?: number | null;
+      readonly lead?: Point | null;
+    }
   /** A route: waypoints relative to the alignment. A target runs it, then to the catch. */
   | { readonly kind: 'route'; readonly path: readonly Point[] }
   /** The quarterback: what he does comes from the beats. */

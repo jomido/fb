@@ -1267,3 +1267,28 @@ def test_a_filled_set_never_empties_a_backfield_the_record_charts() -> None:
     for seed in ("a", "b", "c"):
         call = complete(p, styles, seed).call
         assert any(a.pos == "RB" for a in call.offense.players)
+
+
+def test_a_screen_lets_rushers_by_and_three_linemen_lead_the_catch() -> None:
+    screen = [beat("throw", t=1.8, who=["z"], at=Spot(x=-2, lane="left")), *PASS.beats[1:]]
+    p = PASS.model_copy(update={"concept": "screen", "beats": screen})
+    call = done(p)
+    throw = next(b for b in call.beats if isinstance(b, Throw))
+    leads = [j for j in call.assignments.values() if j.kind == "protect" and j.release]
+    assert len(leads) == 3
+    for j in leads:
+        assert j.kind == "protect" and j.lead is not None and j.release is not None
+        assert j.release <= throw.t - 0.7 + 1e-9 and j.lead[0] > throw.at[0]
+
+
+def test_an_rpo_handed_off_has_its_receivers_run_the_pass_it_read_away_from() -> None:
+    call = done(RUN.model_copy(update={"concept": "rpo"}))
+    assert call.offense.pattern is not None
+    wrs = [a.slot for a in call.offense.players if a.pos == "WR"]
+    assert wrs and all(call.assignments[s].kind == "route" for s in wrs)
+    stalks = [
+        s
+        for s in wrs
+        if call.assignments[s].model_dump() == {"kind": "route", "path": [(5.0, 0.0)]}
+    ]
+    assert len(stalks) < len(wrs)

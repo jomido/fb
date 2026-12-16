@@ -239,6 +239,9 @@ FAKED = ("play action", "rpo")  # concepts whose throw comes after a fake handof
 HANDOFF_LEAVE = 22  # ticks into the handoff pose when the ball goes (choreo.ts ballMoment)
 FAKE_HOLD = 26 / 60  # seconds play action holds the fake out past its moment
 RPO_RIDE = 10 / 60  # an RPO's ride: seconds past the moment till he pulls it
+SCREEN_RELEASE = 0.8  # seconds: a screen's linemen let their men by no sooner
+SCREEN_EARLY = 0.7  # and this long before the throw
+RPO_AIR = 5.0  # yards: an RPO's pass is a short one
 RPO_IN = 8  # ticks at least from the snap in his hands to an RPO's moment (choreo.ts)
 FAKE_SET = 2.0  # yards play action sets behind where he faked, at most
 RPO_SET = 0.5  # an RPO's
@@ -1252,6 +1255,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             jobs[s] = Block(on=on, drive=(1.0, lean))
         for s in blockers:  # no one left to block: lead up the field
             jobs.setdefault(s, Block(drive=(4.0, lean * 4)))
+        if concept == "rpo":
+            # The pass he read away from: the receivers run a short pattern, then block.
+            routes(set(), name=calls.pattern(rng, None, 0, RPO_AIR))
         for s in receivers_o:
             jobs.setdefault(s, Route(path=[(5.0, 0.0)]))
 
@@ -1440,6 +1446,19 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if throw_t is not None:
             t = min(t, max(0.3, throw_t - 0.3))
         return Drop(set=set_, t=t)
+
+    def screen(catch: Point, throw_t: float, presser: str | None) -> None:
+        """The linemen nearest the catch let their men by before the throw and get out in
+        front of it, staggered downfield and toward the middle (choreo.ts leads them)."""
+        line = {
+            s: j for s, j in jobs.items()
+            if isinstance(j, Protect) and pos_of[s] in ("T", "G", "C") and j.on != presser
+        }  # fmt: skip
+        release = round(max(SCREEN_RELEASE, throw_t - SCREEN_EARLY), 2)
+        inward = -math.copysign(1, catch[1] or 1)
+        for i, s in enumerate(sorted(line, key=lambda s: abs(at_of[s][1] - catch[1]))[:3]):
+            lead = (max(catch[0], 0.0) + 2.0 + 2.0 * i, catch[1] + inward * 1.5 * i)
+            jobs[s] = line[s].model_copy(update={"release": release, "lead": r2(lead)})
 
     def fake(faker: str, drop: Drop, throw_t: float | None) -> Drop | None:
         """The drop with a fake handoff first: to the mesh as for a run (choreo.ts stands him
@@ -1788,6 +1807,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 protection([pressed.by], free=far)  # as for a sack
             else:
                 protection([])
+            if concept == "screen" and not invented:
+                screen(catch, throw_t, pressed.by if pressed else None)
             if drop.out and pressed and not pressed.hit:
                 # An escape: the rusher gets to him in the pocket before he runs it out, and
                 # he cuts away (choreo.ts escapeTick). Only if there is time for that story.

@@ -97,6 +97,8 @@ const DEEP_ZONE = 12;
 /** On a fake a zone linebacker steps this far downhill, till this many ticks after it. */
 const BITE_STEP = 1.2;
 const BITE = 10;
+/** A rusher let by on a screen gets this near the passer as the ball goes, yards. */
+const SCREENED_NEAR = 2.5;
 const DEEP_GIVE = 2;
 const UNDER_MAX = 10.5;
 /** A spare zone defender on a receiver already marked keeps this far off him, yards. */
@@ -1055,6 +1057,10 @@ const drawDown = (call: PlayCall): ActionStrip => {
                   : picked
                     ? Math.min(whistle, possession + 10)
                     : whistle + 20;
+      // A screen: he lets his man by at his release.
+      const screened =
+        job.kind === 'protect' && job.release != null && !(sacker || presser || held || tackles);
+      if (screened && job.kind === 'protect') release = tickOf(job.release!);
       // A decided bout takes time to tip and part: never a winner gone in a tick.
       release = Math.max(e.tick + (winner ? 24 : 2), Math.min(release, e.until));
       const decide = winner ? Math.max(e.tick + 1, Math.min(release - 1, release - 36)) : release;
@@ -1099,6 +1105,7 @@ const drawDown = (call: PlayCall): ActionStrip => {
         held,
         oHeld,
         dHeld,
+        screened,
       };
     };
     /** Inside the field, with room to spare: yards across, relative to the ball. */
@@ -1908,6 +1915,23 @@ const drawDown = (call: PlayCall): ActionStrip => {
         continue;
       }
 
+      if (job.kind === 'protect' && job.release != null && job.lead) {
+        // A screen: he sets, lets his man by, then gets out in front of the catch to lead it.
+        const e = engagement(a.slot);
+        const r = job.on ? resultOf(job.on) : null;
+        const go = r ? r.release : Math.max(e.tick, tickOf(job.release));
+        const from = r ? r.oEnd : e.oSpot;
+        plan.acts.push({ from: s + 6, to: go, state: 'passSet' });
+        plan.legs.push({ end: e.tick, to: e.oSpot, face: 'E' });
+        plan.legs.push({ end: go, to: from, face: 'E' });
+        const there = go + Math.round((dist(from, job.lead) / (top * 0.9)) * HZ);
+        plan.legs.push({ end: there, to: job.lead, face: 'travel' });
+        const lead = offenseCarries ? convoy(plan, 2, 0, top) : null;
+        if (lead) plan.legs.push(lead);
+        plan.legs.push({ end: ticks });
+        continue;
+      }
+
       if (job.kind === 'block' || job.kind === 'protect') {
         const e = engagement(a.slot);
         const r = job.on ? resultOf(job.on) : null;
@@ -2220,6 +2244,14 @@ const drawDown = (call: PlayCall): ActionStrip => {
           });
           plan.legs.push({ end: ticks });
           continue;
+        }
+        if (r.screened && pass && qb) {
+          // Let by on a screen: on at the passer till the ball is out, then after it.
+          plan.legs.push({
+            end: Math.max(shed + 1, tickOf(pass.t)),
+            follow: { at: ref(plan, qb.slot), speed: topOf(a.slot) * 0.9, near: SCREENED_NEAR },
+            face: 'travel',
+          });
         }
         if (tackler < 0 && shed < whistle && offenseCarries) {
           pursue(plan, endTick ?? whistle, (spread++ % 4) * 0.4);

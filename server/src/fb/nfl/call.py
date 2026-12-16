@@ -60,8 +60,13 @@ class Block(BaseModel):
 
 
 class Protect(BaseModel):
+    """Pass protection on `on`; on a screen he lets him by at `release` (seconds) and leads
+    the catch from `lead`."""
+
     kind: Literal["protect"] = "protect"
     on: str | None = None
+    release: float | None = None
+    lead: Point | None = None
 
 
 class Route(BaseModel):

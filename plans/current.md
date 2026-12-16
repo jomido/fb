@@ -17,9 +17,9 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestone 2 is under way: coverages, pass patterns and the fake are done
-   (see the log). Next: the RPO's read when it is handed off, the screen's
-   release; then power, counter and draw. Settle the likely events' shape with Jon before building it.
+3. Milestone 2 is under way: coverages, pass patterns, the fake, the RPO's
+   read and the screen are done (see the log). Next: power, counter and
+   draw as fills; then the likely events (settle their shape with Jon). Settle the likely events' shape with Jon before building it.
 
 ## What is wrong, and why
 
@@ -377,7 +377,7 @@ Before the movement work, because each man's job comes from it.
       runs get a real coverage too
 - [x] Route patterns replace random routes, built round the target's charted
       route where the record has one
-- [ ] The fake on play action, the RPO's read, the screen's release. Reuse
+- [x] The fake on play action, the RPO's read, the screen's release. Reuse
       `handoff` and `takeHandoff`; a pose for keeping the ball if it needs one
 - [ ] Power, counter and draw, as fills only: the record never names them
 - [ ] The client gets the likely events with the call (milestones 4 and 8 use
@@ -480,6 +480,17 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2, the RPO's read and the screen. An RPO handed off
+  has its receivers run a short pattern (the pass he read away from), then
+  block at its end as on any run. A screen's three linemen nearest the
+  catch get `release` and `lead` on their `Protect` (both sides): set, let
+  their men by at the later of 0.8 s and 0.7 s before the throw, then run
+  to a spot in front of the catch and lead the carrier. A man let by goes
+  on at the passer, 2.5 yd off him, till the ball goes, then chases. Sample:
+  counts barely move (screens are 154 downs, RPOs 171); R5 on RPOs 135 to
+  131. R4 on screens stays high (99 of 154), and did before: it is the
+  catch and run after, for milestones 4 and 5.
 
 - 2026-12-16: milestone 2, the fake. A thrown play action or RPO with a
   back to fake to gets `qb.fake` (`Fake`: to whom, where, its moment, and

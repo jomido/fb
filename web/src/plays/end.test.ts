@@ -63,3 +63,31 @@ describe('play action', () => {
     }
   });
 });
+
+describe('a screen', () => {
+  const short = EXAMPLES.find((c) => c.id === 'pass-short')!;
+  const lead: [number, number] = [3, -7];
+  const call = {
+    ...short,
+    concept: 'screen',
+    assignments: {
+      ...short.assignments,
+      LT: { kind: 'protect' as const, on: 'DE1', release: 0.7, lead },
+    },
+  };
+  const s = choreograph(call);
+  const poses = (id: string) => s.tracks.find((t) => t.actor.id === id)!.poses;
+  const throwTick = Math.round(45 + 1.2 * 60);
+
+  it('lets the rusher by, who is on the passer as the ball goes', () => {
+    const [qb, de] = [poses('QB')[throwTick]!, poses('DE1')[throwTick]!];
+    const before = choreograph(short).tracks.find((t) => t.actor.id === 'DE1')!.poses[throwTick]!;
+    const near = (p: { x: number; y: number }) => Math.hypot(p.x - qb.x, p.y - qb.y);
+    expect(near(de)).toBeLessThan(near(before));
+  });
+
+  it('gets the lineman out in front of the catch', () => {
+    const lt = poses('LT')[throwTick + 40]!;
+    expect(Math.hypot(lt.x - lead[0], lt.y - lead[1])).toBeLessThan(2.5);
+  });
+});
