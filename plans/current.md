@@ -52,8 +52,8 @@ Four causes sit under all of it:
 
 ### Jon's examples
 
-All three are in the lab (`seed=1`); use them as the check on milestones 5
-and 6.
+All three are in the lab (`seed=1`); use them as the check on milestones 6
+and 7.
 
 - **`2023 chain: a catch, pitched, hit, fumbled and lost, hit`.** The receiver
   jogs at 2.8 yd/s for five seconds, then pitches at tick 627 with the nearest
@@ -82,6 +82,9 @@ and 6.
   Rule checks come first; then each kind of play moves onto it in turn.
 - **New poses are drawn as their failure is built**, and Jon looks at each in
   the lab.
+- **The story starts from each side's call.** The offense picks a play and the
+  defense a scheme, each chosen to suit the outcome, and everything that
+  follows is told as those two calls being played (see "The two calls").
 - **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
   and everything else is ours to write, so a rule should never lose to the
   clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
@@ -99,11 +102,13 @@ near. Fixing one fault afterwards breaks something else. Instead:
 
 1. **Pin the facts.** Who has the ball, where and when: the beats. The client
    never moves a beat, because the server's clock depends on them.
-2. **Cast backward from the end.** Give each beat that needs a cause a man to
+2. **Choose both calls to suit the outcome.** They give every man his job and
+   say which events are likely.
+3. **Cast backward from the end.** Give each beat that needs a cause a man to
    cause it, before anyone moves: who forces him out, who is about to hit the
    man who pitches, who makes the tackle, who blocks whom and until when. A
    man who could not get there from his job shades toward it from the snap.
-3. **Simulate forward, all 22 together, tick by tick.** Each man does the
+4. **Simulate forward, all 22 together, tick by tick.** Each man does the
    first of these that applies:
    1. keeps his pinned appointment;
    2. plays his part in an event (a fall, a block, a miss);
@@ -111,12 +116,12 @@ near. Fixing one fault afterwards breaks something else. Instead:
    4. goes to the ball: defenders by the angle that meets the carrier,
       teammates to the most dangerous defender they can reach;
    5. keeps his own space.
-4. **Explain early arrivals before they happen.** When a defender who is not
+5. **Explain early arrivals before they happen.** When a defender who is not
    the tackler will reach the carrier within about 30 ticks, choose an event
    that stops him: a teammate blocks him, or a feat or failure from the
    catalogue. It is chosen ahead of contact and played from there, so there is
    one forward pass and no repair loop.
-5. **Check.** The rules run over the finished strip in tests, in the sweep and
+6. **Check.** The rules run over the finished strip in tests, in the sweep and
    in the lab. The game itself does not run them.
 
 **Expect many early arrivals.** With honest chasing and today's blocks, five
@@ -125,9 +130,58 @@ runs, 82% of kick returns, 74% of scrambles and 26% of catches. So the first
 answer is always a block that holds. Misses and falls are for the few left
 over: aim for no more than three on a down.
 
+### The two calls
+
+Both are in the PlayCall already: `concept` for the offense, `defense.front`
+and `defense.coverage` for the defense. But they are mostly labels:
+
+- **The choreographer never reads any of them.** It sees only each man's job.
+- **Play action has no fake.** `complete.py` draws it, a screen, an RPO and a
+  trick play like any other pass or run; only a sneak is special.
+- **Coverages barely differ.** Outside man or zone, cover 2 sets its corners
+  at 9 yd, not 13, and every safety gets the same deep zone. On a run the
+  fill is always cover 3.
+- **Routes are random** and separate: no two receivers run a pattern together.
+  The record's route for the target (`PartialCall.route`) is captured, then
+  never used.
+- **The fill ignores the outcome.** A coverage the record lacks is drawn from
+  the team's habits, whatever the play then does.
+
+Of 3,112 runs and passes in the sample, the record names the coverage on 1,957
+and a special concept on 739 (2023, a well-charted season; before 2016 it has
+neither).
+
+How to choose:
+
+1. **The record wins.** A charted call is a fact and stays.
+2. **Else weigh habit by fit:** the team's tendency for the situation, times
+   how well the call explains the outcome. A long touchdown suits a blitz with
+   nobody deep; a sack suits a blitz or tight man; a short catch suits soft
+   zone.
+3. **If a charted call fits badly, keep it** and let a failure explain it: a
+   deep catch against cover 4 is a blown coverage.
+
+The choice stays on the **server**: it has the record and the habits, and a
+call can change times (a fake delays the throw). The client plays it.
+
+What each call should look like, and the events it makes likely:
+
+| Call | On the field | Likely events |
+|---|---|---|
+| Inside zone, outside zone | the line steps together; the back reads and cuts | a lineman loses his feet; the back cuts back |
+| Power, counter (**new**) | a guard pulls through the hole | a pancake; the puller misses |
+| Draw (**new**) | shows pass, hands off late | rushers run past him |
+| Play action | a fake handoff; the line blocks as on a run | a linebacker bites |
+| RPO | the passer reads one defender, then hands off or throws | that man picks wrong |
+| Screen | the line lets rushers by and leads the catch | rushers overrun it; a lead block |
+| Dropback: quick, deep, flood (**new** patterns) | routes that work together | a slip; a mix-up where routes cross |
+| Man (cover 0, 1, 2 man) | each defender follows his man | a slip, a jam, a collision on crossing routes |
+| Zone (cover 2, 3, 4, 6, 9) | the right number deep, eyes on the passer | a gap between zones; a mix-up |
+| Blitz | extra rushers, fewer in coverage | a hurried throw; nobody deep |
+
 ### Who decides what
 
-- **The server** (`complete.py`) decides what changes the ball's path or its
+- **The server** (`complete.py`) decides both calls, and what changes the ball's path or its
   times: the route of the run, when contact comes, when a pitch goes.
 - **The client** decides what the other 21 do and which events explain it,
   because only the client knows where everyone is. Its choices are seeded from
@@ -145,7 +199,7 @@ never changes; details we invented (a path, when a pitch goes) may.
 - **Runs, catches, scrambles, picks, returns, loose balls, chains:** nearly all
   change, as their milestone lands.
 - **Sacks and incompletions:** no run in the open, so less changes, mostly in
-  milestone 7.
+  milestones 2 and 8.
 - **Kneels, spikes, kicks at the posts, fouls before the snap:** should look
   almost the same. A big change there is a bug.
 
@@ -192,6 +246,7 @@ record changes in the log.
 | R13 | A loose ball draws a crowd | fewer than two from each side go for it, when they are within 8 yd |
 | R14 | Every fall has a cause | a man goes down with no hit, dive or event |
 | R15 | Not too much | over three failures in a down, over two called out, or the same one twice |
+| R16 | Both sides play their call | play action with no fake; the wrong number of defenders deep for the coverage; a man defender who leaves his receiver before the throw with no event |
 
 The contract test's rules stay: top speed, idling, crowding, the ball where
 the beats say. Its "glued" rule becomes R4.
@@ -272,7 +327,7 @@ which pose it uses. "Opens" helps the offense; "closes" helps the defense.
 
 **Not a failure, but needed:** held up and driven, for spare time. The carrier
 stays on his feet, wrapped up, while others join. **New pose, the first to
-draw**, because milestone 2 depends on it.
+draw**, because milestone 3 depends on it.
 
 Choosing one:
 
@@ -295,7 +350,7 @@ keeping its rules, and Jon's look in the lab. Bump
 
 ### 1. Measure
 
-- [ ] `web/src/plays/rules.ts`: R1 to R15, pure, each with a test that breaks
+- [ ] `web/src/plays/rules.ts`: R1 to R16, pure, each with a test that breaks
       it and one that keeps it
 - [ ] A committed sweep: the server writes a seeded sample of a season's
       completed calls to a file outside the repo; a web script draws them and
@@ -307,7 +362,27 @@ keeping its rules, and Jon's look in the lab. Bump
       each milestone then turns its own rules on
 - [ ] The lab's Downs page lists a down's broken rules, each a link to its tick
 
-### 2. Spare time (server, with the client drawing it)
+### 2. The two calls
+
+Before the movement work, because each man's job comes from it.
+
+- [ ] One table of calls on the server: each call's jobs, its fit with each
+      outcome, and the events it makes likely. Data, not branches
+- [ ] Fills weigh habit by fit; charted calls stay facts
+- [ ] Coverages differ where it shows: how many deep, how deep, who blitzes;
+      runs get a real coverage too
+- [ ] Route patterns replace random routes, built round the target's charted
+      route where the record has one
+- [ ] The fake on play action, the RPO's read, the screen's release. Reuse
+      `handoff` and `takeHandoff`; a pose for keeping the ball if it needs one
+- [ ] Power, counter and draw, as fills only: the record never names them
+- [ ] The client gets the likely events with the call (milestones 4 and 8 use
+      them). Settle the shape with Jon before building
+- [ ] The sweep counts calls by outcome, so a bad fit shows. Check each
+      coverage's share against the charted seasons, so fit does not swamp habit
+- [ ] R16 holds on runs and passes
+
+### 3. Spare time (server, with the client drawing it)
 
 - [ ] The shape, in `call.py` and `call.ts` under the same names: a tackle
       gains when contact comes and when the whistle goes; `t` stays the moment
@@ -322,7 +397,7 @@ keeping its rules, and Jon's look in the lab. Bump
 - [ ] New pose: held up and driven
 - [ ] R7 holds on runs and catches
 
-### 3. The shared simulation, on runs
+### 4. The shared simulation, on runs
 
 - [ ] A new module for everything after the ball changes hands: the cast, the
       priorities, events, spacing. It takes positions and speeds in and gives
@@ -340,21 +415,21 @@ keeping its rules, and Jon's look in the lab. Bump
       are explained there
 - [ ] R3 to R6, R8 to R10, R14 and R15 hold on runs
 
-### 4. Catches, scrambles, picks and the sideline
+### 5. Catches, scrambles, picks and the sideline
 
 - [ ] These move onto the shared simulation
 - [ ] Someone is cast to force every run out of bounds; R1 holds everywhere
 - [ ] Evasions and lead blocks move from `complete.py` to the client
 - [ ] R3 to R10 and R12 hold on them
 
-### 5. Kick returns
+### 6. Kick returns
 
 - [ ] Punt and kickoff returns move over: lanes, blocks, the coverage closing
 - [ ] `complete_return` stops making a returner wait near the catch: he runs,
       and contact or the wedge takes the time
 - [ ] R7 and R8 hold on returns, Jon's kickoff and punt examples included
 
-### 6. Loose balls, laterals and chains
+### 7. Loose balls, laterals and chains
 
 - [ ] Fumbles and chains move over; the ring in `chain.ts` goes
 - [ ] A lateral is timed by danger: run on until someone closes, then pitch.
@@ -362,7 +437,7 @@ keeping its rules, and Jon's look in the lab. Bump
 - [ ] A chain's first leg never waits for a tackler who was removed
 - [ ] R2, R11 and R13 hold, all three of Jon's examples included
 
-### 7. Before the ball changes hands, and variety
+### 8. Before the ball changes hands, and variety
 
 - [ ] The rest of the catalogue: jams, slips, bites, collisions, with their
       poses
@@ -372,7 +447,7 @@ keeping its rules, and Jon's look in the lab. Bump
       the rules to the whistle (R4 for the passer, R5, R6, R11, R14, R15)
 - [ ] The 1 in 4 unlabelled failure away from the ball
 
-### 8. Clean up
+### 9. Clean up
 
 - [ ] Delete what the shared simulation replaced (`pursue`, `convoy`,
       `escort`, `headOff`, `chaseThenHit`, `chaseBack`, the chain's ring)
@@ -388,7 +463,7 @@ keeping its rules, and Jon's look in the lab. Bump
   block now holds longer, its tackler can be late. Change both sides together.
 - **Too much slapstick.** If R15 fails often, blocks are not holding. Fix
   that; don't raise the limit.
-- **Old paths beside new.** From milestone 3 to 6 both exist. Move one kind of
+- **Old paths beside new.** From milestone 4 to 7 both exist. Move one kind of
   play completely before starting the next.
 
 ## Working notes
@@ -402,5 +477,7 @@ keeping its rules, and Jon's look in the lab. Bump
 
 ## Progress log
 
+- 2026-12-16: Jon's addition: the story starts from each side's call. Now
+  milestone 2; the later ones moved down one.
 - 2026-12-16: plan written. No code changed. The figures above came from
   scratch scripts on 24 games of 2023.
