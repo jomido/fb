@@ -294,6 +294,28 @@ describe('a dive over the goal line', () => {
   });
 });
 
+describe('a reach over the goal line', () => {
+  it('is hit at the line, lunges over with the ball, then celebrates', () => {
+    const call = EXAMPLES.find((e) => e.id === 'run-reach')!;
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'reach')!;
+    expect(f.label).toBe('BROKE THE PLANE');
+    const rb = s.tracks.find((x) => x.actor.id === 'RB')!.poses;
+    const ss = s.tracks.find((x) => x.actor.id === 'SS')!.poses;
+    const td = SET + Math.round(2.9 * 60);
+    expect(rb[td - 8]!.state).toBe('diveOver');
+    expect(rb[td - 8]!.x).toBeLessThan(6); // short of the goal line, at x 6
+    expect(rb[td + 4]!.x).toBeGreaterThan(6);
+    expect(s.ball[td + 4]!.holder).toBe('RB');
+    expect(rb.at(-1)!.state).toBe('celebrate');
+    const hit = ss.findIndex((p) => p.state === 'tackle');
+    expect(hit).toBeGreaterThan(td - 30);
+    expect(hit).toBeLessThan(td);
+    const near = Math.hypot(ss[td - 8]!.x - rb[td - 8]!.x, ss[td - 8]!.y - rb[td - 8]!.y);
+    expect(near).toBeLessThan(1.5);
+  });
+});
+
 describe('the defender on the ball', () => {
   const run = (id: string, kind: string) => {
     const s = choreograph(EXAMPLES.find((e) => e.id === id)!);

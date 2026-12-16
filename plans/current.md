@@ -28,13 +28,13 @@ milestone 2, the server side. Suggested order:
    Milestone 2 is done but for the fill item under milestone 1. The 2023
    timing gap is mostly closed (94.6% clean; see the log). Now:
    milestone 3 and the milestone 2 fill are done. Milestone 4 (feats of
-   heroism) is done but for a star the camera has left. Milestone 5
+   heroism) is done (build v56). Milestone 5
    (kicks) is done but for onside kicks and squibs, now rare plays: 98.4%
    of 2023's downs are drawn. Fumbles fallen on, by either side, are done
    too (99.2% drawn). The Later list and the last skipped downs are done
-   (build v54: 2023 draws 100%, nothing skipped). Milestone 4 is done but
-   for more feat kinds. Next (Jon, 2026-12-16): Jon looks at the chains in
-   the lab (search `chain`); then more feat kinds, then the polish below.
+   (build v54: 2023 draws 100%, nothing skipped). Next (Jon, 2026-12-16):
+   Jon looks at the chains in the lab (search `chain`), one at a time; then
+   the polish below.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -344,11 +344,12 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [x] A star the camera has left: a QB HIT lands as the camera follows
       the ball downfield, so it is off screen (Jon, 2026-12-16: pinned
       inside the frame's edge, clear of the pointers: `offscreen.pinned`)
-- [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, ~~broken tackle~~, diving
-      and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
-      ~~diving breakup~~, ~~a leaping interception~~, ~~a shoestring tackle~~, a
-      ~~swim~~ or spin past a blocker, ~~escaping the pocket~~, ~~a dive~~ or reach
-      over the goal line, ~~a lead block in space~~
+- [x] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, ~~broken tackle~~, ~~diving~~
+      and ~~one-handed~~ and ~~toe-tap~~ catches, ~~a leap over a defender~~ (the
+      leaping catch, v20), a ~~diving breakup~~, ~~a leaping interception~~, ~~a
+      shoestring tackle~~, a ~~swim~~ or ~~spin~~ past a blocker, ~~escaping the
+      pocket~~, ~~a dive~~ or ~~reach~~ over the goal line, ~~a lead block in space~~
+      (2026-12-16: the rusher's spin and the reach, build v56)
 - [x] Evidence: which record fields name a feat (check what capture.py
       keeps); fills for the rest, rare (2026-12-14: `Moment`; build v20.
       Named by none: stiff arms, broken tackles, spins, hurdles; so fills)
@@ -1586,3 +1587,15 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   the pitcher running across while his man drops (noted). A QB falling
   back to throw (facing forward) is not needed yet: none of the 7 is a QB.
   Build v55.
+- 2026-12-16: the last feat kinds. A rusher who wins his bout spins past
+  his man (a full turn, a facing every 3 ticks) in 40% of wins, seeded
+  apart from the struggle (`line.ts` SPIN_SHARE); else he swims, as
+  before; under the sack's star. The reach (`Reach`: by, on, t, a fill):
+  on 30% of touchdowns run 4 yd or more, a defender free to be at the
+  goal line by the lunge (not blocked, got by, or put down) meets the
+  carrier there; he lunges over with the ball out (diveOver), lands
+  across, gets up and celebrates; star BROKE THE PLANE. The defender goes
+  once the carrier has it, toward him and then the goal line, never past
+  his top speed. A dive from 2 yd or less wins over it. Lab: run-reach.
+  2023: 163 reaches; clean 97.1%. Build v56. Diving and leaping catches
+  were already drawn (v20): struck.

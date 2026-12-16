@@ -303,7 +303,18 @@ export type Moment = {
  */
 export type Stumble = { readonly kind: 'stumble'; readonly by: string; readonly t: number };
 
-export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock | Stumble;
+/**
+ * A feat: the carrier `by` is met at the goal line by `on` at `t` (seconds, the touchdown)
+ * and stretches the ball over as he is taken down. A fill: no record names one.
+ */
+export type Reach = {
+  readonly kind: 'reach';
+  readonly by: string;
+  readonly on: string;
+  readonly t: number;
+};
+
+export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock | Reach | Stumble;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {

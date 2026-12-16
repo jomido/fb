@@ -2538,6 +2538,7 @@
                   "oneHandedCatch": "#/components/schemas/Moment",
                   "pancake": "#/components/schemas/Knockdown",
                   "pick": "#/components/schemas/Moment",
+                  "reach": "#/components/schemas/Reach",
                   "sack": "#/components/schemas/Knockdown",
                   "spin": "#/components/schemas/Evasion",
                   "stiffArm": "#/components/schemas/Evasion",
@@ -2561,6 +2562,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/LeadBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/Reach"
                 },
                 {
                   "$ref": "#/components/schemas/Stumble"
@@ -3021,6 +3025,36 @@
           }
         },
         "title": "Qb",
+        "type": "object"
+      },
+      "Reach": {
+        "description": "A feat: the carrier `by` is met at the goal line by `on` at `t` (the touchdown) and\nstretches the ball over as he is taken down. A fill: no record names one.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "reach",
+            "default": "reach",
+            "title": "Kind",
+            "type": "string"
+          },
+          "on": {
+            "title": "On",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "on",
+          "t"
+        ],
+        "title": "Reach",
         "type": "object"
       },
       "Read": {

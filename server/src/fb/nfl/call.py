@@ -434,6 +434,16 @@ class LeadBlock(BaseModel):
     at: Point
 
 
+class Reach(BaseModel):
+    """A feat: the carrier `by` is met at the goal line by `on` at `t` (the touchdown) and
+    stretches the ball over as he is taken down. A fill: no record names one."""
+
+    kind: Literal["reach"] = "reach"
+    by: str
+    on: str
+    t: float
+
+
 class Stumble(BaseModel):
     """A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and
     goes down untouched, and the ball comes out (a chain's tackle by nobody)."""
@@ -444,7 +454,8 @@ class Stumble(BaseModel):
 
 
 Feat = Annotated[
-    Burst | Knockdown | Evasion | Moment | LeadBlock | Stumble, Field(discriminator="kind")
+    Burst | Knockdown | Evasion | Moment | LeadBlock | Reach | Stumble,
+    Field(discriminator="kind"),
 ]
 
 

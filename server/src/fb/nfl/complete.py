@@ -75,6 +75,7 @@ from fb.nfl.call import (
     Punt,
     Qb,
     QbLocation,
+    Reach,
     Read,
     Return,
     Route,
@@ -151,6 +152,9 @@ DIVE_BREAKUP = 0.4  # the share of starred breakups made laid out (a fill)
 TOE_TAP = 1.0  # yards after a catch that ends out of bounds: caught at the line
 TOE_IN = 1.0  # yards inside the sideline a toe tap is caught
 DIVE_IN = 2  # yards: a touchdown run from this close is punched in with a dive
+REACH_SHARE = 0.3  # touchdowns where a defender who can be there meets him at the goal line
+REACH_RUN = 4.0  # yards: a run to the end zone at least this long (shorter is a dive)
+REACH_LEAD = 10 / 60  # seconds before the touchdown he is hit, lunging (choreo.ts REACH_LEAD)
 DIVE_REACH = 1.5  # yards: a created reception ending this near the catch was a diving catch
 STIFF_RUN = 10.0  # a run this long may meet a defender on the way and stiff-arm him (a feat)...
 STIFF_NEAR = 3.0  # ...one whose job leaves him this close to the run's path...
@@ -965,7 +969,30 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             evade(carrier, [start, *via, at], start_t, t, defenders, by)
         if run >= LEAD_RUN:
             lead_block(carrier, [start, *via, at], start_t, t, defenders, by)
+        if kind_ == "touchdown" and run >= REACH_RUN:
+            goal_line(carrier, t, defenders, ready)
         return end_beat(kind_, t, at, by, via)
+
+    def goal_line(carrier: str, t: float, men: list[str], ready: Callable[[str], float]) -> None:
+        """A man free to be at the goal line when the carrier gets there (not blocked, not
+        one he got by, not put down) meets him there, and he stretches the ball over (a
+        feat, a fill), on REACH_SHARE of the touchdowns that have one; its own draw, so
+        nothing else moves."""
+        if rng_for(f"{seed}:reach").random() >= REACH_SHARE:
+            return
+        blocked = {getattr(j, "on", None) for j in jobs.values()}
+        got_by = {f.on for f in feats if isinstance(f, Evasion | LeadBlock)}
+        passers = {s for s, j in jobs.items() if isinstance(j, Qb)}
+        hit = any(isinstance(b, Pressure) and b.hit for b in beats)
+        downed = (passers if hit else set()) | {  # put down: a passer hit, a man pancaked
+            getattr(jobs.get(f.by), "on", None)
+            for f in feats
+            if isinstance(f, Knockdown) and f.kind == "pancake"
+        }
+        gone = blocked | got_by | downed
+        able = [s for s in men if s not in gone and ready(s) + REACH_LEAD <= t]
+        if able:
+            feats.append(Reach(by=carrier, on=min(able, key=ready), t=round(t, 2)))
 
     def evade(
         carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
@@ -1410,6 +1437,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         beats.append(finish(carrier, start, start_t, x, y, k, tacklers, via, d_slots))
         mark_end(x_known)
         if k == "touchdown" and 100 - yardline <= DIVE_IN:
+            feats[:] = [f for f in feats if not isinstance(f, Reach)]  # over the top instead
             feats.append(Moment(kind="dive", by=carrier))
         if x >= PANCAKE_RUN:
             pancake(hole_y, beats[-1], x >= PANCAKE_STAR)

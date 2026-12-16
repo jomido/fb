@@ -1099,7 +1099,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Stumble"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Reach"] | components["schemas"]["Stumble"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];
@@ -1259,6 +1259,24 @@ export interface components {
              * @enum {string}
              */
             kind: "qb";
+        };
+        /**
+         * Reach
+         * @description A feat: the carrier `by` is met at the goal line by `on` at `t` (the touchdown) and
+         *     stretches the ball over as he is taken down. A fill: no record names one.
+         */
+        Reach: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reach";
+            /** On */
+            on: string;
+            /** T */
+            t: number;
         };
         /** Read */
         Read: {

@@ -14,7 +14,9 @@
  *   - a shove off centre twists the axis, so the pair turns together; each
  *     faces the other, so the eight facings follow the twist;
  *   - on a pass a rusher sometimes makes a move (swim, rip): a sideways jolt
- *     and a twist;
+ *     and a twist; the move that wins him the bout is a swim, or (SPIN_SHARE
+ *     of rushers, seeded apart from the struggle) a spin: he turns a full
+ *     circle past his man, a facing every SPIN_STEP ticks;
  *   - neighbouring pairs push apart when they crowd (a social force,
  *     Helbing and Molnar 1995), so the line bends instead of standing as a
  *     wall;
@@ -27,7 +29,7 @@
  */
 
 import type { Facing } from '../players/body';
-import { facingOf } from '../players/motion';
+import { facingOf, turnBy } from '../players/motion';
 import type { BuildName } from '../players/poses';
 import type { Point } from './call';
 
@@ -45,6 +47,10 @@ const FAST = 0.9;
 const HOLD = 12;
 /** Ticks over which the offset fades to nothing before the release. */
 const FADE = 12;
+/** The share of winning rushers who spin past their man rather than swim. */
+export const SPIN_SHARE = 0.4;
+/** Ticks a spinning rusher holds each facing (choreo.ts spins a carrier as fast). */
+const SPIN_STEP = 3;
 
 export type Bout = {
   readonly blocker: string;
@@ -103,6 +109,8 @@ type Body = {
   spin: number;
   surge: [number, number, number];
   move: number;
+  /** The way he spins round when he wins the bout (1 or -1; 0: he swims). */
+  win: number;
   r: () => number;
 };
 
@@ -117,6 +125,10 @@ export const wrestle = (bouts: readonly Bout[], seed: string): Map<string, Map<n
     spin: 0,
     surge: [0, 0, 0],
     move: -1,
+    win:
+      b.winner === 'rusher' && b.pass && rng(seedOf(`${seed}|${b.rusher}|win`))() < SPIN_SHARE
+        ? (b.side ?? 1)
+        : 0,
     r: rng(seedOf(`${seed}|${b.blocker}|${b.rusher}`)),
   }));
   const shown = bouts.map(() => ({
@@ -213,11 +225,14 @@ export const wrestle = (bouts: readonly Bout[], seed: string): Map<string, Map<n
           : gain < -GAINING
             ? [gain < -FAST ? 'offBalance' : 'anchor', 'drive']
             : ['block', 'block'];
-      if (body.move >= 0 && t - body.move < 22) want[1] = 'rushMove';
       const decided = b.winner && b.decide !== undefined && t >= b.decide;
+      const spinning =
+        decided && body.win !== 0 && t - b.decide! < 8 * SPIN_STEP ? t - b.decide! : -1;
+      if (body.move >= 0 && t - body.move < 22 && spinning < 0) want[1] = 'rushMove';
       if (decided && b.winner === 'rusher') {
         want[0] = t >= b.decide! + 6 ? 'offBalance' : want[0];
         if (want[1] !== 'rushMove') want[1] = 'drive';
+        if (spinning >= 0) want[0] = 'offBalance';
       } else if (decided)
         [want[0], want[1]] = ['drive', t >= b.decide! + 6 ? 'offBalance' : 'anchor'];
       if (
@@ -233,9 +248,10 @@ export const wrestle = (bouts: readonly Bout[], seed: string): Map<string, Map<n
         state: s.o,
         since: s.since,
       });
+      const facing = facingOf(-u[0], -u[1]);
       out.get(b.rusher)!.set(t, {
         offset: [c[0] + swing[0], c[1] + swing[1]],
-        facing: facingOf(-u[0], -u[1]),
+        facing: spinning >= 0 ? turnBy(facing, body.win * Math.ceil(spinning / SPIN_STEP)) : facing,
         state: s.d,
         since: s.since,
       });

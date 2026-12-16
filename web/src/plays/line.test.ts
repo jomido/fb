@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { Point } from './call';
 import { choreograph } from './choreo';
 import { EXAMPLES } from './examples';
-import { type Bout, MAX_TURN, REACH, rng, seedOf, wrestle } from './line';
+import { type Bout, MAX_TURN, REACH, SPIN_SHARE, rng, seedOf, wrestle } from './line';
 
 const bout = (blocker: string, rusher: string, y: number, pass: boolean): Bout => ({
   blocker,
@@ -89,5 +89,25 @@ describe('decided bouts', () => {
     expect(de).toContain('offBalance');
     expect(de).toContain('down');
     expect(states('run-outside', 'LT')).toContain('drive');
+  });
+
+  it('wins a pass rush with a swim or, for some, a full spin past his man', () => {
+    const won = Array.from({ length: 40 }, (_, i) => ({
+      ...bout(`O${i}`, `D${i}`, 0, true),
+      winner: 'rusher' as const,
+      decide: 120,
+      side: 1 as const,
+    }));
+    let spins = 0;
+    for (const b of won) {
+      const d = wrestle([b], 'win').get(b.rusher)!;
+      const facings = new Set(Array.from({ length: 24 }, (_, k) => d.get(b.decide + k)!.facing));
+      if (facings.size === 8) {
+        spins++;
+        expect(d.get(b.decide + 30)!.state).not.toBe('rushMove');
+      } else expect(d.get(b.decide + 2)!.state).toBe('rushMove');
+    }
+    expect(spins).toBeGreaterThan(40 * SPIN_SHARE * 0.4);
+    expect(spins).toBeLessThan(40 * SPIN_SHARE * 1.8);
   });
 });

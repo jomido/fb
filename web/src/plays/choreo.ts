@@ -300,6 +300,8 @@ const LEAD_PACE = 0.8;
 const LEAD_LATE = 90;
 /** ...and he drives the man off the carrier's way for this many, and down. */
 const LEAD_DRIVE = 24;
+/** A reach over the goal line: the carrier lunges this many ticks before the touchdown. */
+const REACH_LEAD = 10;
 /** A shoestring tackle: he leaves his feet this many ticks before the tackle (crouch, flight). */
 const SHOESTRING_DIVE = 16;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
@@ -1364,6 +1366,8 @@ const drawDown = (call: PlayCall): ActionStrip => {
     };
     const dives = (id: string): boolean =>
       (call.feats ?? []).some((f) => f.kind === 'dive' && f.by === id);
+    const reaches = (id: string): boolean =>
+      (call.feats ?? []).some((f) => f.kind === 'reach' && f.by === id);
     const finish = (plan: Plan, build: BuildName): void => {
       if (!end || endTick === null || !('at' in end)) return;
       if (end.kind === 'tackle' || end.kind === 'sack') {
@@ -1400,6 +1404,19 @@ const drawDown = (call: PlayCall): ActionStrip => {
           { from: endTick - DIVE_LEAD, to: flat, state: 'diveOver', since: endTick - DIVE_LEAD },
           { from: flat, to: flat + 16, state: 'down' },
           { from: flat + 16, to: up, state: 'getUp' },
+          { from: up, to: ticks, state: 'celebrate' },
+        );
+        plan.legs.push({ end: ticks, ball: true });
+      } else if (end.kind === 'touchdown' && reaches(plan.actor.id)) {
+        // Met at the goal line: he lunges with the ball held out as he is hit, lands across
+        // the line on the touchdown, lies there a moment, then gets up to celebrate.
+        const lunge = endTick - REACH_LEAD;
+        const flat = Math.max(endTick + 6, lunge + durationOf('diveOver', build));
+        const up = flat + 20 + durationOf('getUp', build);
+        plan.acts.push(
+          { from: lunge, to: flat, state: 'diveOver', since: lunge },
+          { from: flat, to: flat + 20, state: 'down' },
+          { from: flat + 20, to: up, state: 'getUp' },
           { from: up, to: ticks, state: 'celebrate' },
         );
         plan.legs.push({ end: ticks, ball: true });
@@ -2252,6 +2269,46 @@ const drawDown = (call: PlayCall): ActionStrip => {
         .map((x) => ({ ...x, to: Math.min(x.to, go) }));
       plan.acts.splice(0, plan.acts.length, ...acts);
     };
+
+    // A reach over the goal line (a feat): the man meets the carrier as he gets there and
+    // hits him; the carrier stretches the ball over as he goes down.
+    for (const f of call.feats ?? []) {
+      if (f.kind !== 'reach' || !carrier || endTick === null || end?.kind !== 'touchdown') continue;
+      const k = endTick;
+      const meet = spotAt(carrier.at, carrierLegs(), carrier.from, k - REACH_LEAD) ?? end.at;
+      const plan = planOf(f.on);
+      const a = alignOf(f.on);
+      // He goes once the carrier has it: at the carrier at first, then more and more at the
+      // goal line where he meets him, never faster than he can (complete.py picks a man who
+      // can be there by the lunge).
+      const go = carrier.from + 6;
+      leaveJob(plan, go);
+      const from = Math.max(go, plan.legs.at(-1)?.end ?? go);
+      const until = k - REACH_LEAD;
+      const hit = add(meet, scale(unit(sub(a.at, meet)), 0.7));
+      const lead = ref(plan, carrier.id, 15);
+      plan.legs.push({
+        end: until,
+        follow: {
+          at: (t) => {
+            const p = lead(t);
+            const w = Math.min(1, Math.max(0, (t - from) / Math.max(1, until - 20 - from)));
+            return p ? lerp(p, hit, w) : hit;
+          },
+          speed: topOf(f.on),
+          near: 0,
+        },
+        face: 'travel',
+      });
+      const c = contactOf(a.build);
+      plan.acts.push({
+        from: k - REACH_LEAD - c,
+        to: k - REACH_LEAD - c + durationOf('tackle', a.build),
+        state: 'tackle',
+        since: k - REACH_LEAD - c,
+      });
+      plan.legs.push({ end: ticks });
+    }
 
     // A lead block in space (a feat): a teammate out ahead meets the man coming to cut the
     // carrier off, short of his way, drives him off it and puts him on the ground.
@@ -3867,6 +3924,11 @@ const drawDown = (call: PlayCall): ActionStrip => {
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
       if (f.kind === 'stumble') return []; // drawn with its chain (chain.ts)
+      if (f.kind === 'reach') {
+        if (endTick === null) return [];
+        const span = { from: endTick - REACH_LEAD, to: endTick + 6 };
+        return [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, ...span }];
+      }
       if (f.kind === 'dive') {
         if (endTick === null) return [];
         const span = { from: endTick - DIVE_LEAD + 6, to: endTick };

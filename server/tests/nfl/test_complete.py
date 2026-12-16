@@ -38,6 +38,7 @@ from fb.nfl.call import (
     Protect,
     Punt,
     QbLocation,
+    Reach,
     Sack,
     Spot,
     Tackle,
@@ -399,6 +400,26 @@ def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:
     far = sneak.model_copy(update={"yardline": 95})
     assert dives(done(far)) == []  # from 5 yd he runs it in
     assert dives(done(RUN)) == []
+
+
+def test_some_touchdowns_are_met_at_the_goal_line_and_stretched_over() -> None:
+    score = [RUN.beats[0], beat("touchdown", who=[], at=Spot(x=8, lane="right"))]
+    run_in = RUN.model_copy(update={"beats": score, "yardline": 92, "length": None})
+    seen = 0
+    for i in range(40):
+        call = done(run_in, f"game:{i}")
+        reach = [f for f in call.feats if isinstance(f, Reach)]
+        if not reach:
+            continue
+        seen += 1
+        td = next(b for b in call.beats if isinstance(b, Touchdown))
+        defense = {a.slot for a in call.defense.players}
+        assert reach[0].by == slot_of(run_in, "rb", f"game:{i}") and reach[0].on in defense
+        assert reach[0].t == td.t
+    assert 0 < seen < 40  # a fill, on some
+    sneak = run_in.model_copy(update={"yardline": 98})
+    for i in range(20):  # from the goal line he dives over the top instead
+        assert not any(isinstance(f, Reach) for f in done(sneak, f"game:{i}").feats)
 
 
 def test_out_of_the_pocket_he_rolls_out_toward_the_throw_and_escapes_pressure() -> None:

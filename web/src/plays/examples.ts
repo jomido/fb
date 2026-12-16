@@ -568,6 +568,27 @@ export const EXAMPLES: readonly PlayCall[] = [
     feats: [{ kind: 'dive', by: 'RB' }],
     facts: ['beats.touchdown.at'],
   }),
+  call('run-reach', 'Goal to go from the 6: met at the goal line, stretched over', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'inside zone',
+    yardline: 94,
+    distance: 6,
+    jobs: {
+      ...runBlocks([1, 0.3]),
+      ...STALK,
+      QB: { kind: 'qb' },
+      RB: { kind: 'mesh' },
+      ...RUN_FIT,
+    },
+    beats: [
+      { kind: 'handoff', t: 1, to: 'RB', at: [-3.5, 0.7] },
+      { kind: 'touchdown', t: 2.9, at: [6.5, 1.2], via: [[0, 0.8]] },
+    ],
+    feats: [{ kind: 'reach', by: 'RB', on: 'SS', t: 2.9 }],
+    facts: ['beats.touchdown.at'],
+  }),
   call('run-loss', 'Stuffed in the backfield, -2', {
     formation: 'singleback',
     front: 'nickel',
