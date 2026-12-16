@@ -610,6 +610,11 @@ const ACTIONS: Readonly<Record<string, Action>> = {
   d: { beats: [{ state: 'diveCatch' }, { state: 'getUp' }], moves: false, ball: true },
   a: { beats: [{ state: 'stiffArm', ticks: 60 }], moves: true, ball: true },
   x: { beats: [{ state: 'tackle' }], moves: true },
+  u: {
+    beats: [{ state: 'heldUp', ticks: 60 }, { state: 'tackled' }, { state: 'down', ticks: 40 }],
+    moves: false,
+    ball: true,
+  },
   z: { beats: [{ state: 'diveTackle' }, { state: 'getUp' }], moves: false },
   f: {
     beats: [{ state: 'tackled' }, { state: 'down', ticks: 60 }, { state: 'getUp' }],
@@ -794,7 +799,7 @@ export const renderPlayers = (root: HTMLElement, o: Options): void => {
     playground: () => [
       ...heading(
         'Playground',
-        'the player follows the pointer: turns sweep through each facing; a sharp turn at speed is a cut · hold Shift to keep facing E (upfield): backpedal and shuffle · B ball on/off · T throw · H hand off · K take a handoff · C catch · J jumping catch · D diving catch · A stiff arm · X tackle · Z diving tackle · F tackled, down, up · V bat a pass · S spike · N kneel · P punt · L place kick · E celebrate',
+        'the player follows the pointer: turns sweep through each facing; a sharp turn at speed is a cut · hold Shift to keep facing E (upfield): backpedal and shuffle · B ball on/off · T throw · H hand off · K take a handoff · C catch · J jumping catch · D diving catch · A stiff arm · X tackle · U held up, driven, down · Z diving tackle · F tackled, down, up · V bat a pass · S spike · N kneel · P punt · L place kick · E celebrate',
       ),
       playground(o, ground, kit, steps),
     ],

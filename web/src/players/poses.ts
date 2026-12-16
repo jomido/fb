@@ -1311,6 +1311,32 @@ const SECOND = {
       { figure: { ...carryFigure(b, 0), lean: 2 }, ticks: 6 },
     ],
   },
+  heldUp: {
+    title: 'held up and driven (both arms over the ball, leaning in, feet churning)',
+    loop: true,
+    frames: (b) =>
+      cycle(
+        4,
+        (i) => {
+          const sway = [1, 0, -1, 0][i]!;
+          return {
+            lean: 2,
+            head: [4.5, 0.6 * sway],
+            twist: 0.2 * sway,
+            // The ball tucked high, the other hand clamped over its nose.
+            right: { elbow: [-1, b.pad + 0.4], hand: [3.5, b.pad - 2.8] },
+            left: { elbow: [3.5, -1], hand: [5, b.pad - 3.2], high: true },
+            ball: [3.4, b.pad - 2.4],
+            feet: [
+              [[-2, -4, -5.5, -4][i]!, 4],
+              [[-5.5, -4, -2, -4][i]!, -4],
+            ],
+            height: 26,
+          };
+        },
+        6,
+      ),
+  },
   hurdle: {
     title: 'hurdling a man (ball tucked, legs split)',
     loop: false,

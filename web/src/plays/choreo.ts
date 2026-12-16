@@ -246,6 +246,7 @@ const NOT_FREE: ReadonlySet<string> = new Set([
   'anchor',
   'rushMove',
   'shed',
+  'heldUp',
   'offBalance',
   'grab',
   'tackle',
@@ -1751,13 +1752,8 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
     const finish = (plan: Plan, build: BuildName): void => {
       if (!end || endTick === null || !('at' in end)) return;
       if (end.kind === 'tackle' && hitTick !== null && hitTick < endTick) {
-        // Held up: on his feet, the ball in, wrapped up and driven.
-        plan.acts.push({
-          from: hitTick,
-          to: endTick,
-          state: 'carry',
-          frame: frameOf('carry', build, 0),
-        });
+        // Held up: on his feet, the ball covered, wrapped up and driven.
+        plan.acts.push({ from: hitTick, to: endTick, state: 'heldUp' });
       }
       if (end.kind === 'tackle' || end.kind === 'sack') {
         plan.acts.push({

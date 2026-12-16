@@ -48,6 +48,10 @@ describe('the end of a down', () => {
       (x) => !tackle.by.includes(x.actor.id) && x.poses[s.whistle - 1]!.state === 'down',
     );
     expect(piled.length).toBeGreaterThan(1);
+    // Held, the carrier covers the ball till he goes down.
+    const carrier = s.tracks.find((x) => x.poses[down - 1]!.state === 'heldUp');
+    const contact = 45 + Math.round(tackle.contact * 60);
+    expect(carrier?.poses.slice(contact + 1, down).every((p) => p.state === 'heldUp')).toBe(true);
   });
 
   it('takes the tackler down with the man he tackles, and gets him up first', () => {

@@ -18,8 +18,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
 3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
-   the hold-up, the pile, forward progress and runs with no pile; next: the
-   new pose (held up and driven), then R7.
+   the hold-up, the pile, forward progress, runs with no pile and the
+   held-up pose (awaiting Jon's look); next: R7.
 
 ## What is wrong, and why
 
@@ -414,7 +414,7 @@ Before the movement work, because each man's job comes from it.
       catch, the ball spotted at his furthest point (Jon, 2026-12-15)
 - [x] Runs out of bounds and touchdowns have no pile, so spend the time before
       the open field: patience behind the line, a wider path, a broken tackle
-- [ ] New pose: held up and driven
+- [x] New pose: held up and driven (first pass; Jon to look at it in the lab)
 - [ ] R7 holds on runs and catches
 
 ### 4. The shared simulation, on runs
@@ -496,6 +496,16 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 3, the held-up pose. `heldUp` in `poses.ts`: leaning
+  in, the ball tucked high with the other forearm clamped across it over the
+  pads, feet churning, a little sway; a 4-frame loop. The carrier holds it
+  from the hit to the down in place of the held carry frame. It is fixed and
+  contact in `crowd.ts`, not free in the gathering, and an event in
+  `rules.ts` (so R7 does not judge him while he is held). The lab's players
+  page has it in the sheet and on U (held up, driven, down).
+  `end.test.ts` checks he holds it from contact to the down. No completion
+  change, so no VERSION bump.
 
 - 2026-12-16: milestone 3, a run's spare time with no pile (Jon's shape:
   `Handoff.wait`, `Handoff.out`, `Evasion.drag`). `complete.run_clock` and
