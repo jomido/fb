@@ -29,6 +29,8 @@ type Down = {
   readonly callFeats?: readonly Feat[];
   readonly concept?: string;
   readonly coverage?: string;
+  /** Yards from the offense's own goal line to the ball (30 if not given). */
+  readonly yardline?: number;
 };
 
 /** Seconds after the snap to a tick. */
@@ -99,7 +101,7 @@ const make = (d: Down): { strip: ActionStrip; call: PlayCall } => {
   const call: PlayCall = {
     id: 'hand-made',
     title: 'hand-made',
-    situation: { down: 1, distance: 10, yardline: 30, hash: 0 },
+    situation: { down: 1, distance: 10, yardline: d.yardline ?? 30, hash: 0 },
     offense: {
       personnel: '11',
       formation: 'shotgun',
@@ -409,6 +411,14 @@ describe('the rules', () => {
       );
     expect(check('R16', run([rb, ...deep(2)], { coverage: 'cover 3' }))).toHaveLength(1);
     expect(check('R16', run([rb, ...deep(1)], { coverage: 'cover 3' }))).toEqual([]);
+    // The record's tackler plays the ball, not the shell: deep or not, he is not counted.
+    const byS0 = { coverage: 'cover 3', beats: [handoff, tackled(4, ['S0'])] };
+    expect(check('R16', run([rb, ...deep(2)], byS0))).toEqual([]);
+    expect(check('R16', run([rb, ...deep(0)], byS0))).toEqual([]);
+    expect(check('R16', run([rb, ...deep(3)], byS0))).toHaveLength(1);
+    // At the goal line there is no room behind for the shell: it is not counted.
+    const goal = { coverage: 'cover 3', yardline: 99 };
+    expect(check('R16', run([rb, ...deep(3)], goal))).toEqual([]);
 
     const qb: Man = { ...still('QB', 'offense', [-5, 0], 'QB'), job: { kind: 'qb' } };
     const wr: Man = {

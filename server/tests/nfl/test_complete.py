@@ -1262,6 +1262,23 @@ def test_play_action_fakes_to_a_back_who_carries_it_on_then_the_passer_sets_and_
     assert any("no time for the fake" in n for n in quick.notes)
 
 
+def test_play_action_after_a_bobble_fakes_once_he_has_gathered_it() -> None:
+    throw = beat("throw", t=3.2, who=["z"], at=Spot(x=12, lane="left"))
+    bobble = beat("bobble", who=["qb"])
+    p = PASS.model_copy(
+        update={
+            "concept": "play action",
+            "look": Look(formation="under center"),
+            "beats": [bobble, throw, *PASS.beats[1:]],
+        }
+    )
+    call = done(p)
+    got = next(b for b in call.beats if isinstance(b, Bobble))
+    qb = call.qb
+    assert qb is not None and qb.fake is not None and problems(call) == []
+    assert qb.fake.t - 22 / 60 >= got.gathered + 0.3 - 0.02
+
+
 def test_a_filled_set_never_empties_a_backfield_the_record_charts() -> None:
     p = PASS.model_copy(update={"look": Look(formation="under center", backfield=1)})
     styles = Styles(offense={"off.set|early|pass": {"empty": 10}})
@@ -1309,3 +1326,19 @@ def test_power_pulls_the_backside_guard_counter_jabs_and_a_draw_hands_off_late()
     draw = next(b for b in ran("draw").beats if isinstance(b, Handoff))
     assert draw.t > plain.t + 0.3 and draw.at[0] <= -5.2
     assert {x.kind for x in power.likely} == {"pancake", "pullerMisses"}
+
+
+def test_play_action_to_the_only_back_fakes_to_him_and_he_goes_out_from_the_mesh() -> None:
+    throw = beat("throw", t=2.6, who=["rb"], at=Spot(x=6, lane="right"))
+    p = PASS.model_copy(
+        update={
+            "concept": "play action",
+            "look": Look(formation="under center"),
+            "beats": [throw, beat("catch", who=["rb"]), beat("tackle", who=["mlb"], at=Spot(x=9))],
+        }
+    )
+    out = complete(p, Styles(), "a")
+    rb = slot_of(p, "rb", "a")
+    qb = out.call.qb
+    assert qb is not None and qb.fake is not None and qb.fake.to == rb
+    assert problems(out.call) == [] and not any("reach" in n for n in out.notes)

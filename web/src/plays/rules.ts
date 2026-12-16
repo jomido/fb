@@ -24,7 +24,7 @@
 
 import type { Facing } from '../players/body';
 import type { Beat, PlayCall, Point } from './call';
-import { SET, speedOf } from './choreo';
+import { SET, designedRun, speedOf } from './choreo';
 import type { ActionStrip, Pose } from './strip';
 import { HZ } from './strip';
 
@@ -131,6 +131,9 @@ const MAX_CALLED = 2;
  */
 const DEEP = 12;
 const DEEP_SET = 10;
+/** R16: the shell is not judged with less room than this behind its deep line, yards. */
+const GOAL_ROOM = 4;
+const END_ZONE = 10;
 /** R16: a man defender is this far from his man (or further than he started, plus SLACK) too long. */
 const MAN_FAR = 5;
 const MAN_SLACK = 1;
@@ -673,7 +676,8 @@ export const r15: Rule = rule((v) => {
 
 /**
  * R16: play action fakes the handoff; a coverage shows its deep men (not counting man
- * defenders, who go where their man goes); a man defender stays on his man.
+ * defenders, who go where their man goes, nor men the record names in the outcome, who go
+ * where its ball takes them); a man defender stays on his man.
  */
 export const r16: Rule = rule((v) => {
   const out: Broken[] = [];
@@ -689,17 +693,40 @@ export const r16: Rule = rule((v) => {
   const deep = DEEP_MEN[call.defense.coverage];
   const high = HIGH_MEN[call.defense.coverage];
   const handoff = v.beats.find((b) => b.kind === 'handoff');
+  // A designed QB run (choreo.ts) is judged as a run.
+  const designed = designedRun(v.beats);
   const isPass =
-    release !== null || v.beats.some((b) => b.kind === 'sack' || b.kind === 'scramble');
+    release !== null ||
+    v.beats.some((b) => b.kind === 'sack' || (b.kind === 'scramble' && !designed));
   const shown = isPass ? deep : high;
-  if (shown !== undefined && (isPass || handoff)) {
+  const far = isPass ? DEEP : DEEP_SET;
+  // At the goal line there is no room behind for a shell to show.
+  const room = 100 - call.situation.yardline + END_ZONE;
+  if (shown !== undefined && (isPass || handoff || designed) && room >= far + GOAL_ROOM) {
     const t = isPass ? Math.min(release ?? Infinity, v.snap + 2 * HZ, v.whistle - 1) : v.snap;
-    const far = isPass ? DEEP : DEEP_SET;
+    // A man the record names in the outcome plays the ball it gives him (a deep man making a
+    // short tackle, an underneath one breaking up a long pass): not the shell, deep or not.
+    const named = new Set(
+      v.beats.flatMap((b) =>
+        b.kind === 'tackle'
+          ? b.by
+          : b.kind === 'interception'
+            ? [b.by]
+            : b.kind === 'incomplete' && b.defended
+              ? [b.defended]
+              : [],
+      ),
+    );
     // A man defender trailing a deep route is not the shell.
     const n = v.men.filter(
-      (m) => m.team === 'defense' && call.assignments[m.id]?.kind !== 'man' && at(m, t).x >= far,
+      (m) =>
+        m.team === 'defense' &&
+        call.assignments[m.id]?.kind !== 'man' &&
+        !named.has(m.id) &&
+        at(m, t).x >= far,
     ).length;
-    if (n !== shown) out.push({ rule: 'R16', who: 'defense', from: t, to: t });
+    const spare = v.men.filter((m) => m.team === 'defense' && named.has(m.id)).length;
+    if (n > shown || n < shown - spare) out.push({ rule: 'R16', who: 'defense', from: t, to: t });
   }
   if (release !== null)
     for (const m of v.men) {

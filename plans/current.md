@@ -17,8 +17,7 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestone 2 is done but for R16 (189 downs, mostly deep counts off at
-   the throw; see the log). Next: those, then milestone 3.
+3. Milestones 1 and 2 are done; the contract enforces R16. Next: milestone 3.
 
 ## What is wrong, and why
 
@@ -385,7 +384,7 @@ Before the movement work, because each man's job comes from it.
       them), as a list of `{kind, p}` (Jon settled it)
 - [x] The sweep counts calls by outcome, so a bad fit shows. Check each
       coverage's share against the charted seasons, so fit does not swamp habit
-- [ ] R16 holds on runs and passes
+- [x] R16 holds on runs and passes
 
 ### 3. Spare time (server, with the client drawing it)
 
@@ -481,6 +480,20 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2 done. A designed QB run is one helper on each
+  side (`designedRun` in choreo.ts, `running` in complete.py): a scramble
+  within a second of his having the snap, counted from when he gathers a
+  bobble. Play action and RPOs fake after a bobble too. With only one back,
+  the target takes the fake and goes out from the mesh. R16 leaves out the
+  men the record names (the tackler, the picker, the man who breaks up the
+  pass), allowing one fewer deep for each, and skips the shell count when
+  there are fewer than 4 yd behind its deep line (the goal line). An
+  underneath zone man held at 10.5 yd stands 1.5 yd to the side of a
+  receiver running past, instead of in his path, where the crowd pass had
+  shoved him 3 to 4 yd deeper (this was the play-action drift). The contract
+  now enforces R16. Sample: R16 189 to 35 (catch 16, incomplete 17, sack
+  1, foul 1); other rules unchanged.
 
 - 2026-12-16: milestone 2, runs and likely events. `calls.RUNS`: inside and
   outside zone, power, counter, draw, each with its gaps, a share (guesses:

@@ -237,6 +237,8 @@ SNAP_BOUNCE = (1.0, 3.0)  # yards a fumbled snap rolls off him, back from the li
 BOBBLE_DROP = (0.6, 1.4)  # yards a bobbled snap drops from him (a step)
 BOBBLE_GATHER = (0.3, 0.5)  # seconds from it still to it in his hands again
 FAKED = ("play action", "rpo")  # concepts whose throw comes after a fake handoff
+DESIGNED_RUN = 1.0  # seconds: a scramble this soon after he has it is a QB run (choreo.ts)
+FAKE_OUT = 22 / 60  # seconds from the fake's moment till its taker leaves the mesh (choreo.ts)
 HANDOFF_LEAVE = 22  # ticks into the handoff pose when the ball goes (choreo.ts ballMoment)
 FAKE_HOLD = 26 / 60  # seconds play action holds the fake out past its moment
 RPO_RIDE = 10 / 60  # an RPO's ride: seconds past the moment till he pulls it
@@ -1222,9 +1224,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         return (meet + ENGAGE_TIP) / HZ, spot
 
     def running() -> bool:
-        """choreo.ts `running`: a handoff, or a designed QB run (an early scramble
-        with no throw)."""
-        early = any(isinstance(b, Scramble) and b.t < 1 for b in beats)
+        """choreo.ts `running`: a handoff, or a designed QB run (`designedRun`: a scramble
+        within DESIGNED_RUN of his having the snap, gathered if bobbled, with no throw)."""
+        has = next((b.gathered for b in beats if isinstance(b, Bobble)), 0.0)
+        early = any(isinstance(b, Scramble) and b.t < has + DESIGNED_RUN for b in beats)
         return any(isinstance(b, Handoff) for b in beats) or (
             early and not any(isinstance(b, Throw) for b in beats)
         )
@@ -1499,6 +1502,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             way = math.copysign(1, a[1] or 1)
             mesh, t_f = (-4.6, way * 0.8), 0.75
         took = flight_ticks(SNAP_SPEED, (0.0, 0.0), at_of[qb_slot]) if gun else TAKE_SNAP
+        # Bobbled: he has it once he has gathered it and stood (choreo.ts starts him there).
+        bobble = next((b for b in beats if isinstance(b, Bobble)), None)
+        if bobble is not None:
+            took = max(took, math.ceil((bobble.gathered + BOBBLE_SET) * HZ))
         rpo = concept == "rpo"
         # In his pose by then, the ball out at its moment: an RPO's ride starts partway in.
         earliest = (took + (RPO_IN if rpo else HANDOFF_LEAVE)) / HZ
@@ -1765,19 +1772,23 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 throw_t = max(drop.t + 0.35, rng.uniform(*window))
             elif throw_t_known:
                 facts.append("beats.throw.t")
+            # The fake goes to a back; to the target if he is the only one (he goes out after).
             faker = next((b for b in backs_o if b != target), None)
-            if concept in FAKED and faker and back is None and not invented:
+            if faker is None and target in backs_o:
+                faker = target
+            if concept in FAKED and faker and not invented:
                 faked = fake(faker, drop, throw_t if throw_t_known else None)
                 if faked is None or faked.fake is None:
                     notes.append(f"no time for the fake: the record throws at {throw_t:.1f}s")
                 else:
                     drop = faked
                     throw_t = max(throw_t, drop.t + THROW_SET)
-                    # The faker carries it on through the line, then out to the flat.
-                    a, mesh = at_of[faker], faked.fake.at
-                    way = math.copysign(1, mesh[1])
-                    flat = [(1.0, mesh[1] + way * 1.5), (2.5, way * 7.0)]
-                    jobs[faker] = Route(path=[r2((x - a[0], y - a[1])) for x, y in flat])
+                    if faker != target:
+                        # The faker carries it on through the line, then out to the flat.
+                        a, mesh = at_of[faker], faked.fake.at
+                        way = math.copysign(1, mesh[1])
+                        flat = [(1.0, mesh[1] + way * 1.5), (2.5, way * 7.0)]
+                        jobs[faker] = Route(path=[r2((x - a[0], y - a[1])) for x, y in flat])
             if p.out_of_pocket and not invented:
                 # Out of the pocket (FTN): he rolls out toward the throw's side, as far as he
                 # can by the time he winds up to throw.
@@ -1803,20 +1814,28 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 calls.route_of(pattern_name, True, t_at) if target in receivers_o else None
             )
 
+            # The target faked to goes out from the mesh once he has taken the fake.
+            start, delay = a, 0.0
+            if drop.fake is not None and drop.fake.to == target:
+                start, delay = drop.fake.at, drop.fake.t + FAKE_OUT
+
             def route_for(c: Point) -> tuple[list[Point], float]:
-                path = calls.target_path(t_route, (c[0] - a[0], c[1] - a[1]))
-                points = [a, *[(a[0] + q[0], a[1] + q[1]) for q in path], c]
-                return path, path_length(points)
+                rel = calls.target_path(t_route, (c[0] - start[0], c[1] - start[1]))
+                points = [(start[0] + q[0], start[1] + q[1]) for q in rel]
+                # Kept from where he lined up, as every route is.
+                path = [(x - a[0], y - a[1]) for x, y in points]
+                return path, path_length([start, *points, c])
 
             catch: Point = (air, y)
             path, run_len = route_for(catch)
             speed = speed_of[target] * 0.9
             for _ in range(20):  # bring the catch toward him, then wait for him
                 if flight in PACES:  # as fast as he can get under it
-                    pace = pace_for(flight, dist(pass_from, catch), run_len / speed + 0.1 - throw_t)
-                if run_len <= speed * (arrival(catch, throw_t) - 0.1):
+                    after = run_len / speed + delay + 0.1 - throw_t
+                    pace = pace_for(flight, dist(pass_from, catch), after)
+                if run_len <= speed * (arrival(catch, throw_t) - 0.1 - delay):
                     break
-                ny = catch[1] + (a[1] - catch[1]) * 0.25
+                ny = catch[1] + (start[1] - catch[1]) * 0.25
                 if lo <= ny <= hi and abs(ny - catch[1]) > 0.05:
                     catch = (air, ny)
                 elif not throw_t_known:

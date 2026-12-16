@@ -32,7 +32,7 @@ const cases = COMPLETED.map((c) => [c.call.id, c] as const);
  * The rules (rules.ts) every call must keep. The rest are counted and printed, not failed on
  * (`vp test run src/plays/contract.test.ts --reporter=verbose` shows the counts).
  */
-const ENFORCED: readonly RuleId[] = [];
+const ENFORCED: readonly RuleId[] = ['R16'];
 /** Calls breaking each rule not yet enforced. */
 const counted = new Map<RuleId, number>();
 

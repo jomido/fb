@@ -50,6 +50,7 @@ import {
   type Alignment,
   type Beat,
   type Burst,
+  type Fake,
   type PlayCall,
   type Point,
   beatOf,
@@ -99,10 +100,29 @@ const BITE_STEP = 1.2;
 const BITE = 10;
 /** A rusher let by on a screen gets this near the passer as the ball goes, yards. */
 const SCREENED_NEAR = 2.5;
+/**
+ * A scramble sooner than this (seconds) after he has the snap (gathered, if he bobbled it),
+ * with no throw, is a designed QB run.
+ */
+export const DESIGNED_RUN = 1;
+
+/** A designed QB run: a quick scramble with no throw (completion's `running` agrees). */
+export const designedRun = (beats: readonly Beat[]): boolean => {
+  const scramble = beats.find((b) => b.kind === 'scramble');
+  const bobble = beats.find((b) => b.kind === 'bobble');
+  const has = bobble?.kind === 'bobble' ? bobble.gathered : 0;
+  return (
+    scramble !== undefined &&
+    scramble.t < has + DESIGNED_RUN &&
+    !beats.some((b) => b.kind === 'throw')
+  );
+};
 /** A counter's first step, away from the hole, takes this many ticks. */
 const JAB = 15;
 const DEEP_GIVE = 2;
 const UNDER_MAX = 10.5;
+/** An underneath zone man held at UNDER_MAX stands this far beside a receiver going past, yards. */
+const UNDER_SIDE = 1.5;
 /** A spare zone defender on a receiver already marked keeps this far off him, yards. */
 const BRACKET = 3;
 /** A zone defender who makes the tackle strays less: his tackle was timed from the spot. */
@@ -979,8 +999,7 @@ const drawDown = (call: PlayCall): ActionStrip => {
     const s = SET;
     const throwing = pass !== undefined;
     // A designed QB run is a quick scramble with no drop: everyone plays it as a run.
-    const running =
-      handoff !== undefined || snapMuff || (scramble !== undefined && !pass && scramble.t < 1);
+    const running = handoff !== undefined || snapMuff || designedRun(call.beats);
     const possession = opener?.from ?? endTick ?? whistle; // the first man to have it
 
     // Who blocks whom, both ways round.
@@ -1187,6 +1206,20 @@ const drawDown = (call: PlayCall): ActionStrip => {
      * way he is going) and `side` yards across: a point that moves with him, so whoever keeps
      * to it moves whenever he does, and never stops short and stands.
      */
+    /**
+     * To the mesh by the fake's moment, reaching for it and never with it (the frames up to
+     * where it would be his, held): the tick he is done and goes on.
+     */
+    const takeFake = (plan: Plan, build: BuildName, fake: Fake): number => {
+      const f = tickOf(fake.t);
+      const take = f - ballMoment('takeHandoff', build, true);
+      const took = Math.max(f, take + durationOf('takeHandoff', build));
+      plan.legs.push({ end: f, to: fake.at });
+      plan.acts.push({ from: take, to: f, state: 'takeHandoff', since: take });
+      const empty = frameOf('takeHandoff', build, f - take - 1);
+      plan.acts.push({ from: f, to: took, state: 'takeHandoff', frame: empty });
+      return took;
+    };
     const convoy = (plan: Plan, ahead: number, side: number, speed: number): Leg | null => {
       if (!carrier) return null;
       const dir = team(carrier.id) === 'offense' ? 1 : -1;
@@ -1295,10 +1328,17 @@ const drawDown = (call: PlayCall): ActionStrip => {
         if (!r) return shuffle(spot, t);
         const at = off ? add(r, scale(unit(toSpot), BRACKET)) : add(r, [1.2, 0]);
         const lean = sub(at, spot);
+        const cap = Math.max(0, UNDER_MAX - spot[0]);
+        // Held under, he lets the receiver by to his side, never in his path (where the
+        // crowd would shove him deep).
+        const side = sign(spot[1] - r[1] || 1);
+        const by = Math.abs(spot[1] + lean[1] - r[1]) < UNDER_SIDE;
         const want: Point =
           spot[0] >= DEEP_ZONE
             ? [Math.max(lean[0], -DEEP_GIVE), lean[1]]
-            : [Math.min(lean[0], Math.max(0, UNDER_MAX - spot[0])), lean[1]];
+            : lean[0] <= cap
+              ? lean
+              : [cap, by ? r[1] + side * UNDER_SIDE - spot[1] : lean[1]];
         const d = Math.hypot(want[0], want[1]);
         return d > leash ? shuffle(add(spot, scale(want, leash / d)), t) : add(spot, want);
       };
@@ -1823,15 +1863,7 @@ const drawDown = (call: PlayCall): ActionStrip => {
       const fake = call.qb?.fake;
       if (fake && a.slot === fake.to && job.kind === 'route') {
         // The faker: to the mesh, takes the fake as if it were his, carries it on, then out.
-        const f = tickOf(fake.t);
-        const take = f - ballMoment('takeHandoff', a.build, true);
-        const took = Math.max(f, take + durationOf('takeHandoff', a.build));
-        plan.legs.push({ end: f, to: fake.at });
-        // Reaching for it, and never with it: the frames up to where it would be his, held.
-        const reach = f - take;
-        plan.acts.push({ from: take, to: f, state: 'takeHandoff', since: take });
-        const empty = frameOf('takeHandoff', a.build, reach - 1);
-        plan.acts.push({ from: f, to: took, state: 'takeHandoff', frame: empty });
+        const took = takeFake(plan, a.build, fake);
         const route = job.path.map((p) => add(a.at, p));
         const length = route.reduce((n, p, i) => n + dist(i ? route[i - 1]! : fake.at, p), 0);
         const runEnd = took + Math.round((length / (top * 0.85)) * HZ);
@@ -1858,32 +1890,36 @@ const drawDown = (call: PlayCall): ActionStrip => {
       }
 
       if (pass && a.slot === pass.to) {
-        // The target: his route, then to the ball as it arrives.
+        // The target: his route, then to the ball as it arrives. Faked to (the only back on
+        // play action), he takes the fake first and goes out from the mesh.
+        const faked = call.qb?.fake?.to === a.slot ? call.qb.fake : null;
+        const origin = faked ? faked.at : a.at;
+        const go = faked ? takeFake(plan, a.build, faked) : s + 4;
         const route = job.kind === 'route' ? job.path.map((p) => add(a.at, p)) : [];
         const at = caught ? pass.at : add(pass.at, [-0.9, 0.7 * sign(a.at[1])]);
         // His route at speed; if the ball comes much later, he works open, then breaks to it.
         const pace = topOf(a.slot) * 0.85;
-        const routeEnd = route.at(-1) ?? a.at;
+        const routeEnd = route.at(-1) ?? origin;
         const length = route.reduce(
-          (acc, p, i) => acc + dist(i === 0 ? a.at : route[i - 1]!, p),
+          (acc, p, i) => acc + dist(i === 0 ? origin : route[i - 1]!, p),
           0,
         );
-        const runEnd = s + 4 + Math.round((length / pace) * HZ);
+        const runEnd = go + Math.round((length / pace) * HZ);
         // Time for the break from where working open could take him (about three yards).
         const breakAt =
           arrive! - Math.max(20, Math.round(((dist(routeEnd, at) + 3.5) / pace) * HZ));
         if (breakAt > runEnd + 30) {
-          if (route.length) plan.legs.push(...along(a.at, route, s + 4, runEnd));
+          if (route.length) plan.legs.push(...along(origin, route, go, runEnd));
           const open = workOpen(routeEnd, runEnd, breakAt, sign(at[1] - routeEnd[1] || 1));
           plan.legs.push(...open);
           const from = open.at(-1)?.to ?? routeEnd;
           plan.legs.push(...along(from, behindPasser(from, at), breakAt, arrive!));
         } else {
           // Round behind the passer only if he has the time for it (a quick throw: straight).
-          const round = [...route, ...behindPasser(route.at(-1) ?? a.at, at)];
-          const far = round.reduce((n, p, i) => n + dist(i ? round[i - 1]! : a.at, p), 0);
-          const quick = far / ((arrive! - s - 4) / HZ) > topOf(a.slot) * 0.95;
-          plan.legs.push(...along(a.at, quick ? [...route, at] : round, s + 4, arrive!));
+          const round = [...route, ...behindPasser(route.at(-1) ?? origin, at)];
+          const far = round.reduce((n, p, i) => n + dist(i ? round[i - 1]! : origin, p), 0);
+          const quick = far / ((arrive! - go) / HZ) > topOf(a.slot) * 0.95;
+          plan.legs.push(...along(origin, quick ? [...route, at] : round, go, arrive!));
         }
         // The record's feat picks the catch: up over a man, laid out, one hand, or toes in.
         const how = (call.feats ?? []).find((f) => f.by === a.slot)?.kind;
