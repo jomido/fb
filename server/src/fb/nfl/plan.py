@@ -101,8 +101,8 @@ def plan_game(
     out: dict[int, Planned] = {}
     spot: float | None = None
     team: str | None = None
-    for row in rows:
-        p = evidence.partial(row, by_id)
+    for row, after in zip(rows, evidence.following(rows), strict=True):
+        p = evidence.partial(row, by_id, after)
         if p is None:
             continue  # a timeout, a comment: the ball stays
         if isinstance(p, evidence.Skip):

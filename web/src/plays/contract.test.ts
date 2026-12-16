@@ -106,7 +106,9 @@ describe('calls the server completed', () => {
         let near = 0;
         for (let i = from + 30; i < s.whistle; i++) {
           const [p, c] = [t.poses[i]!, ran(i)];
-          near = Math.hypot(p.x - c.x, p.y - c.y) < 2.5 ? near + 1 : 0;
+          // Only while he has it: a loose ball is chased together.
+          const has = s.ball[i]!.holder === holder;
+          near = has && Math.hypot(p.x - c.x, p.y - c.y) < 2.5 ? near + 1 : 0;
           if (near > GLUED_MAX) {
             glued.push(`${t.actor.id} on ${holder}`);
             break;

@@ -74,8 +74,8 @@ def count_downs(
     game's planning (build.Built.plans, or plan.plan_game)."""
     by_id = {r.person_id: r for r in roster}
     errors = {int(m[1]): m[2] for w in warnings if (m := DRAW_FAILED.search(w))}
-    for row in rows:
-        p = evidence.partial(row, by_id)
+    for row, after in zip(rows, evidence.following(rows), strict=True):
+        p = evidence.partial(row, by_id, after)
         if p is None:
             continue
         if isinstance(p, evidence.Skip):

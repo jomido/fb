@@ -35,12 +35,12 @@ We will likely need to improve this.
 
 I think we can do that by adding rules about how an action strip is formed. For instance, no running out of bounds unless being pressured by 1 or more opponents. Things like that.
 
-Then, we can use known things about football games in general to create variety. That is, take advantage of things we know to happen in order to craft the story that is an action strip.
+Then, we can use known things about football games in general to create variety. That is, take advantage of things we know to happen in order to craft the story that of an action strip, which always fits the outcome (the facts).
 
 Some examples:
 - defensive and offensive linemen fall over all the time; we can just add that in to open a hole for someone who needs to get somewhere in time
 - sometimes a defensive back will trip and fall (receiver now open, when they were not before), or a receiver will get jammed by a defensive back (receiver no longer open when they would have been)
-- etc. Let's get a big list of these kind of events, and then we can use them in order to enforce the story demanded of the play in the resulting action strip
+- etc. That's just three examples. Let's get a big list of these kind of events (way more than three), and then we can use them in order to enforce the story demanded of the play in the resulting action strip
   - these are sort of the opposite of "feats", aren't they? They are all _negative_ as thus far outlined; sort of like "failures of heroism/athleticism" vs "feats" of the same; feats allow us to match and bend the action strip, and so can these failures. Feats and failures.
 
 The offensive line just standing there and blocking while the defensive line departs, does not fit into the above failures. That's just a bug.

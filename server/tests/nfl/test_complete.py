@@ -847,6 +847,47 @@ def test_a_blocked_kick_comes_off_a_free_edge_s_hands_and_drops_behind_the_line(
     assert done(fg).title == "field goal: blocked" and done(punt).title == "punt: blocked"
 
 
+def test_a_blocked_kick_is_run_back_to_the_next_down_kept_or_rolls_out_for_a_safety() -> None:
+    people = [PartialPlayer(person="k", unit="offense", pos="K"),
+              PartialPlayer(person="de", unit="defense", pos="DE")]  # fmt: skip
+    kick = {"players": people, "concept": "field goal", "down": 4, "yardline": 70, "hash": 0.0}
+    back = partial(beat("blocked", who=["de"]), beat("fumble", how="lost"),
+                   beat("tackle", at=Spot(x=-20)), **kick)  # fmt: skip
+    call = done(back)
+    block, loose, end = call.beats
+    assert isinstance(block, Blocked) and isinstance(loose, Fumble) and isinstance(end, Tackle)
+    assert any(a.slot == loose.by for a in call.defense.players)  # the blocking side has it
+    assert end.at[0] == pytest.approx(-20) and end.t > loose.t > block.t
+    assert "beats.tackle.at.0" in call.facts
+    # The next down ahead of the line: off the block it went on, and is run back from there.
+    on = done(back.model_copy(update={"beats": [*back.beats[:2], beat("tackle", at=Spot(x=6))]}))
+    assert next(b for b in on.beats if isinstance(b, Fumble)).lands[0] > 6
+    kept = partial(beat("blocked", who=["de"]), beat("fumble"),
+                   beat("tackle", at=Spot(x=4)), **kick)  # fmt: skip
+    mine = next(b for b in done(kept).beats if isinstance(b, Fumble))
+    assert any(a.slot == mine.by for a in done(kept).offense.players)
+    safety = partial(beat("punt", who=["k"]), beat("blocked", who=["de"]),
+                     beat("fumble", how="outOfBounds", at=Spot(x=-8)), players=people,
+                     concept="punt", down=4, yardline=8, hash=0.0)  # fmt: skip
+    out = next(b for b in done(safety).beats if isinstance(b, Fumble))
+    assert out.by is None and out.lands[0] < -8 - 10  # out the back of the end zone
+
+
+def test_a_direct_snap_is_a_wildcat_and_a_wild_snap_skitters_out_over_the_near_sideline() -> None:
+    snap = [beat("muff", who=["rb"]), beat("fumble", how="lost")]
+    call = done(partial(*snap, players=ALL_22, dropback=False, snapped="rb", hash=HASH))
+    at = {a.slot: a for a in call.offense.players}
+    people = complete(partial(*snap, players=ALL_22, dropback=False, snapped="rb"), Styles(),
+                      "game:101").people  # fmt: skip
+    assert people["QB"] == "rb" and at["QB"].pos == "RB"  # he stands where the QB would
+    assert any(people[a.slot] == "qb" and a.pos == "QB" for a in call.offense.players)
+    wild = done(partial(beat("muff", who=["qb"]), beat("fumble", how="outOfBounds", at=Spot(x=-3)),
+                        players=ALL_22, dropback=False, hash=HASH))  # fmt: skip
+    loose = next(b for b in wild.beats if isinstance(b, Fumble))
+    assert loose.by is None and loose.lands[0] == -3
+    assert loose.lands[1] < -(room(-1, HASH))  # over the nearer sideline
+
+
 def punted(end: PartialBeat, x: float | None = 44.0, **over: Any) -> PartialCall:
     kick_ = beat("punt", who=["pt"], at=Spot(x=x))
     base: dict[str, Any] = {"concept": "punt", "down": 4, "yardline": 30, "hash": 0.0}

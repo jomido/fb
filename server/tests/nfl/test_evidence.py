@@ -135,6 +135,52 @@ def test_a_kick_blocked_and_fallen_on_is_the_block_then_a_lost_fumble() -> None:
     assert punt.beats[0].who == [RB] and punt.beats[1].who == [DE]
 
 
+def test_a_direct_snap_fumbled_is_his_and_a_snap_out_over_a_sideline_is_where_play_resumes() -> (
+    None
+):
+    from fb.nfl.evidence import following
+
+    snap = {"aborted_play": 1.0, "fumble": 1.0, "yards_gained": 0.0}
+    direct = of(**snap, rusher_player_id=RB, fumbled_1_player_id=RB, fumble_lost=1.0,
+                fumble_recovery_1_player_id=DE, fumble_recovery_1_team="CHI")  # fmt: skip
+    assert direct.snapped == RB and kinds(direct) == ["muff", "fumble"]
+    assert direct.beats[0].who == [RB] and direct.beats[1].how == "lost"
+    out = row(**snap, rusher_player_id=QB, fumbled_1_player_id=QB, fumble_out_of_bounds=1.0,
+              yardline_100=65.0, qtr=1.0)  # fmt: skip
+    nxt = row(yardline_100=67.0, qtr=1.0, play_id=102.0)
+    wide = partial(out, ROSTER, following([out, nxt])[0])
+    assert isinstance(wide, PartialCall) and wide.snapped is None
+    assert kinds(wide) == ["muff", "fumble"] and wide.beats[1].how == "outOfBounds"
+    assert wide.beats[1].at and wide.beats[1].at.x == -2.0
+
+
+def test_a_blocked_kick_run_back_ends_where_the_next_down_starts() -> None:
+    from fb.nfl.evidence import following
+
+    fg = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked",
+             blocked_player_id=DE, yardline_100=30.0, qtr=2.0)  # fmt: skip
+    # The kicking side tackles: the blocking side ran it back, to its next snap (their 40).
+    back = fg | {"solo_tackle_1_player_id": RB, "solo_tackle_1_team": "LV"}
+    nxt = row(posteam="CHI", defteam="LV", yardline_100=60.0, qtr=2.0, play_id=102.0)
+    assert following([back, nxt]) == [nxt, None]
+    ran = partial(back, ROSTER, nxt)
+    assert isinstance(ran, PartialCall) and kinds(ran) == ["blocked", "fumble", "tackle"]
+    assert ran.beats[1].how == "lost" and ran.beats[2].who == [RB]
+    assert ran.beats[2].at and ran.beats[2].at.x == 30.0 - 40.0
+    # The blocking side tackles: the kicking side kept it and ran on.
+    kept = of(**fg | {"solo_tackle_1_player_id": LB, "solo_tackle_1_team": "CHI"})
+    assert kinds(kept) == ["blocked", "fumble", "tackle"] and kept.beats[1].how is None
+    scored = of(**fg | {"touchdown": 1.0, "td_team": "CHI"})
+    assert kinds(scored)[-1] == "touchdown" and scored.beats[-1].at
+    assert scored.beats[-1].at.x == -70.0
+    punt = row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0, punter_player_id=RB,
+               blocked_player_id=DE, safety=1.0, yardline_100=92.0)  # fmt: skip
+    safety = partial(punt, ROSTER)
+    assert isinstance(safety, PartialCall) and kinds(safety) == ["punt", "blocked", "fumble"]
+    assert safety.beats[2].how == "outOfBounds" and safety.beats[2].at
+    assert safety.beats[2].at.x == -8.0
+
+
 def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None:
     def thrown(**over: Any) -> PartialCall | Skip | None:
         r = row(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
@@ -217,14 +263,16 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     )
     blocked = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked")
     assert partial(blocked, ROSTER) == Skip("blocked kick")
-    run = row(play_type="field_goal", play_type_nfl="FIELD_GOAL", field_goal_result="blocked",
-              blocked_player_id=DE, solo_tackle_1_player_id=RB)  # fmt: skip
-    assert partial(run, ROSTER) == Skip("blocked kick")  # run back: later
     scored = row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0,
                  blocked_player_id=DE, touchdown=1.0)  # fmt: skip
     assert partial(scored, ROSTER) == Skip("blocked kick")
     never = row(play_type="extra_point", play_type_nfl="XP_KICK", extra_point_result=None)
     assert partial(never, ROSTER) == Skip("aborted kick")
+    # Kicked, then wiped by a foul: the record has no result; wide where it says, else good.
+    flagged = of(**never | {"penalty": 1.0, "penalty_type": "Defensive Offside"})
+    assert kinds(flagged)[0] == "attempt" and flagged.beats[0].result == "good"
+    wide = of(**never | {"penalty": 1.0, "fb_wide_left": 1})
+    assert wide.beats[0].result == "wide" and wide.beats[0].at and wide.beats[0].at.lane == "left"
     assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
@@ -289,10 +337,9 @@ def test_a_fumbled_snap_is_off_the_quarterback_s_hands_then_fallen_on() -> None:
     safety = of(**snap, fumble_out_of_bounds=1.0, safety=1.0, yardline_100=98.0)
     assert kinds(safety) == ["muff", "fumble"] and safety.beats[1].how == "outOfBounds"
     assert safety.beats[1].at and safety.beats[1].at.x == -2.0
-    # A handoff gone wrong, or one out over a sideline, waits.
+    # A handoff gone wrong waits.
     handed = row(**snap | {"rusher_player_id": RB}, fumble_recovery_1_player_id=WR)
-    out = row(**snap, fumble_out_of_bounds=1.0)
-    assert all(isinstance(partial(r, ROSTER), Skip) for r in (out, handed))
+    assert isinstance(partial(handed, ROSTER), Skip)
 
 
 def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:

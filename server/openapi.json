@@ -2073,6 +2073,17 @@
             ],
             "title": "Route"
           },
+          "snapped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapped"
+          },
           "throwaway": {
             "anyOf": [
               {

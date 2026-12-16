@@ -412,6 +412,40 @@ its own formation, beats and poses:
       kick fumbles lost after a return (3); returners who drop it unforced
       on the run (4); kickoffs had no muffs in 2023
 
+## The last skipped downs: best stories (decided with Jon, 2026-12-15)
+
+The record is low fidelity, sometimes self-contradictory; we tell the best
+story that fits it, never what really happened (unrecorded). Rules:
+
+- Outcome first. Hard: who ends with the ball, where the next snap is,
+  score, clock, each named man in his role. Soft: middle legs (one
+  recovery's or one lateral's yards), bent to fit, with a note.
+- Where the row cannot place the end (yards gained zeroed on a turnover),
+  the next play's line of scrimmage does (plan.py has them in order). No
+  description parser; no LLM anywhere: deterministic code over fields.
+- Failures beside feats: a stumble, a slip, a man jammed or knocked off his
+  feet, a ball off a teammate; a story may invent one to meet the record,
+  and the viewer sees it called out as a feat is.
+- Chaos plays: the story over the clock: believable speeds, a note when
+  past the record's length.
+- Men the record does not name (a second lateral's): whoever fits best.
+
+The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
+
+- [x] A. A try kicked, then wiped by a foul (no play): the kick drawn, the
+      foul noted as on any kick (10) (build v53)
+- [x] B. Blocked kicks run back, kept, scored, or out of the end zone for a
+      safety (31) (build v53)
+- [x] C. Snaps fumbled that the snap path did not take: a direct snap to
+      another man (a wildcat), out over a sideline (12) (build v53)
+- [ ] D. Punt-formation snaps gone wrong: bobbled then punted, past the
+      punter and fallen on, bobbled and run (4); a passer stripped who
+      picks it up and throws (1)
+- [ ] E. Failures: an unforced fumble on a return; the failures catalogue
+- [ ] F. Two fumbles through different hands; a muff, a return, a fumble (8)
+- [ ] G. Several laterals; a lateral after a pick; a fumble recovered and
+      pitched or handed on (7)
+
 ## Progress log
 
 - 2026-12-13: assessed the evidence and the decision order; decisions taken
@@ -1483,3 +1517,24 @@ its own formation, beats and poses:
   run past the record's time (58 before). Proposed games that play in
   full: 2023 73 to 75 of 93, 2019 61 to 64 of 84. Contract gains four
   shapes. Build v52.
+- 2026-12-15: the last skipped downs, first pass (A to C of the list
+  above). A try kicked and wiped by a foul has no result in the record:
+  wide where its flags say, else good (`_flagged_kick`). A blocked kick
+  (`_blocked`) is fallen on, run back by the blocking side, kept and run by
+  the kicking side (the side is the tacklers' other one, or the
+  touchdown's), or rolls out of the end zone for a safety; the record
+  never says who picked it up, nor where the run ended, so it ends where
+  the next down starts (`following`, `_next_x`: plan.py and audit pass
+  each row its next down). Off the block it may go on past the line or
+  back past the kicker, as that spot has it; already in the end zone, it
+  is fallen on there. complete.py `_after_block`. A direct snap to a man
+  not the quarterback (`_direct`, PartialCall.snapped) is a wildcat
+  (`complete_direct`: completed with him and any quarterback traded, then
+  each his own position and speed again). A snap fumbled out over a
+  sideline skitters to the nearer one, out where the next down starts.
+  contract.test: an opponent glued to the carrier counts only while he
+  has it (a loose ball is chased together). All 52 newly drawn within the
+  rules; kept, lost, kick and return fumbles, runs and passes fail no
+  more than before (kick fumbles one fewer). 2023: skipped 45 to 17,
+  drawn 100.0%, clean 97.2%. Proposed games that play in full: 2023 75 to
+  84 of 93, 2019 64 to 78 of 84. Contract gains eight shapes. Build v53.

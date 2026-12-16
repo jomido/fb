@@ -1029,6 +1029,8 @@ export interface components {
             qb_hit: string[];
             /** Route */
             route?: string | null;
+            /** Snapped */
+            snapped?: string | null;
             /** Throwaway */
             throwaway?: boolean | null;
             /**

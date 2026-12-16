@@ -557,6 +557,7 @@ class PartialCall(BaseModel):
     beats: list[PartialBeat] = []
     length: float | None = None  # seconds the ball was live, when timed
     wiped: bool = False  # an accepted live-ball foul: what happened is unknown and invented
+    snapped: str | None = None  # a direct snap: the man it went to (not the quarterback)
 
 
 # ---- checks (call.ts `problems`) -----------------------------------------------------

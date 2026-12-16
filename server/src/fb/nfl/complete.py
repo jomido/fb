@@ -612,6 +612,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     """Every gap filled, in the order a snap is decided. `spot` is where the
     ball is across the field when the record doesn't say (chained from the
     play before, plan.py): used, but not a fact."""
+    if p.snapped is not None:
+        return complete_direct(p, styles, seed, spot)
     if p.concept in KICKS:
         return complete_kick(p, seed, spot)
     if _beat(p, "muff"):
@@ -1790,6 +1792,84 @@ def _block(
     return Blocked(t=round(hit, 2), by=blocker.slot, at=r2(at)), loose
 
 
+def _after_block(
+    p: PartialCall, rng: random.Random, situation: Situation, block: Blocked, loose: Fumble,
+    o_align: list[Alignment], d_align: list[Alignment], people: dict[str, str],
+    notes: list[str], facts: list[str],
+) -> list[Beat]:  # fmt: skip
+    """What became of a blocked kick's loose ball, as the record has it (`evidence._blocked`):
+    fallen on (`loose` as `_block` has it); rolled out of the kicking side's end zone for a
+    safety (out the back, nobody on it); or picked up and run (a scoop, FUMBLE_SCOOP more),
+    by the blocking side's man nearest it back the other way, or by the kicking side's the way
+    it was going, as a kick is returned (`complete_return`), the other side chasing from the
+    block. The record never says who picked it up, or where the run ended but by the next
+    down's spot (evidence `_next_x`)."""
+    told = _beat(p, "fumble")
+    end = (
+        next((b for b in p.beats[p.beats.index(told) :] if b.kind in ENDS), None) if told else None
+    )
+    if told is not None and told.how == "outOfBounds":
+        goal = told.at.x if told.at and told.at.x is not None else -float(situation.yardline)
+        lands = (
+            goal - END_ZONE - 1.0,
+            clamp(loose.lands[1], 2.0 - room(-1, situation.hash), room(1, situation.hash) - 2.0),
+        )
+        bounce = flight_ticks(LOOSE_SPEED, block.at, lands) / HZ
+        return [block, Fumble(t=round(block.t + bounce, 2), lands=r2(lands), by=None)]
+    if told is None or end is None:
+        return [block, loose]
+    lost = told.how == "lost"
+    ahead = -1 if lost else 1
+    us, them = (d_align, o_align) if lost else (o_align, d_align)
+    own, theirs = -float(situation.yardline), 100.0 - situation.yardline
+    lands = loose.lands
+    known = end.at is not None and end.at.x is not None
+    goal = own if lost else theirs
+    scored = end.kind == "touchdown" and ahead * (goal - lands[0]) <= 0.5
+    if (
+        known
+        and not scored
+        and end.at
+        and end.at.x is not None
+        and ahead * (end.at.x - lands[0]) < 0
+    ):
+        # Off the block it went the other way (on past the line, or back past the kicker):
+        # it comes to rest short of where the record's next down has the run end.
+        x = clamp(
+            end.at.x - ahead * rng.uniform(2.0, 8.0), own - END_ZONE + 1.0, theirs + END_ZONE - 1.0
+        )
+        lands = (round(x, 2), lands[1])
+    if scored:
+        # At rest in the end zone already: fallen on there for the touchdown.
+        lands = (clamp(lands[0], own - END_ZONE + 1.0, theirs + END_ZONE - 1.0), lands[1])
+    there = {a.slot: block.at if a.slot == block.by else a.at for a in us}
+    by = min(there, key=lambda s: dist(there[s], lands))
+    a = next(a for a in us if a.slot == by)
+    speed = (a.speed or SPEED.get(a.pos, 7.0)) * FUMBLE_PACE
+    bounce = flight_ticks(LOOSE_SPEED, block.at, lands) / HZ
+    wait = max(bounce, _to_loose(there[by], lands, block.at) / speed)
+    if scored:
+        t = round(block.t + wait + FUMBLE_DIVE, 2)
+        return [block, Fumble(t=t, lands=r2(lands), by=by)]  # as `complete_fumble` draws one
+    t = round(block.t + wait + FUMBLE_DIVE + FUMBLE_SCOOP, 2)
+    picked = Fumble(t=t, lands=r2(lands), by=by)
+    if end.kind != "touchdown" and not known:
+        # No spot for it: a short run, then he is stopped.
+        x = lands[0] + ahead * rng.uniform(2.0, 8.0)
+        end = end.model_copy(update={"at": call_spot(x=round(x, 1), lane=None)})
+    chasers = {c.slot: block.t for c in them}
+    back = complete_return(
+        p.model_copy(update={"beats": [end]}), rng, situation, lands, t, by, chasers,
+        them, us, people, notes, RETURN_SLOWEST, ahead=ahead,
+        starts={c.slot: block.at if c.slot == block.by else c.at for c in them},
+    )  # fmt: skip
+    if known:
+        facts.append(f"beats.{back.kind}.at.0")
+    if end.who and isinstance(back, Tackle):
+        facts.append(f"beats.{back.kind}.by")
+    return [block, picked, back]
+
+
 def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
     """A field goal or an extra point: the kick unit against the block unit (formations.py),
     the line holding up the rush, the holder and the kicker, and the ball to the posts as
@@ -1849,8 +1929,11 @@ def complete_kick(p: PartialCall, seed: str, spot: float | None) -> Completed:
         if hand:
             facts.append("beats.blocked.by")
         free = next(a for a in d_align if a.slot == edge)
-        beats = [*_block(rng, KICK_SPOT, kick_t, free, d_align, hash_, p.length, notes)]
+        block, loose = _block(rng, KICK_SPOT, kick_t, free, d_align, hash_, p.length, notes)
         facts = [f for f in facts if not f.startswith("beats.attempt")] + ["beats.blocked"]
+        beats = _after_block(
+            p, rng, situation, block, loose, o_align, d_align, people, notes, facts
+        )
     call = PlayCall(
         id=p.id,
         title=title(p, p.concept or "field goal"),
@@ -1938,8 +2021,11 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
             facts.append("beats.blocked.by")
         free = next(a for a in d_align if a.slot == edge)
         block, loose = _block(rng, PUNT_SPOT, t, free, d_align, hash_, p.length, notes)
-        beats = [Punt(t=t, by="P", at=block.at), block, loose]
         facts = [f for f in facts if f != "beats.punt.at.0"] + ["beats.blocked"]
+        after = _after_block(
+            p, rng, situation, block, loose, o_align, d_align, people, notes, facts
+        )
+        beats = [Punt(t=t, by="P", at=block.at), *after]
     elif fair:
         beats.append(FairCatch(by="PR"))
         facts.append("beats.fairCatch")
@@ -2433,6 +2519,38 @@ def complete_muff(p: PartialCall, styles: Styles, seed: str, spot: float | None)
     return Completed(call=call, people=done.people, notes=notes)
 
 
+def complete_direct(p: PartialCall, styles: Styles, seed: str, spot: float | None) -> Completed:
+    """A direct snap to a man not the quarterback: the down completed with them traded (he
+    stands where the quarterback would, and any quarterback on the field where he would: a
+    wildcat), then each given his own position and speed again."""
+    snapped = next((x for x in p.players if x.person == p.snapped), None)
+    qbs = [x.person for x in p.players if x.unit == "offense" and x.pos == "QB"]
+    if snapped is None:  # not on the field: the quarterback took it
+        return complete(p.model_copy(update={"snapped": None}), styles, seed, spot)
+    own = snapped.pos or "RB"
+    swap = {snapped.person: "QB"} | {q: own for q in qbs}
+    players = [x.model_copy(update={"pos": swap.get(x.person, x.pos)}) for x in p.players]
+    done = complete(p.model_copy(update={"snapped": None, "players": players}), styles, seed, spot)
+    call = done.call
+    weight = {x.person: x.weight for x in p.players}
+    real = {x.person: x.pos for x in p.players}
+
+    def own_pos(a: Alignment) -> Alignment:
+        person = done.people.get(a.slot)
+        if person not in swap:
+            return a
+        pos = DRAWN.get(str(real[person]), str(real[person]))
+        return a.model_copy(
+            update={"pos": pos, "speed": top_speed(pos, weight.get(person), person)}
+        )
+
+    offense = call.offense.model_copy(
+        update={"players": [own_pos(a) for a in call.offense.players]}
+    )
+    call = call.model_copy(update={"offense": offense})
+    return Completed(call=call, people=done.people, notes=done.notes)
+
+
 def complete_fumbled_snap(
     p: PartialCall, styles: Styles, seed: str, spot: float | None
 ) -> Completed:
@@ -2441,9 +2559,10 @@ def complete_fumbled_snap(
     snap reaching him (in the shotgun, its flight; under center, TAKE_SNAP): it rolls
     SNAP_BOUNCE back off him and is fallen on by the man the record names (else the
     quarterback, or lost, the defender nearest it), timed from his spot at the snap; the
-    record's time after the snap is the scramble, up to SNAP_SCRAMBLE. Out of bounds (the
-    fumble's spot his own goal line) it went over his head and out of the back of the end
-    zone. With an end after the fumble, the man on it picked it up and ran: on, his own side's
+    record's time after the snap is the scramble, up to SNAP_SCRAMBLE. Out of bounds, it went
+    over his head and out of the back of the end zone (the fumble's spot his own goal line),
+    or past him to the nearer sideline, out at the fumble's spot (the next down's). With an
+    end after the fumble, the man on it picked it up and ran: on, his own side's
     (the record's spot), or back, the defense's (the record's yards back from where he picked
     it up), as a kick is returned (`complete_return`); the run, not the scramble, takes the
     record's length."""
@@ -2474,9 +2593,14 @@ def complete_fumbled_snap(
     ly = y + r * math.sin(way)  # back off him, away from the line
     lands = (x + r * math.cos(way), ly if lo <= ly <= hi else y - r * math.sin(way))
     out = loose.how == "outOfBounds"
-    if out:  # over his head, and on out over the end line
-        goal = loose.at.x if loose.at is not None and loose.at.x is not None else x - 1.0
+    own = -float(call.situation.yardline)
+    out_at = loose.at.x if loose.at is not None and loose.at.x is not None else None
+    if out and (out_at is None or out_at <= own + 0.5):  # over his head, out over the end line
+        goal = out_at if out_at is not None else x - 1.0
         lands = (goal - END_ZONE - 1.0, clamp(y + rng.uniform(-3.0, 3.0), lo, hi))
+    elif out and out_at is not None:  # past him, skittering away to the nearer sideline
+        side = 1 if hash_ < 0 else -1 if hash_ > 0 else rng.choice((-1, 1))
+        lands = (out_at, side * (room(side, hash_) + 1.0))
     bounce = flight_ticks(LOOSE_SPEED, qb.at, lands) / HZ
     slot_of = {who: slot for slot, who in done.people.items()}
     facts = [f for f in call.facts if not f.startswith("beats.tackle")]
