@@ -124,11 +124,13 @@ def wide_front(linemen: int) -> list[tuple[str, str, float]]:
 
 
 def defense(
-    linemen: int, backers: int, dbs: int, against: list[Spot], strong: int, deep: bool
-) -> list[Spot]:
+    linemen: int, backers: int, dbs: int, against: list[Spot], strong: int,
+    high: int = 2, corners: float = 6.0,
+) -> list[Spot]:  # fmt: skip
     """Eleven spots against the offense they see: corners over the widest
-    receivers, nickel backs over the slots, safeties deep (`deep`) or one
-    rolled down into the box."""
+    receivers, `corners` yards off; nickel backs over the slots; the safeties
+    as the coverage's shell shows (calls.py): `high` of them 10 yd or deeper,
+    two apart, one in the middle, or none, the rest rolled down into the box."""
     s = strong
     fronts = {
         1: [("NT", "NT", 0.0)],
@@ -154,21 +156,25 @@ def defense(
     out += [Spot(n, "LB", "LB", (4.5, y), "stance2") for n, y in zip(lb_names, lb_y, strict=True)]
 
     safeties = min(2, max(0, dbs - 2))
-    corners = dbs - safeties
+    n_corners = dbs - safeties
     wide = sorted(
         (a for a in against if a.group in ("WR", "TE", "RB") and abs(a.at[1]) > 5),
         key=lambda a: -abs(a.at[1]),
     )
     names = ["CB1", "CB2", "NB", "DB4", "DB5", "DB6", "DB7"]
-    for i in range(corners):
+    for i in range(n_corners):
         y = wide[i].at[1] if i < len(wide) else (-s if i % 2 == 0 else s) * (12.0 - i)
-        depth = 6.0 if i < 2 else 5.0
+        depth = corners if i < 2 else 5.0
         out.append(Spot(names[i], "CB", "DB", (depth, y), "stance2"))
+    # Deep: apart over the hashes (two high) or in the middle (one); down: in the box.
+    far = 15.0 if corners >= 10 else 13.0  # prevent plays off
+    fs: Point = (far, -s * 6.0) if high >= 2 else (far, 0.0) if high == 1 else (8.0, -s * 3.5)
+    ss: Point = (far - 1.0, s * 6.5) if high >= 2 else (7.5, s * 4.5)
     if safeties == 2:
-        out.append(Spot("FS", "S", "DB", (13.0, -s * 6.0), "idle"))
-        out.append(Spot("SS", "S", "DB", ((7.5, s * 4.5) if not deep else (12.0, s * 6.5)), "idle"))
+        out.append(Spot("FS", "S", "DB", fs, "idle"))
+        out.append(Spot("SS", "S", "DB", ss, "idle"))
     elif safeties == 1:
-        out.append(Spot("FS", "S", "DB", (13.0, 0.0), "idle"))
+        out.append(Spot("FS", "S", "DB", (far, 0.0) if high else (8.0, 0.0), "idle"))
     return out
 
 

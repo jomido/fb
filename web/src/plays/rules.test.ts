@@ -408,10 +408,16 @@ describe('the rules', () => {
         still(`S${i}`, 'defense', [i < n ? 14 : 6, 8 * i - 8], 'S'),
       );
     expect(check('R16', run([rb, ...deep(2)], { coverage: 'cover 3' }))).toHaveLength(1);
-    expect(check('R16', run([rb, ...deep(3)], { coverage: 'cover 3' }))).toEqual([]);
+    expect(check('R16', run([rb, ...deep(1)], { coverage: 'cover 3' }))).toEqual([]);
 
     const qb: Man = { ...still('QB', 'offense', [-5, 0], 'QB'), job: { kind: 'qb' } };
-    const wr: Man = { id: 'WR', team: 'offense', pos: 'WR', path: (t) => [-1 + 6 * sec(t), 15] };
+    const wr: Man = {
+      id: 'WR',
+      team: 'offense',
+      pos: 'WR',
+      job: { kind: 'route', path: [[15, 0]] },
+      path: (t) => [-1 + 6 * sec(t), 15],
+    };
     const cb = (follows: boolean): Man => ({
       id: 'CB',
       team: 'defense',
@@ -427,6 +433,9 @@ describe('the rules', () => {
     });
     expect(check('R16', down(cb(false)))).toHaveLength(1);
     expect(check('R16', down(cb(true)))).toEqual([]);
+    // His man stays in to block: he is free to drop off him.
+    const blocks: Man = { ...wr, job: { kind: 'protect' } };
+    expect(check('R16', { ...down(cb(false)), men: [qb, blocks, cb(false)] })).toEqual([]);
   });
 
   it('judges nothing on a down stopped before the snap', () => {

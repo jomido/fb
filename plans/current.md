@@ -17,7 +17,9 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Next is milestone 2, which opens by settling a shape with Jon.
+3. Milestone 2 is under way: the defense's calls are done (`calls.py`, see
+   the log). Next: offense concepts in the same table, route patterns, the
+   fake. Settle the likely events' shape with Jon before building it.
 
 ## What is wrong, and why
 
@@ -370,8 +372,8 @@ Before the movement work, because each man's job comes from it.
 
 - [ ] One table of calls on the server: each call's jobs, its fit with each
       outcome, and the events it makes likely. Data, not branches
-- [ ] Fills weigh habit by fit; charted calls stay facts
-- [ ] Coverages differ where it shows: how many deep, how deep, who blitzes;
+- [x] Fills weigh habit by fit; charted calls stay facts
+- [x] Coverages differ where it shows: how many deep, how deep, who blitzes;
       runs get a real coverage too
 - [ ] Route patterns replace random routes, built round the target's charted
       route where the record has one
@@ -380,7 +382,7 @@ Before the movement work, because each man's job comes from it.
 - [ ] Power, counter and draw, as fills only: the record never names them
 - [ ] The client gets the likely events with the call (milestones 4 and 8 use
       them). Settle the shape with Jon before building
-- [ ] The sweep counts calls by outcome, so a bad fit shows. Check each
+- [x] The sweep counts calls by outcome, so a bad fit shows. Check each
       coverage's share against the charted seasons, so fit does not swamp habit
 - [ ] R16 holds on runs and passes
 
@@ -478,6 +480,28 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2, the defense. `server/src/fb/nfl/calls.py` is the
+  table: each coverage's shell (high safeties, corner depth), its deep zones
+  by role, man or zone underneath, its rush range, and its fit with each
+  outcome. `complete.py` picks the coverage first (charted, else the habit
+  weighed by fit), lines up by its shell and gives jobs from it; runs get
+  the coverage too (deep men hold their zone, shuffling). `choreo.ts` keeps a
+  deep zone man from coming up more than 2 yd before the throw and an
+  underneath one under 10.5 yd. The pass fits are measured, not guessed:
+  P(coverage | outcome) / P(coverage) on 2023's 21,734 charted passes. They
+  are mild (0.5 to 2.1); the run fits and prevent stay guesses, as charted
+  runs carry no outcome. A charted label with no shell (combo, blown)
+  counts toward its alias in the habit. Sample (2023, 24 games, seed 7):
+  - filled coverages were 96% cover 3; now cover 1 31%, cover 3 17%, cover 2
+    17%, cover 4 12%, cover 6 10%, 2 man 6%, cover 0 5%; charted: 32, 19, 17,
+    10, 10 (with combo), 7, 3.
+  - R16 2,680 to 433 (runs 1,090 to 5). R16 judges a run by its high men
+    at the snap, a pass by its deep men at the throw (or 2 s), man defenders
+    left out; a man whose receiver stays in to block is exempt. What is left
+    is mostly play action without a fake, then a few deep counts off.
+  - Other rules barely moved (R1 303, R3 1,550, R4 1,799, R5 2,974).
+  - Offense concepts are not in the table yet.
 
 - 2026-12-16: milestone 1 done. `rules.ts` (R1 to R16, a break and a keep
   test each), `fb sample` (seeded games of a season, completed in memory, a

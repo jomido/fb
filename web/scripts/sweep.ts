@@ -34,6 +34,11 @@ export type Swept = {
   readonly kind: string;
   readonly broken: readonly Broken[];
   readonly ms: number;
+  /** The defense's coverage, and whether the record charted it (else it was filled). */
+  readonly coverage?: string;
+  readonly charted?: boolean;
+  /** Completion's notes: the facts it could not meet exactly. */
+  readonly notes?: readonly string[];
   readonly error?: string;
 };
 
@@ -83,12 +88,54 @@ export const report = (
     out.push('', 'failed to draw:');
     for (const s of failed.slice(0, worst)) out.push(`  ${s.id}  ${s.error}`);
   }
+  out.push('', ...coverages(swept));
+  const noted = swept.filter((s) => s.notes?.length);
+  const kinds_ = new Map<string, number>();
+  for (const s of noted)
+    for (const k of new Set(s.notes!.map((n) => n.replace(/\d+(\.\d+)?/g, 'N'))))
+      kinds_.set(k, (kinds_.get(k) ?? 0) + 1);
+  out.push('', `noted by completion: ${noted.length} (${pct(noted.length, swept.length)})`);
+  for (const [k, n] of [...kinds_].sort((a, b) => b[1] - a[1]).slice(0, 6))
+    out.push(`  ${String(n).padStart(5)}  ${k}`);
   const ms = ok.map((s) => s.ms);
   out.push(
     '',
     `draw ms: median ${quantile(ms, 0.5).toFixed(1)}, 95th ${quantile(ms, 0.95).toFixed(1)}, worst ${Math.max(0, ...ms).toFixed(1)}`,
   );
   return out;
+};
+
+/**
+ * Each coverage's share: of the calls the record charted it on, and of those it was filled
+ * on, all and by kind of play (a fill weighs habit by fit: this shows if fit swamps habit).
+ */
+export const coverages = (swept: readonly Swept[]): string[] => {
+  const judged = swept.filter((s) => s.coverage && s.coverage !== 'none' && !s.error);
+  const charted = judged.filter((s) => s.charted);
+  const filled = judged.filter((s) => !s.charted);
+  const kinds = ['run', 'catch', 'incomplete', 'sack', 'scramble', 'pick'];
+  const groups: [string, readonly Swept[]][] = [
+    [`charted (${charted.length})`, charted],
+    [`filled (${filled.length})`, filled],
+    ...kinds.map((k): [string, Swept[]] => {
+      const of = filled.filter((s) => s.kind === k);
+      return [`${k} (${of.length})`, of];
+    }),
+  ];
+  const labels = [...new Set(judged.map((s) => s.coverage!))].sort(
+    (a, b) =>
+      charted.filter((s) => s.coverage === b).length -
+      charted.filter((s) => s.coverage === a).length,
+  );
+  const head = ['coverage', ...groups.map(([g]) => g)];
+  const rows = labels.map((c) => [
+    c,
+    ...groups.map(([, ss]) => pct(ss.filter((s) => s.coverage === c).length, ss.length)),
+  ]);
+  const width = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
+  const line = (cells: readonly string[]) =>
+    cells.map((c, i) => (i === 0 ? c.padEnd(width[i]!) : c.padStart(width[i]!))).join('  ');
+  return ['coverage shares, charted and filled:', line(head), ...rows.map(line)];
 };
 
 const main = async (): Promise<void> => {
@@ -103,16 +150,26 @@ const main = async (): Promise<void> => {
   const calls = readFileSync(file, 'utf8')
     .split('\n')
     .filter((l) => l.trim())
-    .map((l) => (JSON.parse(l) as { call: PlayCall }).call);
+    .map((l) => JSON.parse(l) as { call: PlayCall; notes?: string[] });
   const swept: Swept[] = [];
-  for (const call of calls) {
+  for (const { call, notes = [] } of calls) {
     const t0 = performance.now();
     try {
       const strip = choreograph(call);
       const ms = performance.now() - t0;
-      swept.push({ id: call.id, kind: playKind(call), broken: broken(strip, call), ms });
+      const coverage = call.defense.coverage;
+      const charted = call.facts.includes('defense.coverage');
+      swept.push({
+        id: call.id,
+        kind: playKind(call),
+        broken: broken(strip, call),
+        ms,
+        notes,
+        coverage,
+        charted,
+      });
     } catch (e) {
-      swept.push({ id: call.id, kind: playKind(call), broken: [], ms: 0, error: String(e) });
+      swept.push({ id: call.id, kind: playKind(call), broken: [], ms: 0, notes, error: String(e) });
     }
   }
   for (const l of report(swept, RULE_IDS, RULES, Number(flag('--worst') ?? 8))) console.log(l);

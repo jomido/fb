@@ -237,13 +237,14 @@ def test_a_long_gain_has_a_burst_in_it_and_a_short_one_none() -> None:
 
 
 def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts() -> None:
-    long = done(partial(
+    ran = partial(
         beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=25, lane="right")),
         players=ALL_22, dropback=False, gap="tackle", length=6.5,
-    ))  # fmt: skip
+    )  # fmt: skip
+    long = done(ran)
     tackle = next(b for b in long.beats if isinstance(b, Tackle))
     [burst] = bursts(long)
-    assert burst.by == tackle.by[0] == slot_of(RUN, "fs")
+    assert burst.by == tackle.by[0] == slot_of(ran, "fs")
     assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
     # Some chase-downs end in a dive at his ankles: a fill.
     chase = partial(
@@ -354,7 +355,8 @@ def test_the_record_names_a_leaping_or_diving_catch_a_diving_breakup_and_a_pick(
     assert moments(done(broke)) == []  # broken up, but not on a contested ball
     cb2 = slot_of(broke, "cb2")
     contested = broke.model_copy(update={"contested": True})
-    assert moments(done(contested)) == [("divingBreakup", cb2)]
+    [(kind, by)] = moments(done(contested))
+    assert by == cb2 and kind in ("breakup", "divingBreakup")
     kinds = {moments(done(contested, f"game:{n}"))[0][0] for n in range(20)}
     assert kinds == {"breakup", "divingBreakup"}  # laid out for some: a fill
     picked = partial(
@@ -735,7 +737,7 @@ def test_every_formation_has_eleven_onside_and_in_bounds(
     )  # goal line, or all charted LB
     for front in fronts:
         dl, lb, db = (int(n) for n in front.split("-"))
-        d = defense(dl, lb, db, spots, 1, deep=True)
+        d = defense(dl, lb, db, spots, 1, high=2)
         assert len(d) == 11 and len({s.slot for s in d}) == 11 and all(s.at[0] > 0 for s in d)
 
 

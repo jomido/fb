@@ -23,7 +23,7 @@ import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from fb.nfl import evidence, tendencies
+from fb.nfl import calls, evidence, tendencies
 from fb.nfl.call import ENDS as call_ends
 from fb.nfl.call import (
     Alignment,
@@ -93,6 +93,7 @@ from fb.nfl.call import (
 )
 from fb.nfl.call import Spot as call_spot
 from fb.nfl.formations import (
+    HALF_WIDTH,
     KICK_SPOT,
     ONSIDE_DEEP,
     ONSIDE_MIDDLE,
@@ -778,7 +779,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
 
     # 3. Defensive personnel, to match.
     if kneel:
-        dl, lb, db, deep = 4, 3, 4, True
+        dl, lb, db = 4, 3, 4
     else:
         if known_def:
             g = _counts([x.pos for x in def_people])
@@ -793,9 +794,17 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             dl, lb, db = (int(n) for n in code.split("-"))
         if dl + lb + db != 11:
             dl, lb, db = 4, 2, 5
-        box = p.look.box if p.look.box is not None else int(d_pick("box", "7"))
-        deep = box <= dl + lb
-    spots_d = defense(dl, lb, db, spots_o, strong, deep)
+    # The coverage is called before the defense lines up: its shell shows at the snap. The
+    # record's, else the team's habit (charted on passes) weighed by how well each explains
+    # the outcome (calls.py).
+    if kneel or spike:
+        coverage_label = "none"
+    else:
+        habit = tendencies.shares(d_team, league, f"def.coverage|{where}|pass")
+        result = "other" if invented else calls.outcome(p)
+        coverage_label = p.look.coverage or calls.choose(rng, habit, result) or "cover 3"
+    shell = calls.shell(coverage_label)
+    spots_d = defense(dl, lb, db, spots_o, strong, shell.high, shell.corners)
     people_o = place(spots_o, [(x.person, x.pos) for x in off_people], wants_o)
 
     people_d = place(spots_d, [(x.person, x.pos) for x in def_people], wants_d)
@@ -1260,14 +1269,17 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         return at, t
 
     def coverage(passing: bool) -> str:
-        label = p.look.coverage or (d_pick("coverage", "cover 3") if passing else "cover 3")
+        """Every defender's job in the coverage (calls.py): the rushers, the deep men
+        to their zones, the rest on a man or in an underneath zone. On a run the deep men
+        keep the shell, a step back from where they stand, and the linebackers read it."""
+        label = coverage_label
         fact("defense.coverage", p.look.coverage)
-        man = (
-            p.look.man
-            if p.look.man is not None
-            else ("man" in label or label in ("cover 0", "cover 1"))
+        man = p.look.man if p.look.man is not None else shell.man
+        rushers = (
+            p.look.rushers
+            if p.look.rushers is not None
+            else calls.rushers(label, int(d_pick("rushers", "4")))
         )
-        rushers = p.look.rushers if p.look.rushers is not None else int(d_pick("rushers", "4"))
         rush = list(front)
         if passing:
             rush += nearest(linebackers, (0.0, 0.0), max(0, rushers - len(front)))
@@ -1277,20 +1289,51 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         for s in rush:
             jobs[s] = Rush()
         cover = [s for s in d_slots if s not in rush]
+
+        # The deep men, by role: the outside corners by side, the safeties by name.
+        outside = sorted(
+            (s for s in cover if s in ("CB1", "CB2")), key=lambda s: -at_of[s][1] * strong
+        )
+        roles = {
+            "CB strong": outside[0] if outside else None,
+            "CB weak": outside[-1] if len(outside) > 1 else None,
+            "FS": "FS" if "FS" in cover else None,
+            "SS": "SS" if "SS" in cover else None,
+            "NB": "NB" if "NB" in cover else None,
+        }
+        edge = HALF_WIDTH - 3.0
+        deep: set[str] = set()
+        for d in shell.deep:
+            who = roles.get(d.role)
+            if who is None or who in deep:
+                continue
+            deep.add(who)
+            if passing:
+                way = {"strong": strong, "weak": -strong, "middle": 0}[d.side]
+                y = clamp(-hash_ + way * d.across, -edge - hash_, edge - hash_)
+                jobs[who] = Zone(at=r2((d.depth, y)))
+            else:
+                jobs[who] = Zone(at=r2((at_of[who][0] + 1.0, at_of[who][1])))
+
         targets = sorted(receivers_o + backs_o, key=lambda r: -abs(at_of[r][1]))
+        robber = label == "cover 1"
         for s in cover:
-            if pos_of[s] == "S":
-                deep_y = at_of[s][1]
-                jobs[s] = Zone(at=r2((16.0 if passing else 9.0, clamp(deep_y * 1.3, -14, 14))))
-            elif man and targets:
+            if s in deep:
+                continue
+            if man and targets:
                 mark = min(targets, key=lambda r: dist(at_of[r], at_of[s]))
                 targets.remove(mark)
                 jobs[s] = Man(on=mark)
+            elif man and label == "cover 0" and passing:
+                jobs[s] = Rush()  # nobody left to cover: he comes too
             elif not passing and pos_of[s] == "LB":
                 jobs[s] = Read()
+            elif man and robber and pos_of[s] in ("S", "CB"):
+                jobs[s] = Zone(at=(9.0, 0.0))  # the robber, under the deep middle
+                robber = False
             else:
                 y = at_of[s][1]
-                depth = 6.0 if pos_of[s] == "LB" else 9.0 if label == "cover 2" else 13.0
+                depth = 6.0 if pos_of[s] == "LB" else 5.0 if s in outside else 7.0
                 jobs[s] = Zone(at=r2((depth, clamp(y, -18, 18))))
         if not passing:
             for s in linebackers:

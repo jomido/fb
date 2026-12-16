@@ -126,8 +126,8 @@ const CAUSE_TICKS = 10;
 const MAX_FAILURES = 3;
 const MAX_CALLED = 2;
 /**
- * R16: a deep defender is this far past the line, yards: on a pass at the throw (or 2 s in);
- * on a run where he lines up, since the shell comes down at once.
+ * R16: a deep defender is this far past the line, yards, at the throw (or 2 s in); a run is
+ * judged by the shell where it lines up: the safeties DEEP_SET or deeper (HIGH_MEN).
  */
 const DEEP = 12;
 const DEEP_SET = 10;
@@ -150,7 +150,21 @@ const CARRYING = set('carry', 'run', 'idle', 'walk', 'cut', 'backpedal', 'shuffl
 /** Dives: a fall of his own making. */
 const DIVE = set('diveTackle', 'diveCatch', 'diveBat', 'diveOver');
 
-/** Deep defenders each coverage shows; a coverage not here is not judged. */
+/**
+ * Each coverage's shell at the snap: safeties 10 yd or deeper (two high, one, none). A
+ * coverage not here is not judged.
+ */
+const HIGH_MEN: Readonly<Record<string, number>> = {
+  'cover 0': 0,
+  'cover 1': 1,
+  'cover 2': 2,
+  '2 man': 2,
+  'cover 3': 1,
+  'cover 4': 2,
+  'cover 6': 2,
+  'cover 9': 1,
+};
+/** Deep defenders each coverage shows at the throw; a coverage not here is not judged. */
 const DEEP_MEN: Readonly<Record<string, number>> = {
   'cover 0': 0,
   'cover 1': 1,
@@ -657,7 +671,10 @@ export const r15: Rule = rule((v) => {
   return out;
 });
 
-/** R16: play action fakes the handoff; a coverage shows its deep men; a man defender stays on his man. */
+/**
+ * R16: play action fakes the handoff; a coverage shows its deep men (not counting man
+ * defenders, who go where their man goes); a man defender stays on his man.
+ */
 export const r16: Rule = rule((v) => {
   const out: Broken[] = [];
   const { call } = v;
@@ -670,20 +687,26 @@ export const r16: Rule = rule((v) => {
     if (qb && !faked) out.push({ rule: 'R16', who: qb.id, from: v.snap, to: release });
   }
   const deep = DEEP_MEN[call.defense.coverage];
+  const high = HIGH_MEN[call.defense.coverage];
   const handoff = v.beats.find((b) => b.kind === 'handoff');
   const isPass =
     release !== null || v.beats.some((b) => b.kind === 'sack' || b.kind === 'scramble');
-  if (deep !== undefined && (isPass || handoff)) {
+  const shown = isPass ? deep : high;
+  if (shown !== undefined && (isPass || handoff)) {
     const t = isPass ? Math.min(release ?? Infinity, v.snap + 2 * HZ, v.whistle - 1) : v.snap;
     const far = isPass ? DEEP : DEEP_SET;
-    const n = v.men.filter((m) => m.team === 'defense' && at(m, t).x >= far).length;
-    if (n !== deep) out.push({ rule: 'R16', who: 'defense', from: t, to: t });
+    // A man defender trailing a deep route is not the shell.
+    const n = v.men.filter(
+      (m) => m.team === 'defense' && call.assignments[m.id]?.kind !== 'man' && at(m, t).x >= far,
+    ).length;
+    if (n !== shown) out.push({ rule: 'R16', who: 'defense', from: t, to: t });
   }
   if (release !== null)
     for (const m of v.men) {
       const job = call.assignments[m.id];
       const on = job?.kind === 'man' ? v.byId.get(job.on) : undefined;
-      if (!on) continue;
+      // A man who stays in to block frees his defender.
+      if (!on || call.assignments[on.id]?.kind !== 'route') continue;
       const start = between(m, on, v.snap);
       out.push(
         ...stretches('R16', m.id, v.snap, release, MAN_TICKS, (t) => {

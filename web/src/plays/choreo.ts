@@ -89,6 +89,13 @@ const TACKLE_PACE = 0.9;
 const HALF_WIDTH = 160 / 6;
 /** A zone defender leans toward the receiver nearest his spot, but strays no further than this. */
 const ZONE_LEASH = 5;
+/**
+ * A zone this deep (yards) is a deep zone: its man comes up no more than DEEP_GIVE toward a
+ * receiver; an underneath zone's man goes no deeper than UNDER_MAX after one.
+ */
+const DEEP_ZONE = 12;
+const DEEP_GIVE = 2;
+const UNDER_MAX = 10.5;
 /** A spare zone defender on a receiver already marked keeps this far off him, yards. */
 const BRACKET = 3;
 /** A zone defender who makes the tackle strays less: his tackle was timed from the spot. */
@@ -1246,7 +1253,8 @@ const drawDown = (call: PlayCall): ActionStrip => {
     /**
      * Where a zone defender at `spot` wants to be: a step deeper than the receiver whose route
      * ends nearest the spot (a spare, already paired off, brackets him from his own side), but
-     * never more than `ZONE_LEASH` from it.
+     * never more than `ZONE_LEASH` from it; a deep zone's man keeps his depth, coming up no
+     * more than DEEP_GIVE, and an underneath one stays under (UNDER_MAX).
      */
     const leaning = (plan: Plan, spot: Point, leash = ZONE_LEASH): At => {
       const mark = zoneMark(spot, plan.actor.id);
@@ -1263,7 +1271,11 @@ const drawDown = (call: PlayCall): ActionStrip => {
         const r = rec(t);
         if (!r) return shuffle(spot, t);
         const at = off ? add(r, scale(unit(toSpot), BRACKET)) : add(r, [1.2, 0]);
-        const want = sub(at, spot);
+        const lean = sub(at, spot);
+        const want: Point =
+          spot[0] >= DEEP_ZONE
+            ? [Math.max(lean[0], -DEEP_GIVE), lean[1]]
+            : [Math.min(lean[0], Math.max(0, UNDER_MAX - spot[0])), lean[1]];
         const d = Math.hypot(want[0], want[1]);
         return d > leash ? shuffle(add(spot, scale(want, leash / d)), t) : add(spot, want);
       };
@@ -2213,8 +2225,9 @@ const drawDown = (call: PlayCall): ActionStrip => {
         plan.legs.push({
           end: jobEnd,
           // (The tackler stays nearer his spot: completion timed his tackle from there.)
+          // On a run he reads it from his spot, feet moving, till it declares itself.
           follow: running
-            ? { at: () => spot, speed: top * 0.75, near: 0 }
+            ? { at: (t) => shuffle(spot, t), speed: top * 0.75, near: 0 }
             : {
                 at: leaning(plan, spot, tackler >= 0 ? TACKLER_LEASH : ZONE_LEASH),
                 speed: top * 0.85,
