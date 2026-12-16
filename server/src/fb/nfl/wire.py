@@ -72,7 +72,9 @@ class DownOut(BaseModel):
     seconds before the snap (or, on a join mid-down, negative: since it). Its
     call holds the outcome, so it goes out only once the down is under way;
     the play's text and result still land at the whistle. A down with no call
-    is one the field cannot draw yet: it marks the `live` seconds instead."""
+    is one the field cannot draw yet: it marks the `live` seconds instead. A drawn down
+    longer than the record (`whistle` past `live`) has its text and score held by the
+    client till its drawn whistle."""
 
     seq: int  # the PlayOut this down becomes
     qtr: int | None
@@ -80,6 +82,9 @@ class DownOut(BaseModel):
     call: PlayCall | None
     lead: float
     live: float  # seconds the ball was live, by the record
+    # seconds from the snap to the drawn whistle (complete.length), with a call: past
+    # `live`, the client holds the play's text and score till then (the story first)
+    whistle: float | None = None
 
 
 class SessionIn(BaseModel):

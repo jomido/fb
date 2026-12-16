@@ -397,7 +397,9 @@ export interface components {
          *     seconds before the snap (or, on a join mid-down, negative: since it). Its
          *     call holds the outcome, so it goes out only once the down is under way;
          *     the play's text and result still land at the whistle. A down with no call
-         *     is one the field cannot draw yet: it marks the `live` seconds instead.
+         *     is one the field cannot draw yet: it marks the `live` seconds instead. A drawn down
+         *     longer than the record (`whistle` past `live`) has its text and score held by the
+         *     client till its drawn whistle.
          */
         DownOut: {
             call: components["schemas"]["PlayCall"] | null;
@@ -411,6 +413,11 @@ export interface components {
             qtr: number | null;
             /** Seq */
             seq: number;
+            /**
+             * Whistle
+             * @default null
+             */
+            whistle: number | null;
         };
         /**
          * DowntimeEvent

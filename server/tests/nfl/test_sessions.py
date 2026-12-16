@@ -246,3 +246,16 @@ def test_a_kickoff_goes_out_from_the_kicking_side() -> None:
     receiving = TIMELINE.plays[kick.play].possession
     assert sessions.down_of(s, kick, 0.0).offense not in (receiving, None)
     assert sessions.down_of(s, run, 0.0).offense == TIMELINE.plays[run.play].possession
+
+
+def test_a_drawn_down_carries_its_drawn_whistle() -> None:
+    from fb.nfl.complete import length
+
+    s = new()
+    snaps = [m for m in TIMELINE.moments if isinstance(m, SnapMoment)]
+    drawn = next(m for m in snaps if m.call is not None)
+    assert drawn.call is not None
+    assert sessions.down_of(s, drawn, 0.0).whistle == length(drawn.call)
+    blank = next((m for m in snaps if m.call is None), None)
+    if blank is not None:
+        assert sessions.down_of(s, blank, 0.0).whistle is None

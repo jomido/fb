@@ -517,7 +517,7 @@
         "type": "object"
       },
       "DownOut": {
-        "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\ncall holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. A down with no call\nis one the field cannot draw yet: it marks the `live` seconds instead.",
+        "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\ncall holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. A down with no call\nis one the field cannot draw yet: it marks the `live` seconds instead. A drawn down\nlonger than the record (`whistle` past `live`) has its text and score held by the\nclient till its drawn whistle.",
         "properties": {
           "call": {
             "anyOf": [
@@ -566,6 +566,18 @@
           "seq": {
             "title": "Seq",
             "type": "integer"
+          },
+          "whistle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Whistle"
           }
         },
         "required": [

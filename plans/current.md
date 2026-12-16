@@ -61,7 +61,10 @@ Polish noted, not done:
   completion draws it as a quick scramble.~~ (2026-12-16: still a quick
   scramble, but with no drop: he goes from where he took the snap; a
   sneak goes beside the center and never weaves. Build v57.)
-- 2023 downs that still end later than the record (4.8% of drawn, by
+- (2026-12-16, Jon: the story first. The 2.9% left (median +1 s, worst
+  +12 s) have their text and score held by the client till the drawn
+  whistle: `DownOut.whistle`, `live/state.ts` `held`; the clock still stops
+  at the record's.) 2023 downs that still end later than the record (4.8% of drawn, by
   `fb audit`): scrambles (19% of them) and interceptions (25%) the most;
   a tackler too far to bend toward the spot; a carrier the record has
   faster than flat out (often bad `end_clock_time`); sacks (`bring`
@@ -1608,3 +1611,11 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   bobbled snap keeps its step back). A sneak (FTN) goes through the A gap
   beside the center and does not weave to use spare time: a push into the
   pile, slow as it takes. 2023 clean 97.1%, notes as before. Build v57.
+- 2026-12-16: polish, downs drawn longer than the record. Measured 2023
+  (1,311 noted): tackles median +1.0 s (p90 +3.4), fumbles fallen on +1.5
+  (+3.3), returns +1.1 to +1.2 (+2.3 to +2.4), sacks +0.7 (+1.4), worst
+  +12.4 s (a run out of bounds). In the game their text and score came at
+  the record's whistle, before the drawn end. Decided with Jon: hold them.
+  The snap's `DownOut` carries `whistle` (complete.length); the client
+  holds that down's play till its drawn whistle, the next snap, or the
+  session's end. The game clock still stops at the record's whistle.

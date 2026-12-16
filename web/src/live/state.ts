@@ -53,6 +53,9 @@ export type LiveState = {
   readonly down: Down | null;
   /** The latest down with a call: one without (not drawn yet) is marked on its players. */
   readonly drawn: Drawn | null;
+  /** The down's play, come at the record's whistle while the drawing runs on past it: its
+   * text and score wait for the drawn whistle (the story first). */
+  readonly held: readonly Play[];
 };
 
 export const FEED_KEEP = 64;
@@ -75,6 +78,7 @@ export const EMPTY: LiveState = {
   notice: null,
   down: null,
   drawn: null,
+  held: [],
 };
 
 const addPlays = (state: LiveState, plays: readonly Play[]): LiveState => {
@@ -94,6 +98,18 @@ const addPlays = (state: LiveState, plays: readonly Play[]): LiveState => {
     lastSeq: last.seq,
   };
 };
+
+/** When (its age, session seconds) a down drawn longer than the record ends as drawn; else
+ * null: its play lands when it comes. */
+export const drawnEnd = (down: Down | null): number | null => {
+  const out = down?.out;
+  if (!out?.call || out.whistle === null || out.whistle <= out.live) return null;
+  return out.lead + out.whistle;
+};
+
+/** The held play, if any, in now. */
+const release = (state: LiveState): LiveState =>
+  state.held.length === 0 ? state : addPlays({ ...state, held: [] }, state.held);
 
 /** The next state after one server message. Same object back when nothing changed. */
 export const applyMessage = (state: LiveState, message: ServerMessage): LiveState => {
@@ -118,13 +134,19 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
     case 'snap':
       return message.session === state.session
         ? {
-            ...state,
+            ...release(state),
             down: { out: message.down, age: 0 },
             drawn: drawnOf(message.down) ?? state.drawn,
           }
         : state;
-    case 'play':
-      return message.session === state.session ? addPlays(state, [message.play]) : state;
+    case 'play': {
+      if (message.session !== state.session) return state;
+      const end = drawnEnd(state.down);
+      const mine = state.down?.out.seq === message.play.seq;
+      if (mine && end !== null && state.down!.age < end)
+        return { ...state, held: [...state.held, message.play] };
+      return addPlays(release(state), [message.play]);
+    }
     case 'clock': {
       if (message.session !== state.session) return state;
       const { qtr, clock, running } = message;
@@ -141,7 +163,7 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
     case 'session_ended':
       return message.session === state.session
         ? {
-            ...state,
+            ...release(state),
             ended: true,
             downtime: null,
             clock: state.clock && { ...state.clock, running: false },
@@ -155,18 +177,21 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
 };
 
 /** `dt` real seconds on at the session's speed: the clock counts down (while
- * it runs) and the down on the field ages. Same object back when neither moves. */
+ * it runs) and the down on the field ages; a play held for its drawn whistle lands at it.
+ * Same object back when neither moves. */
 export const tick = (state: LiveState, dt: number): LiveState => {
   const c = state.clock;
   const runs = !!c?.running && !state.ended && c.clock > 0;
   const down = state.down && !state.ended && dt > 0 ? state.down : null;
   if (!runs && !down) return state;
   const s = dt * state.speed;
-  return {
+  const next = {
     ...state,
     ...(runs && c ? { clock: { ...c, clock: Math.max(0, c.clock - s) } } : {}),
     ...(down ? { down: { ...down, age: down.age + s } } : {}),
   };
+  const end = drawnEnd(next.down);
+  return next.held.length > 0 && (end === null || next.down!.age >= end) ? release(next) : next;
 };
 
 /** The strip's tick for a down now: SET (its snap) `lead` seconds after it came. */

@@ -28,6 +28,7 @@ from fb.messages import (
     SpeedChanged,
 )
 from fb.nfl import pacing
+from fb.nfl.complete import length
 from fb.nfl.timeline import (
     ClockMoment,
     DowntimeMoment,
@@ -195,7 +196,11 @@ def down_of(s: LiveSession, m: SnapMoment, lead: float) -> DownOut:
     offense = play.possession
     if m.call is not None and m.call.concept == "kickoff" and offense is not None:
         offense = "away" if offense == "home" else "home"
-    return DownOut(seq=play.seq, qtr=play.qtr, offense=offense, call=m.call, lead=lead, live=m.live)
+    whistle = length(m.call) if m.call is not None else None
+    return DownOut(
+        seq=play.seq, qtr=play.qtr, offense=offense, call=m.call, lead=lead, live=m.live,
+        whistle=whistle,
+    )  # fmt: skip
 
 
 def message(s: LiveSession, i: int) -> ServerMessage:
