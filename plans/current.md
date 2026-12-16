@@ -438,13 +438,17 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
       safety (31) (build v53)
 - [x] C. Snaps fumbled that the snap path did not take: a direct snap to
       another man (a wildcat), out over a sideline (12) (build v53)
-- [ ] D. Punt-formation snaps gone wrong: bobbled then punted, past the
+- [x] D. Punt-formation snaps gone wrong: bobbled then punted, past the
       punter and fallen on, bobbled and run (4); a passer stripped who
-      picks it up and throws (1)
-- [ ] E. Failures: an unforced fumble on a return; the failures catalogue
-- [ ] F. Two fumbles through different hands; a muff, a return, a fumble (8)
-- [ ] G. Several laterals; a lateral after a pick; a fumble recovered and
-      pitched or handed on (7)
+      picks it up and throws, told as a bobble with his stripper on him (1)
+      (build v54)
+- [x] E. Failures: an unforced fumble is a stumble, called out over him
+      (`Stumble`; the rest of the catalogue stays in daydreams) (build v54)
+- [x] F. Two fumbles through different hands; a muff, a return, a fumble (8)
+      (build v54: the chain)
+- [x] G. Several laterals (told as the one the record names); a lateral
+      after a pick; a fumble recovered and pitched or handed on (7) (build
+      v54: the chain)
 
 ## Progress log
 
@@ -1538,3 +1542,26 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   more than before (kick fumbles one fewer). 2023: skipped 45 to 17,
   drawn 100.0%, clean 97.2%. Proposed games that play in full: 2023 75 to
   84 of 93, 2019 64 to 78 of 84. Contract gains eight shapes. Build v53.
+- 2026-12-15: the chain: every skipped down drawn. A down that goes on
+  after its end carries `chain` (call.py, call.ts): fumbles, laterals, hits
+  (by nobody: a stumble, the failure `Stumble`, called out as a feat is)
+  and its end. evidence.py `_chain` tells it from the fields alone:
+  the first man with it, each fumble's man hit by its forcer in turn and
+  the man who fell on it, a lateral to whoever fumbled next, the record's
+  lateral man or the scorer, and the end: a touchdown, out of bounds, fallen
+  on, or a tackle by the record's other tacklers where the next down
+  starts. The down to the first hit or pitch is drawn as any (a row with
+  none of what came after). complete.py `complete_chain` times each beat
+  from where its men may be (round the ball, up from a hit); chain.ts draws
+  it on from the down's hit: pinned runs for the man with it, the pitch's
+  man, the man on a loose ball and the hitter, the rest round the ball at
+  their own distance, teammates kept apart, then choreo's `simulate`.
+  A long snap bobbled before a punt (`_bobbled`, complete_punt, planPunt);
+  a snap to the punter is a direct snap (`_direct`: his own fumble, or the
+  snapper's that he fell on). A kickoff well short: the returner had come
+  up. The muff in two kickoff chains is not a recorded fumble and is told
+  as a clean catch. contract.test: a chain's last fumble and tacklers; a
+  hit by nobody. All 31 newly drawn within the rules; sweeps as before
+  (returns 8 fewer failures). 2023: skipped 17 to 0, drawn 100.0%, clean
+  97.1%. Proposed games that play in full: 2023 93 of 93, 2019 84 of 84.
+  Contract gains eleven shapes. Build v54.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import { BUILDS, STATES, type StateName } from '../players/poses';
-import { type PlayCall, beatOf, problems } from './call';
+import { type Beat, type PlayCall, beatOf, problems } from './call';
 import { SET, choreograph } from './choreo';
 import { crowding, idleStretches, sample } from './strip';
 
@@ -92,7 +92,8 @@ describe('calls the server completed', () => {
       ? s.ball.findLastIndex((b, i) => b.holder === holder && s.ball[i - 1]?.holder !== holder)
       : -1;
     const run = s.tracks.find((t) => t.actor.id === holder);
-    const tacklers = call.beats.flatMap((b) =>
+    const all = [...call.beats, ...(call.chain ?? [])];
+    const tacklers = all.flatMap((b) =>
       b.kind === 'tackle' ? b.by : b.kind === 'sack' ? [b.by] : [],
     );
     if (run && run.actor.kind === 'player' && from >= 0) {
@@ -119,11 +120,12 @@ describe('calls the server completed', () => {
     }
 
     // A fumble fallen on is his by the whistle, where it came to rest; run back, where the
-    // return ends (a step on, over a line).
-    const fumble = beatOf(call, 'fumble');
-    if (fumble?.by) {
-      const back = call.beats
-        .slice(call.beats.indexOf(fumble))
+    // return ends (a step on, over a line). In a chain, the last, unless a pitch followed it.
+    const fumble = all.findLast((b): b is Extract<Beat, { kind: 'fumble' }> => b.kind === 'fumble');
+    const pitched = fumble && all.slice(all.indexOf(fumble)).some((b) => b.kind === 'lateral');
+    if (fumble?.by && !pitched) {
+      const back = all
+        .slice(all.indexOf(fumble))
         .find((b) => b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown');
       const at = s.ball[s.whistle - 1]!;
       const spot = back && 'at' in back ? back.at : fumble.lands;
@@ -141,8 +143,11 @@ describe('calls the server completed', () => {
       expect(at.holder, 'someone is tackled').not.toBeNull();
       expect(at.x).toBeCloseTo(tackle.at[0], 1);
       expect(at.y).toBeCloseTo(tackle.at[1], 1);
-      const p = track(tackle.by[0]!).poses[tickOf(tackle.t)]!;
-      expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1])).toBeLessThan(1.2);
+      // A chain may start from a hit by nobody: a stumble, or where a pitch went from.
+      if (tackle.by[0]) {
+        const p = track(tackle.by[0]).poses[tickOf(tackle.t)]!;
+        expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1])).toBeLessThan(1.2);
+      }
     }
     const handoff = beatOf(call, 'handoff');
     if (handoff) {

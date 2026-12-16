@@ -297,7 +297,13 @@ export type Moment = {
   readonly by: string;
 };
 
-export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock;
+/**
+ * A failure, called out over the man like a feat: the carrier `by` stumbles at `t` (seconds)
+ * and goes down untouched, and the ball comes out (a chain's tackle by nobody).
+ */
+export type Stumble = { readonly kind: 'stumble'; readonly by: string; readonly t: number };
+
+export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock | Stumble;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
@@ -329,6 +335,15 @@ export type PlayCall = {
   /** Paths into this call that are facts from the record; everything else was filled. */
   readonly facts: readonly string[];
   readonly feats?: readonly Feat[] | null;
+  /**
+   * The down goes on after its end (its last tackle or sack, a hit the ball comes loose on, or
+   * where the carrier pitches it, to the chain's first lateral): in order, a `fumble` (loose
+   * off the last hit to `lands`, had by `by` at `t`; with no `by`, out of bounds there and
+   * over), a `lateral` by whoever has it, a `tackle` (by nobody: he stumbles; a fumble may
+   * follow it), and the play's end: `outOfBounds`, `touchdown`, a tackle, or a fumble fallen
+   * on (chain.ts).
+   */
+  readonly chain?: readonly Beat[] | null;
 };
 
 /** The first beat of a kind. */
@@ -389,7 +404,31 @@ export const problems = (call: PlayCall): string[] => {
     if (f.kind === 'burst' && !(f.end > f.start))
       out.push(`${f.kind} by ${f.by} ends before it starts`);
   }
-  const timed = call.beats.filter((b) => 't' in b).map((b) => (b as { t: number }).t);
+  const chain = call.chain ?? [];
+  for (const b of chain) {
+    const who = 'to' in b ? b.to : 'by' in b ? b.by : undefined;
+    for (const w of Array.isArray(who) ? who : who ? [who] : [])
+      if (!known.has(w)) out.push(`${b.kind} names unknown ${w}`);
+    if (!['fumble', 'lateral', 'tackle', 'outOfBounds', 'touchdown'].includes(b.kind))
+      out.push(`a chain has no ${b.kind}`);
+  }
+  if (chain.length > 0) {
+    const from = call.beats.findLast((b) => b.kind === 'tackle' || b.kind === 'sack');
+    if (!from) out.push('a chain goes on from a tackle or a sack');
+    chain.forEach((b, i) => {
+      const before = i === 0 ? from : chain[i - 1];
+      if (b.kind === 'fumble' && before?.kind !== 'tackle' && before?.kind !== 'sack')
+        out.push('a fumble in a chain comes out on a hit');
+      if (b.kind !== 'fumble' && i > 0 && before?.kind === 'tackle')
+        out.push('a tackle in a chain ends it, or the ball comes out');
+      const ends =
+        b.kind === 'outOfBounds' || b.kind === 'touchdown' || (b.kind === 'fumble' && !b.by);
+      if (ends && i < chain.length - 1) out.push('a chain goes on after the play is over');
+    });
+  }
+  const timed = [...call.beats, ...chain]
+    .filter((b) => 't' in b)
+    .map((b) => (b as { t: number }).t);
   if (timed.some((t, i) => i > 0 && t < timed[i - 1]!)) out.push('beats are out of order');
   return out;
 };

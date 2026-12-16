@@ -434,7 +434,18 @@ class LeadBlock(BaseModel):
     at: Point
 
 
-Feat = Annotated[Burst | Knockdown | Evasion | Moment | LeadBlock, Field(discriminator="kind")]
+class Stumble(BaseModel):
+    """A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and
+    goes down untouched, and the ball comes out (a chain's tackle by nobody)."""
+
+    kind: Literal["stumble"] = "stumble"
+    by: str
+    t: float
+
+
+Feat = Annotated[
+    Burst | Knockdown | Evasion | Moment | LeadBlock | Stumble, Field(discriminator="kind")
+]
 
 
 class Situation(BaseModel):
@@ -469,6 +480,8 @@ class PlayCall(BaseModel):
     beats: list[Beat]
     facts: list[str]
     feats: list[Feat] = []  # milestone 4: feats of heroism
+    # The down goes on after its end (call.ts `chain`): fumbles, laterals, hits and its end.
+    chain: list[Beat] = []
 
 
 # ---- the partial call (evidence) -----------------------------------------------------
@@ -558,6 +571,10 @@ class PartialCall(BaseModel):
     length: float | None = None  # seconds the ball was live, when timed
     wiped: bool = False  # an accepted live-ball foul: what happened is unknown and invented
     snapped: str | None = None  # a direct snap: the man it went to (not the quarterback)
+    # The down goes on after its end (PlayCall.chain): a fumble's `who` fell on it (none:
+    # out), a lateral's went to; a tackle's made it (none: he stumbled); `at.x` soft but the
+    # last, where the next down starts.
+    chain: list[PartialBeat] = []
 
 
 # ---- checks (call.ts `problems`) -----------------------------------------------------
@@ -609,7 +626,29 @@ def problems(call: PlayCall) -> list[str]:
     )
     if len(ends) != 1 and not dead and not onside:
         out.append("a play needs exactly one way to end")
-    times = [t for b in call.beats if (t := getattr(b, "t", None)) is not None]
+    for b in call.chain:
+        who = getattr(b, "to", None) or getattr(b, "by", None)
+        for w in who if isinstance(who, list) else [who] if who else []:
+            if w not in known:
+                out.append(f"{b.kind} names unknown {w}")
+        if b.kind not in ("fumble", "lateral", "tackle", "outOfBounds", "touchdown"):
+            out.append(f"a chain has no {b.kind}")
+    if call.chain:
+        start = next((b for b in reversed(call.beats) if b.kind in ("tackle", "sack")), None)
+        if start is None:
+            out.append("a chain goes on from a tackle or a sack")
+        for i, b in enumerate(call.chain):
+            before = start if i == 0 else call.chain[i - 1]
+            if b.kind == "fumble" and (before is None or before.kind not in ("tackle", "sack")):
+                out.append("a fumble in a chain comes out on a hit")
+            if b.kind != "fumble" and i > 0 and before is not None and before.kind == "tackle":
+                out.append("a tackle in a chain ends it, or the ball comes out")
+            over = b.kind in ("outOfBounds", "touchdown") or (
+                isinstance(b, Fumble) and b.by is None
+            )
+            if over and i < len(call.chain) - 1:
+                out.append("a chain goes on after the play is over")
+    times = [t for b in [*call.beats, *call.chain] if (t := getattr(b, "t", None)) is not None]
     if any(b < a for a, b in itertools.pairwise(times)):
         out.append("beats are out of order")
     return out

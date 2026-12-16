@@ -84,6 +84,7 @@ from fb.nfl.call import (
     Situation,
     Spike,
     Stay,
+    Stumble,
     Tackle,
     Throw,
     Touchdown,
@@ -189,6 +190,8 @@ WIDE = (0.6, 2.5)  # yards a kick wide misses the upright by
 SHORT = (2.0, 6.0)  # yards short of the end line a short kick comes down
 PUNT_T = (1.95, 2.15)  # seconds from the snap to the punt (a fill)
 PUNT_SPEED = 13.0  # ball.ts FLIGHTS.punt
+LONG_SNAP_SPEED = 20.0  # ball.ts FLIGHTS.longSnap
+PUNT_AFTER_BOBBLE = 0.9  # seconds from gathering a bobbled long snap to the punt (choreo.ts)
 BOUNCE_SPEED = 7.0  # ball.ts FLIGHTS.bounce: a punt bouncing on
 PUNT_DISTANCE = (38.0, 50.0)  # yards, when the record has none
 WHISTLE_AFTER_FAIR = 12  # ticks from a fair catch to the whistle
@@ -199,6 +202,8 @@ KICKOFF_T = 0.1  # seconds from the snap to the kick: the record times a kickoff
 KICKOFF_SPEED = 18.0  # ball.ts FLIGHTS.kickoff
 KICKOFF_SKY_SPEED = 15.0  # ball.ts FLIGHTS.skyKick: a kickoff fair caught was kicked high
 KICKOFF_DEEP = 2.0  # yards: the returner waits this far into the field from his goal line
+KICKOFF_SHORT = 20.0  # yards: a kick coming down this far short of him or more he came up for...
+KICKOFF_UP = 5.0  # ...to this far behind where it comes down
 COVER_GO = 0.25  # seconds before the kick the kicking team sets off in stride
 FUMBLE_AFTER = 1.0  # seconds from the hit to a fumble fallen on, when the record times it
 SQUIRT = 6.0  # yards short of the sideline a flushed passer is sacked, his fumble going out
@@ -311,6 +316,10 @@ def length(call: PlayCall) -> float:
     """Seconds from the snap to the whistle, exactly as choreo.ts draws it
     (its `whistle`): the play's live time, for the clock. The contract test
     checks the two agree."""
+    if call.chain:  # the whistle follows its last beat (chain.ts CHAIN_AFTER)
+        last = call.chain[-1]
+        after = 12 if last.kind in ("fumble", "tackle") else 6
+        return (ticks(getattr(last, "t", 0.0)) + after) / HZ
     beats = {b.kind: b for b in reversed(call.beats)}  # the first of each kind
     foul = beats.get("foul")
     if isinstance(foul, Foul) and foul.dead:
@@ -612,6 +621,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     """Every gap filled, in the order a snap is decided. `spot` is where the
     ball is across the field when the record doesn't say (chained from the
     play before, plan.py): used, but not a fact."""
+    if p.chain:
+        return complete_chain(p, styles, seed, spot)
     if p.snapped is not None:
         return complete_direct(p, styles, seed, spot)
     if p.concept in KICKS:
@@ -2015,7 +2026,20 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     jobs |= {"V1": Man(on="G"), "V2": Man(on="G"), "V3": Man(on="G2"), "V4": Man(on="G2")}
 
     t = round(rng.uniform(*PUNT_T), 2)
-    beats: list[Beat] = [Punt(t=t, by="P", at=r2(lands))]
+    beats: list[Beat] = []
+    if _beat(p, "bobble"):
+        # The long snap off his hands as it reaches him, a step away; he bends and has it,
+        # then steps up and punts it (choreo.ts planPunt).
+        hands = (at_of["P"][0] + 0.5, at_of["P"][1])
+        got = flight_ticks(LONG_SNAP_SPEED, (at_of["C"][0] + 0.6, at_of["C"][1]), hands) / HZ
+        way, r = rng.uniform(0.3 * math.pi, 1.7 * math.pi), rng.uniform(*BOBBLE_DROP)
+        drops = (hands[0] + r * math.cos(way), hands[1] + r * math.sin(way))
+        bounce = flight_ticks(LOOSE_SPEED, hands, drops) / HZ
+        gathered = got + bounce + rng.uniform(*BOBBLE_GATHER)
+        beats.append(Bobble(t=round(got, 2), by="P", at=r2(drops), gathered=round(gathered, 2)))
+        facts.append("beats.bobble")
+        t = round(max(t, gathered + PUNT_AFTER_BOBBLE), 2)
+    beats.append(Punt(t=t, by="P", at=r2(lands)))
     if blocked:
         if hand:
             facts.append("beats.blocked.by")
@@ -2025,7 +2049,7 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
         after = _after_block(
             p, rng, situation, block, loose, o_align, d_align, people, notes, facts
         )
-        beats = [Punt(t=t, by="P", at=block.at), *after]
+        beats = [*beats[:-1], Punt(t=t, by="P", at=block.at), *after]
     elif fair:
         beats.append(FairCatch(by="PR"))
         facts.append("beats.fairCatch")
@@ -2789,8 +2813,12 @@ def complete_kickoff(p: PartialCall, seed: str) -> Completed:
     else:
         x = min(to_goal + 8.0, known if known is not None else to_goal - rng.uniform(0.0, 5.0))
         lands = end_at = (x, y)
-    # He waits deep, and goes to the ball from there (choreo.ts).
-    deep_at = (to_goal - KICKOFF_DEEP, clamp(lands[1] * 0.5 + rng.uniform(-2.0, 2.0), lo, hi))
+    # He waits deep, and goes to the ball from there (choreo.ts); for a kick well short (a
+    # squib, a pooch) he had come up, KICKOFF_UP behind where it comes down.
+    deep = to_goal - KICKOFF_DEEP
+    if lands[0] < deep - KICKOFF_SHORT:
+        deep = lands[0] + KICKOFF_UP
+    deep_at = (deep, clamp(lands[1] * 0.5 + rng.uniform(-2.0, 2.0), lo, hi))
 
     spots_o = kickoff(hash_)
     spots_d = kickoff_return(hash_, deep_at)
@@ -2945,6 +2973,196 @@ def complete_return(
     if kind == "outOfBounds":
         return OutOfBounds(t=round(t, 2), at=r2(at), via=via_)
     return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_)
+
+
+CHAIN_RING = 5.0  # yards off the ball the rest keep in a chain (chain.ts: 3.4 to 8.5)
+CHAIN_APPROACH = 0.65  # the share of top speed a man is timed to his next spot at (chain.ts 0.7)
+CHAIN_DOWN = 2.2  # seconds a man in a hit is down before he can go again (chain.ts LIE, getUp)
+CHAIN_PACE = 0.8  # the share of his top speed a man with it in a chain runs at
+CHAIN_SPARE = 0.25  # seconds to spare on every meeting
+
+
+def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None) -> Completed:
+    """A down that goes on after its end (PlayCall.chain): the down completed to its hit (a
+    tackle or a sack: by nobody when the record has none, a stumble, or where a lateral is
+    pitched from), then each beat of the chain timed from where its men may be: the rest
+    keep round the ball (chain.ts), so a man goes from the ring (CHAIN_RING off it, or nearer
+    from his own spot) at CHAIN_APPROACH, and one down in a hit gets up first (CHAIN_DOWN).
+    The man with it runs at CHAIN_PACE. A loose ball bounces off the hit as any fumble; a
+    pitch goes back and toward the middle as a lateral does, waiting for its man; an end
+    has the record's spot, the last the next down's (outcome first). Story over clock: a
+    chain longer than the record's live time is noted."""
+    plain = p.model_copy(update={"chain": [], "length": None})
+    done = complete(plain, styles, seed, spot)
+    call, notes = done.call, done.notes
+    rng = rng_for(f"{seed}:chain")
+    hit = next(b for b in reversed(call.beats) if isinstance(b, Tackle | Sack))
+    cut = p.chain[0].kind == "lateral" or (
+        isinstance(hit, Tackle) and not next(
+            (b.who for b in reversed(p.beats) if b.kind == "tackle"), []
+        )
+    )  # fmt: skip
+    facts = list(call.facts)
+    feats = list(call.feats or [])
+    if cut and isinstance(hit, Tackle):  # nobody made it: a stumble, or the pitch's spot
+        gone = set(hit.by)
+        hit2 = hit.model_copy(update={"by": []})
+        call = call.model_copy(update={"beats": [hit2 if b is hit else b for b in call.beats]})
+        facts = [f for f in facts if not f.startswith("beats.tackle.by")]
+        feats = [f for f in feats if f.by not in gone]
+        hit = hit2
+    players = [*call.offense.players, *call.defense.players]
+    speed = {a.slot: min(9.5, a.speed or SPEED.get(a.pos, 7.0)) for a in players}
+    side = {a.slot: "o" for a in call.offense.players} | {a.slot: "d" for a in call.defense.players}
+    slot_of = {who: slot for slot, who in done.people.items()}
+    hash_ = call.situation.hash
+    lo, hi = -(room(-1, hash_) - 1.5), room(1, hash_) - 1.5
+    # Where each man may be, and from when: his spot at the hit, then round the ball.
+    known: dict[str, tuple[Point, float]] = {
+        a.slot: (_at_the_hit(call, a.slot, hit if isinstance(hit, Tackle) else None), hit.t)
+        for a in players
+    }
+    carrier = next(
+        (
+            b.to if isinstance(b, Handoff | Lateral) else b.by
+            for b in reversed(call.beats)
+            if isinstance(b, Handoff | Lateral | Catch | Fielded | Interception)
+        ),
+        "QB",
+    )
+    holder = "QB" if isinstance(hit, Sack) else carrier
+    at: Point = hit.at
+    t = hit.t
+    downed: dict[str, float] = {}  # who went down in a hit, and when he can go again
+    if not cut or p.chain[0].kind != "lateral":
+        for s_ in [holder, *(hit.by if isinstance(hit, Tackle) else [hit.by])]:
+            downed[s_] = hit.t + CHAIN_DOWN
+            known[s_] = (hit.at, hit.t)
+
+    def when(slot: str, to: Point, t_from: float) -> float:
+        """When he can be at `to`: from where he was, or round the ball since, or up."""
+        there, since = known[slot]
+        ready = max(t_from, downed.get(slot, 0.0))
+        d = dist(there, to)
+        if slot not in downed or downed[slot] <= since:
+            d = min(d, max(CHAIN_RING, d - speed[slot] * CHAIN_PACE * max(0.0, ready - since)))
+        return ready + d / (speed[slot] * CHAIN_APPROACH) + CHAIN_SPARE
+
+    def slot(who: list[str]) -> str | None:
+        return next((slot_of[w] for w in who if w in slot_of), None)
+
+    beats: list[Beat] = []
+    goal_o, goal_d = 100.0 - call.situation.yardline, -float(call.situation.yardline)
+    for i, b in enumerate(p.chain):
+        last = i == len(p.chain) - 1
+        if b.kind == "fumble":
+            near, far = FUMBLE_BOUNCE
+            way, r = rng.uniform(0, 2 * math.pi), rng.uniform(near, far)
+            ly = at[1] + r * math.sin(way)
+            lands = (at[0] + r * math.cos(way), ly if lo <= ly <= hi else at[1] - r * math.sin(way))
+            by = slot(b.who)
+            bounce = flight_ticks(LOOSE_SPEED, at, lands) / HZ
+            if b.how == "outOfBounds" or not b.who:
+                sl = 1 if at[1] > -hash_ else -1
+                lands = (at[0] + rng.uniform(0.5, 2.0), sl * (room(sl, hash_) + 1.0))
+                bounce = flight_ticks(LOOSE_SPEED, at, lands) / HZ
+                beats.append(Fumble(t=round(t + bounce + 0.1, 2), lands=r2(lands), by=None))
+                facts.append(f"chain.{i}.how")
+                break
+            if by is None:  # not on the field: the nearest of the side the record has
+                lost = b.how == "lost"
+                mine = side[holder]
+                pool = [a.slot for a in players if (side[a.slot] != mine) == lost]
+                by = min(pool, key=lambda s_: when(s_, lands, t))
+                notes.append("a chain's fumble fell to a man not on the field: the nearest had it")
+            else:
+                facts.append(f"chain.{i}.by")
+            takes = (16 / HZ) if last else 0.0
+            r_t = max(t + bounce + takes, when(by, lands, t))
+            beats.append(Fumble(t=round(r_t, 2), lands=r2(lands), by=by))
+            known[by] = (lands, r_t)
+            downed.pop(by, None)
+            holder, at, t = by, lands, round(r_t, 2)
+            continue
+        if b.kind == "lateral":
+            to = slot(b.who)
+            mates = [a.slot for a in players if side[a.slot] == side[holder] and a.slot != holder]
+            if to is None or to == holder:
+                to = min(mates, key=lambda s_: when(s_, at, t))
+                notes.append("a chain's lateral man is not on the field: the nearest took it")
+            else:
+                facts.append(f"chain.{i}.to")
+            ahead = 1 if side[holder] == "o" else -1
+            goal = goal_o if ahead > 0 else goal_d
+            # He runs on with it till his man can be there: never standing with it.
+            wait = max(0.0, when(to, at, t) - t)
+            far = clamp(wait * speed[holder] * CHAIN_PACE * 0.6, 1.0, 15.0)
+            x = b.at.x if b.at and b.at.x is not None else at[0] + ahead * far
+            x = clamp(x, min(goal - ahead * 2.0, at[0]), max(goal - ahead * 2.0, at[0]))
+            pitch_at = (x, clamp(at[1] + rng.uniform(-2.0, 2.0), lo, hi))
+            run = dist(at, pitch_at)
+            l_t = t + max(0.35, run / (speed[holder] * CHAIN_PACE))
+            toward = -1.0 if pitch_at[1] > -hash_ else 1.0
+            lands = (
+                pitch_at[0] - ahead * rng.uniform(*PITCH_BACK),
+                clamp(pitch_at[1] + toward * rng.uniform(*PITCH_ACROSS), lo, hi),
+            )
+            flight = flight_ticks(PITCH_SPEED, pitch_at, lands) / HZ
+            ready = when(to, lands, t)
+            l_t = max(l_t, ready - flight)
+            l_t = round(l_t, 2)
+            beats.append(Lateral(t=l_t, by=holder, to=to, at=r2(pitch_at), lands=r2(lands)))
+            catch_t = (ticks(l_t) + flight_ticks(PITCH_SPEED, r2(pitch_at), r2(lands))) / HZ
+            known[holder] = (pitch_at, l_t)
+            known[to] = (lands, catch_t)
+            holder, at, t = to, lands, catch_t
+            continue
+        # An end: a tackle (a hit, if a fumble follows), out of bounds or a touchdown.
+        ahead = 1 if side[holder] == "o" else -1
+        goal = goal_o if ahead > 0 else goal_d
+        x = b.at.x if b.at and b.at.x is not None else at[0] + ahead * rng.uniform(1.0, 6.0)
+        if b.kind == "touchdown":
+            x = goal + ahead * 1.0
+        else:
+            x = clamp(x, min(goal_d + 0.5, goal_o - 0.5), max(goal_d + 0.5, goal_o - 0.5))
+        if b.kind == "outOfBounds":
+            sl = 1 if at[1] > -hash_ else -1
+            y = sideline(sl, hash_)
+        else:
+            y = clamp(at[1] + rng.gauss(0, 0.25 * abs(x - at[0]) + 0.5), lo, hi)
+        end: Point = (x, y)
+        run = dist(at, end)
+        k = t + max(0.4, run / (speed[holder] * CHAIN_PACE))
+        if b.at and b.at.x is not None:
+            facts.append(f"chain.{i}.at.0")
+        if b.kind == "tackle":
+            by_ = [s_ for w in b.who if (s_ := slot_of.get(w)) and side[s_] != side[holder]]
+            stumble = not by_ and not last
+            if not by_ and last:  # unnamed: the nearest of the other side
+                pool = [a.slot for a in players if side[a.slot] != side[holder]]
+                by_ = [min(pool, key=lambda s_: when(s_, end, t))]
+            elif by_:
+                facts.append(f"chain.{i}.by")
+            k = max([k, *(when(s_, end, t) for s_ in by_)])
+            k = round(k, 2)
+            beats.append(Tackle(t=k, by=by_, at=r2(end)))
+            if stumble:
+                feats.append(Stumble(by=holder, t=k))
+            for s_ in [holder, *by_]:
+                downed[s_] = k + CHAIN_DOWN
+                known[s_] = (end, k)
+            at, t = end, k
+            continue
+        k = round(k, 2)
+        kind = OutOfBounds if b.kind == "outOfBounds" else Touchdown
+        beats.append(kind(t=k, at=r2(end)))
+        known[holder] = (end, k)
+        at, t = end, k
+    call = call.model_copy(update={"chain": beats, "facts": sorted(set(facts)), "feats": feats})
+    total = length(call)
+    if p.length is not None and total > p.length + ON_TIME:
+        notes.append(f"the chain runs {total:.1f}s; the record has {p.length:.1f}s")
+    return Completed(call=call, people=done.people, notes=notes)
 
 
 def title(p: PartialCall, concept: str) -> str:

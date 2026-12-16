@@ -1118,3 +1118,65 @@ def test_a_kickoff_comes_down_where_the_record_says_and_ends_as_it_did() -> None
     jobs = done(back).assignments
     assert jobs["K"].kind == "kick" and jobs["KR"].kind == "return"
     assert sum(j.kind == "cover" for j in jobs.values()) == 10
+
+
+def test_a_chain_runs_on_from_the_hit_each_beat_timed_after_the_last() -> None:
+    # A catch, hit and stripped; his own back falls on it and is hit by nobody (a stumble),
+    # it comes out again, the defense scoops it up and runs it in.
+    caught = PASS.model_copy(
+        update={
+            "beats": [*PASS.beats[:2], beat("tackle", who=["cb1"], at=Spot(x=13))],
+            "chain": [
+                beat("fumble", who=["rb"]),
+                beat("tackle", at=Spot(x=16)),
+                beat("fumble", who=["ss"], how="lost"),
+                beat("touchdown"),
+            ],
+            "length": 6.0,
+        }
+    )
+    out = complete(caught, Styles(), "game:101")
+    call = out.call
+    assert problems(call) == [], problems(call)
+    slot = {who: s for s, who in out.people.items()}
+    hit = call.beats[-1]
+    assert isinstance(hit, Tackle) and hit.by == [slot["cb1"]]
+    loose, stumble, again, scored = call.chain
+    assert isinstance(loose, Fumble) and loose.by == slot["rb"] and loose.t > hit.t
+    assert isinstance(stumble, Tackle) and stumble.by == [] and stumble.t > loose.t
+    assert stumble.at[0] == pytest.approx(16)
+    assert any(f.kind == "stumble" and f.by == slot["rb"] for f in call.feats)
+    assert isinstance(again, Fumble) and again.by == slot["ss"] and again.t > stumble.t
+    assert isinstance(scored, Touchdown) and scored.at[0] < -35  # back past the offense's goal
+    assert length(call) == pytest.approx((round(scored.t * 60) + 45 - 45 + 6) / 60, abs=1 / 60)
+    assert any("the chain runs" in n for n in out.notes)  # longer than the record's 6 s
+    # Pitched first: the catch's run is cut where he pitched it, nobody on him.
+    pitched = PASS.model_copy(
+        update={
+            "beats": [*PASS.beats[:2], beat("tackle", at=Spot(x=13))],
+            "chain": [beat("lateral", who=["rb"]), beat("tackle", who=["mlb"])],
+        }
+    )
+    out = complete(pitched, Styles(), "game:101")
+    call, slot = out.call, {who: s for s, who in out.people.items()}
+    assert problems(call) == []
+    cut = call.beats[-1]
+    assert isinstance(cut, Tackle) and cut.by == []
+    lateral, end = call.chain
+    assert isinstance(lateral, Lateral) and lateral.by == slot["z"] and lateral.to == slot["rb"]
+    assert isinstance(end, Tackle) and end.by == [slot["mlb"]] and end.t > lateral.t
+
+
+def test_a_long_snap_bobbled_is_gathered_in_then_punted_later() -> None:
+    people = [PartialPlayer(person="p", unit="offense", pos="P"),
+              PartialPlayer(person="pr", unit="defense", pos="WR")]  # fmt: skip
+    kick = {"players": people, "concept": "punt", "down": 4, "yardline": 30, "hash": 0.0}
+    plain = done(
+        partial(beat("punt", who=["p"], at=Spot(x=45)), beat("fairCatch", who=["pr"]), **kick)
+    )
+    bobbled = done(partial(beat("bobble", who=["p"]), beat("punt", who=["p"], at=Spot(x=45)),
+                           beat("fairCatch", who=["pr"]), **kick))  # fmt: skip
+    bobble, punt = bobbled.beats[:2]
+    assert isinstance(bobble, Bobble) and bobble.by == "P" and isinstance(punt, Punt)
+    assert bobble.gathered > bobble.t and punt.t >= bobble.gathered + 0.9 - 0.01
+    assert punt.t >= next(b for b in plain.beats if isinstance(b, Punt)).t

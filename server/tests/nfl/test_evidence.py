@@ -196,6 +196,11 @@ def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None
     assert isinstance(snapped, PartialCall) and kinds(snapped)[0] == "bobble"
     assert thrown(forced_fumble_player_1_player_id=DE) == Skip("fumble")
     assert thrown(fumble_recovery_1_player_id=DE, fumble_lost=1.0) == Skip("fumble lost")
+    # Stripped, gathered in and completed after all: told as a bobble, the stripper on him.
+    stripped = thrown(forced_fumble_player_1_player_id=DE, incomplete_pass=0.0,
+                      complete_pass=1.0, yards_gained=1.0)  # fmt: skip
+    assert isinstance(stripped, PartialCall) and kinds(stripped)[:3] == ["bobble", "throw", "catch"]
+    assert DE in stripped.qb_hit
     # Handed off after it: the record does not name him, but he fumbled it and fell on it.
     handed = of(play_type="run", rusher_player_id=RB, yards_gained=5.0, fumble=1.0,
                 fumbled_1_player_id=QB, fumble_recovery_1_player_id=QB,
@@ -291,10 +296,12 @@ def test_one_lateral_is_pitched_where_the_first_man_s_yards_end() -> None:
                 yards_gained=14.0, out_of_bounds=1.0)  # fmt: skip
     assert kinds(caught)[:3] == ["throw", "catch", "lateral"]
     assert caught.beats[2].who == [RB] and caught.beats[2].at and caught.beats[2].at.x == 9.0
-    # Yards that don't add up (more than one lateral), or back to the passer: not drawn.
-    more = row(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
-               yards_gained=20.0)  # fmt: skip
-    assert partial(more, ROSTER) == Skip("lateral")
+    # Yards that don't add up (more than one lateral): a chain, the catch's run cut where he
+    # pitched it, then the lateral, then a tackle (best story); back to the passer: not drawn.
+    more = of(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
+              yards_gained=20.0, receiving_yards=9.0)  # fmt: skip
+    assert kinds(more) == ["throw", "catch", "tackle"] and more.beats[2].who == []
+    assert [(b.kind, b.who) for b in more.chain] == [("lateral", [RB]), ("tackle", [])]
     back = row(**pass_, lateral_receiver_player_id=QB, lateral_receiving_yards=5.0,
                yards_gained=14.0)  # fmt: skip
     assert partial(back, ROSTER) == Skip("lateral")
@@ -307,10 +314,14 @@ def test_one_lateral_is_pitched_where_the_first_man_s_yards_end() -> None:
     first = row(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
                 yards_gained=14.0, fumble=1.0, fumbled_1_player_id=WR,
                 fumble_recovery_1_player_id=WR)  # fmt: skip
-    assert isinstance(partial(first, ROSTER), Skip)
-    picked = row(**pass_ | {"complete_pass": 0.0}, interception=1.0, interception_player_id=CB,
-                 lateral_interception_player_id=LB, yards_gained=0.0)  # fmt: skip
-    assert partial(picked, ROSTER) == Skip("lateral")
+    # The catch's man first: a chain (he stumbles, falls on it, then pitches it).
+    chained = partial(first, ROSTER)
+    assert isinstance(chained, PartialCall)
+    assert [b.kind for b in chained.chain] == ["fumble", "lateral", "tackle"]
+    picked = of(**pass_ | {"complete_pass": 0.0}, interception=1.0, interception_player_id=CB,
+                lateral_interception_player_id=LB, yards_gained=0.0)  # fmt: skip
+    assert kinds(picked) == ["throw", "interception", "tackle"]
+    assert [(b.kind, b.who) for b in picked.chain] == [("lateral", [LB]), ("tackle", [])]
 
 
 def test_a_fumbled_snap_is_off_the_quarterback_s_hands_then_fallen_on() -> None:
@@ -373,9 +384,10 @@ def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
                 passer_player_id=QB, yards_gained=-7.0, fumble=1.0, fumbled_1_player_id=QB,
                 fumble_out_of_bounds=1.0)  # fmt: skip
     assert kinds(sacked) == ["sack", "fumble"] and sacked.beats[1].how == "outOfBounds"
-    # Run on by the offense, picked up and moved, or fumbled by someone else: later.
-    moved = row(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=8.0)
-    assert partial(moved, ROSTER) == Skip("fumble")
+    # Run on by the offense, picked up and moved: a chain, the hit, then he runs it on;
+    # fumbled by someone else: later.
+    moved = of(**run, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=8.0)
+    assert [b.kind for b in moved.chain] == ["fumble", "tackle"] and moved.chain[0].who == [WR]
     other = row(**run | {"fumbled_1_player_id": QB}, fumble_recovery_1_player_id=RB)
     assert partial(other, ROSTER) == Skip("fumble")
 
@@ -547,9 +559,11 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
     assert kinds(out) == ["punt", "muff", "fumble"] and out.beats[2].how == "outOfBounds"
     # One the record calls a muff, picked up by him and run back: the return's end follows,
     # back from where it came down. Not called a muff, or lost, it waits.
-    held = row(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
-               fumble_recovery_1_player_id=CB, solo_tackle_1_player_id=WR)  # fmt: skip
-    assert partial(held, ROSTER) == Skip("fumble")
+    held = of(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
+              fumble_recovery_1_player_id=CB, solo_tackle_1_player_id=WR)  # fmt: skip
+    # (a chain: he stumbled, fell on it himself, and was tackled)
+    assert kinds(held)[-1] == "tackle" and held.beats[-1].who == []
+    assert held.chain[0].kind == "fumble" and held.chain[0].who == [CB]
     ran = punted(**(muff | {"return_yards": 7.0}), fb_muff=1, fumble_recovery_1_player_id=CB,
                  solo_tackle_1_player_id=WR)  # fmt: skip
     assert kinds(ran) == ["punt", "muff", "fumble", "tackle"]
@@ -610,3 +624,59 @@ def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:
     assert not ours.beats[1].how
     pooch = kicked(kick_distance=18.0, kickoff_fair_catch=1.0)
     assert kinds(pooch) == ["kickoff", "fairCatch"]
+
+
+def test_a_chain_is_told_from_the_fields_outcome_first() -> None:
+    from fb.nfl.evidence import following
+
+    # Sacked and stripped, his back falls on it and is hit; it comes out again and the
+    # defense runs it in: the sack, then the chain.
+    sack = row(play_type="pass", play_type_nfl="SACK", sack=1.0, sack_player_id=DE,
+               passer_player_id=QB, yards_gained=-1.0, fumble=1.0, fumble_lost=1.0,
+               fumbled_1_player_id=QB, fumbled_1_team="LV",
+               forced_fumble_player_1_player_id=DE, forced_fumble_player_1_team="CHI",
+               fumble_recovery_1_player_id=RB, fumble_recovery_1_team="LV",
+               fumble_recovery_1_yards=0.0, fumbled_2_player_id=RB, fumbled_2_team="LV",
+               forced_fumble_player_2_player_id=LB, forced_fumble_player_2_team="CHI",
+               fumble_recovery_2_player_id=CB, fumble_recovery_2_team="CHI",
+               touchdown=1.0, return_touchdown=1.0, td_team="CHI", td_player_id=CB)  # fmt: skip
+    chained = of(**sack)
+    assert kinds(chained) == ["sack"] and chained.beats[0].at and chained.beats[0].at.x == -6.0
+    assert [(b.kind, b.who) for b in chained.chain] == [
+        ("fumble", [RB]), ("tackle", [LB]), ("fumble", [CB]), ("touchdown", [])
+    ]  # fmt: skip
+    assert chained.chain[2].how == "lost"
+    # A catch pitched to another, who is tackled where the next down starts; a man with it
+    # hit by nobody stumbled (a tackle by nobody before the fumble).
+    pass_ = row(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
+                receiver_player_id=WR, complete_pass=1.0, air_yards=6.0, receiving_yards=9.0,
+                yards_gained=30.0, lateral_receiver_player_id=RB, lateral_receiving_yards=1.0,
+                fumble=1.0, fumbled_1_player_id=RB, fumble_recovery_1_player_id=RB,
+                solo_tackle_1_player_id=LB, solo_tackle_1_team="CHI", qtr=4.0)  # fmt: skip
+    nxt = row(yardline_100=50.0, qtr=4.0, play_id=102.0)
+    assert following([pass_, nxt]) == [nxt, None]
+    told = partial(pass_, ROSTER, nxt)
+    assert isinstance(told, PartialCall) and told.beats[2].who == []  # where he pitched it
+    assert [(b.kind, b.who) for b in told.chain] == [
+        ("lateral", [RB]), ("tackle", []), ("fumble", [RB]), ("tackle", [LB])
+    ]  # fmt: skip
+    end = told.chain[-1].at
+    assert end and end.x == 15.0  # from the 35 to the 50
+
+
+def test_a_long_snap_bobbled_then_punted_and_a_bad_snap_to_the_punter() -> None:
+    punt = row(play_type="punt", play_type_nfl="PUNT", punter_player_id=RB,
+               punt_returner_player_id=CB, kick_distance=45.0, punt_fair_catch=1.0, fumble=1.0,
+               fumbled_1_player_id=RB, fumble_recovery_1_player_id=RB,
+               fumble_recovery_1_team="LV")  # fmt: skip
+    roster = ROSTER | {RB: ROSTER[RB].model_copy(update={"position": "P"})}
+    bobbled = partial(punt, roster)
+    assert isinstance(bobbled, PartialCall)
+    assert kinds(bobbled) == ["bobble", "punt", "fairCatch"] and bobbled.beats[0].who == [RB]
+    # In punt formation the snap goes to the punter: his to fumble, or fall on.
+    aborted = row(aborted_play=1.0, fumble=1.0, rusher_player_id=RB, yards_gained=7.0,
+                  fumbled_1_player_id=RB, fumble_recovery_1_player_id=RB,
+                  solo_tackle_1_player_id=LB)  # fmt: skip
+    ran = partial(aborted, roster)
+    assert isinstance(ran, PartialCall) and ran.snapped == RB
+    assert kinds(ran) == ["bobble", "tackle"]

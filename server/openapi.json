@@ -1901,6 +1901,14 @@
             "title": "Beats",
             "type": "array"
           },
+          "chain": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PartialBeat"
+            },
+            "title": "Chain",
+            "type": "array"
+          },
           "concept": {
             "anyOf": [
               {
@@ -2381,6 +2389,120 @@
             "title": "Beats",
             "type": "array"
           },
+          "chain": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "attempt": "#/components/schemas/Attempt",
+                  "blocked": "#/components/schemas/Blocked",
+                  "bobble": "#/components/schemas/Bobble",
+                  "catch": "#/components/schemas/Catch",
+                  "dead": "#/components/schemas/Dead",
+                  "fairCatch": "#/components/schemas/FairCatch",
+                  "fielded": "#/components/schemas/Fielded",
+                  "foul": "#/components/schemas/Foul",
+                  "fumble": "#/components/schemas/Fumble",
+                  "handoff": "#/components/schemas/Handoff",
+                  "incomplete": "#/components/schemas/Incomplete",
+                  "interception": "#/components/schemas/Interception",
+                  "kickoff": "#/components/schemas/Kickoff",
+                  "kneel": "#/components/schemas/Kneel",
+                  "lateral": "#/components/schemas/Lateral",
+                  "muff": "#/components/schemas/Muff",
+                  "outOfBounds": "#/components/schemas/OutOfBounds",
+                  "pressure": "#/components/schemas/Pressure",
+                  "punt": "#/components/schemas/Punt",
+                  "sack": "#/components/schemas/Sack",
+                  "scramble": "#/components/schemas/Scramble",
+                  "spike": "#/components/schemas/Spike",
+                  "tackle": "#/components/schemas/Tackle",
+                  "throw": "#/components/schemas/Throw",
+                  "touchdown": "#/components/schemas/Touchdown"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Handoff"
+                },
+                {
+                  "$ref": "#/components/schemas/Throw"
+                },
+                {
+                  "$ref": "#/components/schemas/Catch"
+                },
+                {
+                  "$ref": "#/components/schemas/Incomplete"
+                },
+                {
+                  "$ref": "#/components/schemas/Interception"
+                },
+                {
+                  "$ref": "#/components/schemas/Scramble"
+                },
+                {
+                  "$ref": "#/components/schemas/Sack"
+                },
+                {
+                  "$ref": "#/components/schemas/Pressure"
+                },
+                {
+                  "$ref": "#/components/schemas/Kneel"
+                },
+                {
+                  "$ref": "#/components/schemas/Spike"
+                },
+                {
+                  "$ref": "#/components/schemas/Tackle"
+                },
+                {
+                  "$ref": "#/components/schemas/OutOfBounds"
+                },
+                {
+                  "$ref": "#/components/schemas/Touchdown"
+                },
+                {
+                  "$ref": "#/components/schemas/Attempt"
+                },
+                {
+                  "$ref": "#/components/schemas/Punt"
+                },
+                {
+                  "$ref": "#/components/schemas/Kickoff"
+                },
+                {
+                  "$ref": "#/components/schemas/Fielded"
+                },
+                {
+                  "$ref": "#/components/schemas/FairCatch"
+                },
+                {
+                  "$ref": "#/components/schemas/Muff"
+                },
+                {
+                  "$ref": "#/components/schemas/Blocked"
+                },
+                {
+                  "$ref": "#/components/schemas/Bobble"
+                },
+                {
+                  "$ref": "#/components/schemas/Lateral"
+                },
+                {
+                  "$ref": "#/components/schemas/Dead"
+                },
+                {
+                  "$ref": "#/components/schemas/Fumble"
+                },
+                {
+                  "$ref": "#/components/schemas/Foul"
+                }
+              ]
+            },
+            "title": "Chain",
+            "type": "array"
+          },
           "concept": {
             "title": "Concept",
             "type": "string"
@@ -2419,6 +2541,7 @@
                   "sack": "#/components/schemas/Knockdown",
                   "spin": "#/components/schemas/Evasion",
                   "stiffArm": "#/components/schemas/Evasion",
+                  "stumble": "#/components/schemas/Stumble",
                   "toeTap": "#/components/schemas/Moment"
                 },
                 "propertyName": "kind"
@@ -2438,6 +2561,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/LeadBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/Stumble"
                 }
               ]
             },
@@ -3467,6 +3593,31 @@
           }
         },
         "title": "Stay",
+        "type": "object"
+      },
+      "Stumble": {
+        "description": "A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and\ngoes down untouched, and the ball comes out (a chain's tackle by nobody).",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "stumble",
+            "default": "stumble",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "t"
+        ],
+        "title": "Stumble",
         "type": "object"
       },
       "Tackle": {

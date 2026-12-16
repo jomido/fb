@@ -99,6 +99,7 @@ export const featLabel = (kind: Feat['kind'], chase: boolean, shoestring = false
     leapingPick: 'LEAPING PICK',
     escape: 'ESCAPE',
     dive: 'PUNCHED IN',
+    stumble: 'STUMBLE',
   })[kind];
 
 const STAR_ROWS = [

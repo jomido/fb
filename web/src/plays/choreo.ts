@@ -68,6 +68,7 @@ import {
   type StripEvent,
   type Track,
 } from './strip';
+import { type ChainKit, chainOn } from './chain';
 import { separate } from './crowd';
 import { KICK_SPOT, KICKER_BACK, PUNTER_AT, PUNT_SPOT, TEE } from './formations';
 import { featLabel } from './feats';
@@ -594,9 +595,24 @@ const SLIP = 30;
 /** The tick of a time in seconds after the snap. */
 const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 
+/** The down drawn: to its end, then on through its chain, if it has one (chain.ts). */
 export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
+  const strip = drawDown(call);
+  return call.chain?.length
+    ? chainOn(call, strip, {
+        set: SET,
+        after: AFTER,
+        simulate: simulate as ChainKit['simulate'],
+        durationOf,
+        ballMoment,
+        speedOf,
+      })
+    : strip;
+};
+
+const drawDown = (call: PlayCall): ActionStrip => {
   const players = [...call.offense.players, ...call.defense.players];
   const burstOf = (id: string): Burst | undefined =>
     (call.feats ?? []).find((f): f is Burst => f.kind === 'burst' && f.by === id);
@@ -2819,8 +2835,20 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const plan = planOf(p.slot);
       const go = kick - ballMoment('punt', p.build, false);
       const foot: Point = add(PUNT_SPOT, [-0.72, 0]);
+      // A bobble: off his hands as it reaches him; he steps to it, bends and has it again.
+      const gathered = bobble && bobble.by === p.slot ? tickOf(bobble.gathered) : null;
+      if (bobble && gathered !== null) {
+        const to = sub(p.at, bobble.at);
+        const step = add(bobble.at, scale(unit(dist(to, [0, 0]) > 0 ? to : [-1, 0]), 0.6));
+        plan.legs.push(
+          { end: caught + 4, face: 'E' },
+          { end: gathered - 10, to: step, face: { toward: () => bobble.at } },
+          { end: gathered, face: { toward: () => bobble.at } },
+        );
+        plan.acts.push({ from: gathered - 12, to: gathered, state: 'downBall' });
+      }
       plan.legs.push(
-        { end: caught + 4, face: 'E' },
+        ...(gathered === null ? [{ end: caught + 4, face: 'E' as const }] : []),
         { end: go, to: add(foot, [-0.5, 0]), face: 'E' },
         { end: kick, to: foot, face: 'E' },
         { end: go + durationOf('punt', p.build), to: add(foot, [0.5, 0]), face: 'E' },
@@ -2831,7 +2859,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       else plan.legs.push({ end: ticks, face: watch });
       plan.acts.push(
         { from: s, to: caught, state: 'shotgun' },
-        { from: caught, to: go, state: 'drop' },
+        { from: gathered ?? caught, to: go, state: 'drop' },
         { from: go, to: go + durationOf('punt', p.build), state: 'punt' },
       );
     }
@@ -3447,8 +3475,22 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     holds.push(
       { from: snap, kind: 'air', flight: 'longSnap', a: longSnapFrom, b: puntHands },
       { from: puntCaught, kind: 'held', id: punter.slot },
-      { from: bootTick, kind: 'air', flight: bootFlight, a: PUNT_SPOT, b: punted.at },
     );
+    if (bobble && bobble.by === punter.slot) {
+      // Off his hands as it reaches him, to his feet, and in them again.
+      const off = puntHands;
+      holds.push(
+        { from: puntCaught + 1, kind: 'air', flight: 'loose', a: off, b: bobble.at },
+        {
+          from: puntCaught + 1 + flightTicks('loose', off, bobble.at, 1),
+          kind: 'ground',
+          at: bobble.at,
+        },
+        { from: tickOf(bobble.gathered), kind: 'held', id: punter.slot },
+      );
+      say(puntCaught + 1, 'bobble', 'the snap bobbled');
+    }
+    holds.push({ from: bootTick, kind: 'air', flight: bootFlight, a: PUNT_SPOT, b: punted.at });
     say(bootTick, 'punt', `punted by ${punted.by}`);
   }
   if (kickedOff && bootTick !== null) {
@@ -3824,6 +3866,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     ball,
     flags: thrown,
     feats: (call.feats ?? []).flatMap((f): FeatSpan[] => {
+      if (f.kind === 'stumble') return []; // drawn with its chain (chain.ts)
       if (f.kind === 'dive') {
         if (endTick === null) return [];
         const span = { from: endTick - DIVE_LEAD + 6, to: endTick };

@@ -989,6 +989,11 @@ export interface components {
              * @default []
              */
             beats: components["schemas"]["PartialBeat"][];
+            /**
+             * Chain
+             * @default []
+             */
+            chain: components["schemas"]["PartialBeat"][];
             /** Concept */
             concept?: string | null;
             /** Contested */
@@ -1080,6 +1085,11 @@ export interface components {
             };
             /** Beats */
             beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Lateral"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
+            /**
+             * Chain
+             * @default []
+             */
+            chain: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Lateral"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
             /** Concept */
             concept: string;
             defense: components["schemas"]["Defense"];
@@ -1089,7 +1099,7 @@ export interface components {
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Stumble"])[];
             /** Id */
             id: string;
             offense: components["schemas"]["Offense"];
@@ -1491,6 +1501,22 @@ export interface components {
              * @enum {string}
              */
             kind: "stay";
+        };
+        /**
+         * Stumble
+         * @description A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and
+         *     goes down untouched, and the ball comes out (a chain's tackle by nobody).
+         */
+        Stumble: {
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stumble";
+            /** T */
+            t: number;
         };
         /** Tackle */
         Tackle: {
