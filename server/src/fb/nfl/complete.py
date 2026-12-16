@@ -1270,6 +1270,22 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             t = min(t, max(0.3, throw_t - 0.3))
         return Drop(set=set_, t=t)
 
+    def bobbled(to: Point) -> float | None:
+        """The record's bobble, if it has one: the snap off his hands as it reaches him, a
+        step away; he bends and has it. Its beat, and when he can be at `to` with it."""
+        if not _beat(p, "bobble"):
+            return None
+        qb_at = at_of[qb_slot]
+        gun = alignment != "under center"
+        got = (flight_ticks(SNAP_SPEED, (0.0, 0.0), qb_at) if gun else TAKE_SNAP) / HZ
+        way, r = rng.uniform(0.3 * math.pi, 1.7 * math.pi), rng.uniform(*BOBBLE_DROP)
+        lands = (qb_at[0] + r * math.cos(way), qb_at[1] + r * math.sin(way))
+        bounce = flight_ticks(LOOSE_SPEED, qb_at, lands) / HZ
+        gathered = got + bounce + rng.uniform(*BOBBLE_GATHER)
+        beats.append(Bobble(t=round(got, 2), by=qb_slot, at=r2(lands), gathered=round(gathered, 2)))
+        facts.append("beats.bobble")
+        return gathered + max(BOBBLE_SET, dist(lands, to) / BOBBLE_PACE)
+
     def foul_slot(name: str, by: list[str]) -> str:
         if by:
             return by[0]
@@ -1313,6 +1329,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         concept = concept or "dropback"
     elif kind == "run":
         coverage_label = coverage(False)
+        back = bobbled((-3.6, 0.0) if alignment == "under center" else (-4.6, 0.0))
         jobs[qb_slot] = Qb()
         gap = p.gap or ("end" if lane in ("left", "right") and rng.random() < 0.35 else "guard")
         if lane == "middle":
@@ -1340,7 +1357,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 mesh, t_h = (-5.0, side * 0.6), 0.8
             else:
                 mesh, t_h = (-4.6, math.copysign(0.8, at_of[carrier][1] or 1)), 0.75
-            t_h = max(t_h, reach(carrier, mesh))
+            t_h = max(t_h, reach(carrier, mesh), (back or 0.0) + BOBBLE_SET)
             beats.append(Handoff(t=round(t_h, 2), to=carrier, at=r2(mesh)))
             if handoff and handoff.who:
                 facts.append("beats.handoff.to")
@@ -1459,22 +1476,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 notes.append(f"time to throw {throw_t}s is impossible: filled")
                 throw_t, throw_t_known = None, False
             drop = qb_drop(throw_t)
-            if _beat(p, "bobble"):
-                # The snap off his hands as it reaches him, a step away; he bends and has it,
-                # then drops from there: the drop and the throw wait for him.
-                qb_at = at_of[qb_slot]
-                gun = alignment != "under center"
-                got = (flight_ticks(SNAP_SPEED, (0.0, 0.0), qb_at) if gun else TAKE_SNAP) / HZ
-                way, r = rng.uniform(0.3 * math.pi, 1.7 * math.pi), rng.uniform(*BOBBLE_DROP)
-                lands = (qb_at[0] + r * math.cos(way), qb_at[1] + r * math.sin(way))
-                bounce = flight_ticks(LOOSE_SPEED, qb_at, lands) / HZ
-                gathered = got + bounce + rng.uniform(*BOBBLE_GATHER)
-                back = gathered + max(BOBBLE_SET, dist(lands, drop.set) / BOBBLE_PACE)
+            back = bobbled(drop.set)
+            if back is not None:  # the drop and the throw wait for him
                 drop = drop.model_copy(update={"t": round(max(drop.t, back), 2)})
-                beats.append(
-                    Bobble(t=round(got, 2), by=qb_slot, at=r2(lands), gathered=round(gathered, 2))
-                )
-                facts.append("beats.bobble")
                 if throw_t is not None and throw_t < drop.t + 0.35:
                     notes.append(
                         f"the throw after the bobble needs {drop.t + 0.35:.1f}s; "
@@ -2140,14 +2144,17 @@ def _flushed(call: PlayCall, sack: Sack, side: int, notes: list[str]) -> tuple[P
 
 def _at_the_muff(call: PlayCall, slot: str, kicked: Punt, catch_t: float) -> Point:
     """Where a man is as a punt comes off the returner's hands at `catch_t` (choreo.ts
-    planPunt, for a ball fair caught): a gunner, his vise or the returner down under it, as
-    close as a tackler; the shield away SHIELD_AWAY after the punt at SHIELD_PACE (its
-    center slower), short of where it comes down; the rush, who went for the punter,
-    jogging back at MUFF_JOG."""
+    planPunt, for a ball fair caught): a gunner or the returner down under it, as close as a
+    tackler; a vise, out wide with his gunner, trailing; the shield away SHIELD_AWAY after
+    the punt at SHIELD_PACE (its center slower), short of where it comes down; the rush,
+    who went for the punter, jogging back at MUFF_JOG."""
     a = next(a for a in [*call.offense.players, *call.defense.players] if a.slot == slot)
     top = a.speed or SPEED.get(a.pos, 7.0)
-    if isinstance(call.assignments.get(slot), Cover | Man | Return):
+    job = call.assignments.get(slot)
+    if isinstance(job, Cover | Return):
         return _at_the_hit(call, slot, Tackle(t=catch_t, by=[slot], at=kicked.at))
+    if isinstance(job, Man):  # a vise, out wide with his gunner: trailing (late is safe)
+        return _at_the_hit(call, slot, Tackle(t=catch_t, by=[], at=kicked.at))
     path = [a.at, kicked.at]
     if any(d.slot == slot for d in call.defense.players):
         back = top * MUFF_JOG * (catch_t - kicked.t)

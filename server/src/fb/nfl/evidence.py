@@ -336,8 +336,8 @@ def _fumbled_snap(row: Row, p: Play) -> bool:
 def _muffed(row: Row, p: Play) -> bool:
     """A punt off the returner's hands as it comes down: he fumbled it, nobody forced it, it
     was not fair caught, and either nothing came after but the scramble for it, or the
-    record says he muffed it and he picked it up himself and ran on (`_picked_up`), or the
-    kicking team fell on it and was touched down there (`_touched_down`)."""
+    record says he muffed it and he picked it up himself and ran on (`_picked_up`), or
+    someone fell on it and was touched down there (`_touched_down`)."""
     returner = _ids(row, "punt_returner")
     return bool(
         p.play_type == "punt"
@@ -354,12 +354,14 @@ def _muffed(row: Row, p: Play) -> bool:
 
 
 def _touched_down(row: Row) -> bool:
-    """A muff (the record's text says so) the kicking team fell on and was touched down where
-    he lay: the record names a tackler, but the recovery went nowhere. One it scored waits."""
+    """A muff (the record's text says so) fallen on, by the kicking team or the returner's,
+    and the man on it touched down where he lay: the record names a tackler, but the recovery
+    went nowhere. One it scored waits."""
+    kicking = row.get("posteam")  # on a punt, the punting team
     return bool(
         row.get("fb_muff")
-        and row.get("fumble_lost")
-        and row.get("fumble_recovery_1_team") == row.get("posteam")
+        and row.get("fumble_recovery_1_team")
+        and (row.get("fumble_recovery_1_team") == kicking) == bool(row.get("fumble_lost"))
         and abs(float(row.get("fumble_recovery_1_yards") or 0)) <= MOVED
         and not row.get("touchdown")
         and not row.get("fumble_out_of_bounds")
@@ -432,14 +434,19 @@ def _loose(row: Row, p: Play) -> Loose | None:
 
 
 def _bobbled(row: Row, p: Play) -> bool:
-    """A pass whose snap came off the quarterback's hands (his fumble, or the center's) and
-    he gathered it in where it fell, nobody forcing it, then threw: a `bobble`, not a
-    fumble. One he was sacked or picked off after, or anyone else fell on, waits."""
+    """A snap that came off the quarterback's hands (his fumble, or on a pass the center's)
+    and he gathered it in where it fell, nobody forcing it, then threw or handed off: a
+    `bobble`, not a fumble. One he was sacked or picked off after, or anyone else fell on,
+    waits. On a run the record does not name him: he is the man who fumbled it and fell on
+    it, not the runner it was handed to."""
     passer = _ids(row, "passer")
+    run = p.play_type == "run" and not p.qb_scramble
+    taker = passer if p.play_type == "pass" else _ids(row, "fumbled_1") if run else []
+    handed = _ids(row, "rusher")
     return bool(
-        p.play_type == "pass"
-        and p.fumble
-        and passer
+        p.fumble
+        and taker
+        and (p.play_type == "pass" or (handed and handed != taker))
         and not p.sack
         and not p.interception
         and not row.get("forced_fumble_player_1_player_id")
@@ -447,7 +454,7 @@ def _bobbled(row: Row, p: Play) -> bool:
         and not row.get("fumble_recovery_2_player_id")
         and not row.get("fumble_lost")
         and not row.get("fumble_out_of_bounds")
-        and _ids(row, "fumble_recovery_1") == passer
+        and _ids(row, "fumble_recovery_1") == taker
         and _ids(row, "fumbled_1") != _ids(row, "receiver")
         and abs(float(row.get("fumble_recovery_1_yards") or 0)) <= MOVED
         and not any(row.get(k) for k in row if k.startswith("lateral_"))
@@ -603,7 +610,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(PartialBeat(kind="kneel", at=Spot(x=gained)))
     elif p.qb_spike:
         beats.append(PartialBeat(kind="spike"))
-    elif _fumbled_snap(row, p):  # the quarterback's, off his hands (or the center's snap)
+    elif _fumbled_snap(row, p) and not _bobbled(row, p):  # off the quarterback's hands
         dropback = False
         fumbler = _ids(row, "fumbled_1")
         if (
@@ -615,6 +622,8 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(PartialBeat(kind="muff", who=rusher))
     elif p.play_type == "run" and not p.qb_scramble:
         dropback = False
+        if _bobbled(row, p):  # the snap off his hands first, gathered in again
+            beats.append(PartialBeat(kind="bobble", who=_ids(row, "fumbled_1")))
         if rusher and pos.get(rusher[0]) != "QB":
             beats.append(PartialBeat(kind="handoff", who=rusher))
         beats.append(_end(row, p, gained, run_lane))

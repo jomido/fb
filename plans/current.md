@@ -1403,3 +1403,18 @@ its own formation, beats and poses:
   full: 2023 62 to 65 of 93, 2019 54 to 57 of 84. Next: a bobbled snap
   before any play (a handoff, a punt, a sack), then exchanges gone wrong.
   Build v49.
+- 2026-12-15: fumbles, second pass. A bobbled snap before a handoff: the
+  record does not name the quarterback on a run, but he fumbled it and fell
+  on it, and it was handed to another (`_bobbled`; checked before the snap
+  path, which took it for a handoff gone wrong). `complete.bobbled` times
+  it for the throw and the handoff alike: the handoff waits for him to have
+  it and be at the mesh. A muff fallen on by the returner's side and touched
+  down is drawn as well (`_touched_down` takes either side); a vise, out
+  wide with his gunner, is timed to it as trailing (`_at_the_muff`), not as
+  close as a tackler (he fell on it after the whistle). All 16 newly drawn
+  within the rules; 82 kick fumbles as before but f79, a kickoff returner
+  at 10.5 yd/s coming up to the catch (already so at v49: choreo.ts's
+  approach, open). Proposed games that play in full: 2023 65 to 67 of 93,
+  2019 57 to 58 of 84. Still waiting among fumbles: two-fumble chains,
+  catch-and-lateral fumbles, snaps out of bounds or for a safety, bobbles
+  before a punt or a sack, an interception then a fumble. Build v50.
