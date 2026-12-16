@@ -183,6 +183,18 @@ export type Beat =
       readonly gathered: number;
     }
   /**
+   * The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not
+   * downed) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end.
+   */
+  | {
+      readonly kind: 'lateral';
+      readonly t: number;
+      readonly by: string;
+      readonly to: string;
+      readonly at: Point;
+      readonly lands: Point;
+    }
+  /**
    * A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
    * downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is a
    * touchback, through the end zone or caught in it by `by`, who takes a knee.

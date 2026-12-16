@@ -532,6 +532,8 @@ type EndBeat = Extract<Beat, { kind: (typeof ENDS)[number] }>;
 
 /** Ticks from a kick reaching the posts to the whistle (complete.py WHISTLE_AFTER_KICK). */
 const KICK_AFTER = 40;
+/** The share of his top speed the lateral's man runs to it at (complete.py LATERAL_PACE). */
+const LATERAL_PACE = 0.85;
 /** Ticks into the kick when the foot meets the ball: the swing's frame (poses.ts `kick`). */
 const KICK_CONTACT = 14;
 /** The kicker sets off on his approach this long before the kick, ticks. */
@@ -776,8 +778,17 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     return [f.x, f.y];
   };
 
-  // Who has the ball after the snap, and from when: the carrier at the end.
-  const carrier: { id: string; from: number; at: Point } | null =
+  /** A lateral: the first man pitches it back to another, who carries it on to the end. */
+  const lateral = beatOf(call, 'lateral');
+  const lateralTick = lateral ? tickOf(lateral.t) : null;
+  /** When the lateral's man has it. */
+  const lateralCatch =
+    lateral && lateralTick !== null
+      ? lateralTick + flightTicks('pitch', lateral.at, lateral.lands, 1)
+      : null;
+  // Who has the ball after the snap, and from when: the first man to run with it (the
+  // opener)...
+  const opener: { id: string; from: number; at: Point } | null =
     fielded && boot && bootDown !== null
       ? { id: fielded.by, from: bootDown, at: boot.at }
       : picked && arrive !== null
@@ -789,6 +800,11 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             : scramble && qb
               ? { id: qb.slot, from: tickOf(scramble.t), at: qbSet }
               : null;
+  // ...and the carrier at the end: the lateral's man, from when he has it.
+  const carrier: { id: string; from: number; at: Point } | null =
+    lateral && lateralCatch !== null
+      ? { id: lateral.to, from: lateralCatch, at: lateral.lands }
+      : opener;
   /** A snap off his hands: the run he never made is set up, then cut there. */
   const snapMuff = muff !== undefined && !boot;
   // A muff is when the boot comes down, as its flight has it.
@@ -916,7 +932,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     // A designed QB run is drawn as a quick scramble: everyone plays it as a run.
     const running =
       handoff !== undefined || snapMuff || (scramble !== undefined && !pass && scramble.t < 1);
-    const possession = carrier?.from ?? endTick ?? whistle;
+    const possession = opener?.from ?? endTick ?? whistle; // the first man to have it
 
     // Who blocks whom, both ways round.
     const blockerOf = new Map<string, string>();
@@ -1188,12 +1204,16 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       const mark = zoneMark(spot, plan.actor.id);
       if (!mark) return (t) => shuffle(spot, t);
       const rec = ref(plan, mark);
+      // A spare brackets: he keeps BRACKET off the receiver, on the side his spot is from where
+      // the route ends (fixed: as the receiver runs past the spot he stays on his side).
+      const o = call.offense.players.find((p) => p.slot === mark)!;
+      const j = call.assignments[mark];
+      const end = j?.kind === 'route' ? add(o.at, j.path.at(-1) ?? [0, 0]) : o.at;
+      const toSpot = sub(spot, end);
+      const off = spares.has(plan.actor.id) && Math.hypot(toSpot[0], toSpot[1]) > 0.1;
       return (t) => {
         const r = rec(t);
         if (!r) return shuffle(spot, t);
-        // A spare brackets: he keeps BRACKET off the receiver, on his own spot's side.
-        const toSpot = sub(spot, r);
-        const off = spares.has(plan.actor.id) && Math.hypot(toSpot[0], toSpot[1]) > 0.1;
         const at = off ? add(r, scale(unit(toSpot), BRACKET)) : add(r, [1.2, 0]);
         const want = sub(at, spot);
         const d = Math.hypot(want[0], want[1]);
@@ -1429,6 +1449,62 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       plan.legs.push({ end: ticks });
     };
 
+    /**
+     * The man with the ball runs it to the end; or, the first of a lateral, to where he
+     * pitches it back, then on a few steps and with the play.
+     */
+    const carry = (plan: Plan, build: BuildName): void => {
+      if (!lateral || lateralTick === null || !opener || plan.actor.id !== lateral.by) {
+        plan.legs.push(...carrierLegs());
+        finish(plan, build);
+        return;
+      }
+      plan.legs.push(...along(opener.at, [lateral.at], opener.from, lateralTick, { ball: true }));
+      const leave = lateralTick - ballMoment('handoff', build, false);
+      plan.acts.push({
+        from: leave,
+        to: leave + durationOf('handoff', build),
+        state: 'handoff',
+        since: leave,
+      });
+      plan.legs.push({ end: lateralTick + 20, to: add(lateral.at, [1.5, 0]) });
+      const lead = convoy(plan, 3, 3 * sign(lateral.at[1] - lateral.lands[1] || 1), 6);
+      if (lead) plan.legs.push(lead);
+      plan.legs.push({ end: ticks });
+    };
+
+    /**
+     * The lateral's man, from `there`: with the first man once he has it, trailing him as the
+     * pitch will find him (at `lands` as it goes; at his top speed, complete.py having timed
+     * it at LATERAL_PACE). From `drift` (the end of a route) until the first man has it he
+     * comes across toward that spot; else he waits there. Then he has it and runs it on.
+     */
+    const takeLateral = (plan: Plan, build: BuildName, there: Point, drift: number | null) => {
+      if (!lateral || lateralCatch === null || lateralTick === null) return;
+      const top = topOf(plan.actor.id);
+      const off = sub(lateral.lands, lateral.at);
+      const trail = (t: number): Point => {
+        if (!opener || t >= lateralTick) return lateral.lands;
+        if (t < opener.from) {
+          if (drift === null) return there;
+          const k = (t - drift) / Math.max(1, opener.from - drift);
+          return lerp(there, add(opener.at, off), Math.max(0, Math.min(1, k)));
+        }
+        const k = (t - opener.from) / Math.max(1, lateralTick - opener.from);
+        return add(lerp(opener.at, lateral.at, k), off);
+      };
+      plan.legs.push({ end: lateralCatch, follow: { at: trail, speed: top, near: 0 } });
+      const reach = lateralCatch - ballMoment('catch', build, true);
+      plan.acts.push({
+        from: reach,
+        to: reach + durationOf('catch', build),
+        state: 'catch',
+        since: reach,
+      });
+      plan.legs.push(...carrierLegs());
+      finish(plan, build);
+    };
+
     // A punt or a kickoff: its own story, a return drawn with the run's helpers.
     const ret = { legs: carrierLegs, finish, chaseThenHit, pursue, escort, headOff };
     if (punted && punter && bootTick !== null && puntCaught !== null && bootDown !== null) {
@@ -1485,20 +1561,27 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         const stand: Point = add(handoff.at, [0.3, -0.9 * side]);
         plan.legs.push({ end: h - leave, to: stand, face: 'travel' });
         plan.acts.push({ from: after, to: h - leave, state: 'drop' });
+        const back = lateral?.to === qb.slot;
         plan.legs.push({
           end: h - leave + durationOf('handoff', b),
-          face: { toward: ref(plan, handoff.to) },
+          // (The back's lateral to him: he must not wait on the back, who waits on him.)
+          face: back ? { toward: () => handoff.at } : { toward: ref(plan, handoff.to) },
         });
         plan.acts.push({
           from: h - leave,
           to: h - leave + durationOf('handoff', b),
           state: 'handoff',
         });
-        // The fake: carry on back as if he still had it, then follow the play.
-        plan.legs.push({ end: h + 60, to: add(stand, [-3.5, -1.5 * side]) });
-        const trail = endTick !== null && endTick > h + 60 ? convoy(plan, -8, 0, 3.5) : null;
-        if (trail) plan.legs.push(trail);
-        plan.legs.push({ end: ticks });
+        if (back) {
+          // A pitch back to him to come: he goes with the play, to take it.
+          takeLateral(plan, b, stand, null);
+        } else {
+          // The fake: carry on back as if he still had it, then follow the play.
+          plan.legs.push({ end: h + 60, to: add(stand, [-3.5, -1.5 * side]) });
+          const trail = endTick !== null && endTick > h + 60 ? convoy(plan, -8, 0, 3.5) : null;
+          if (trail) plan.legs.push(trail);
+          plan.legs.push({ end: ticks });
+        }
       } else if (throwing && release !== null) {
         const set = call.qb ? tickOf(call.qb.t) : after + 30;
         const wind = release - ballMoment('throw', b, false);
@@ -1570,15 +1653,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           plan.acts.push({ from: set, to: k, state: 'pocket' });
         }
         finish(plan, b);
-      } else if (scramble && carrier) {
+      } else if (scramble && opener) {
         const set = call.qb ? tickOf(call.qb.t) : after + 30;
         plan.legs.push({ end: set, to: qbSet, face: 'E' });
         plan.acts.push({ from: after, to: set, state: 'drop' });
-        plan.legs.push(...pocket(qbSet, qbSet, set, carrier.from - 6));
-        plan.legs.push({ end: carrier.from, face: 'E' });
-        plan.acts.push({ from: set, to: carrier.from, state: 'pocket' });
-        plan.legs.push(...carrierLegs());
-        finish(plan, b);
+        plan.legs.push(...pocket(qbSet, qbSet, set, opener.from - 6));
+        plan.legs.push({ end: opener.from, face: 'E' });
+        plan.acts.push({ from: set, to: opener.from, state: 'pocket' });
+        carry(plan, b);
       }
     }
 
@@ -1596,7 +1678,26 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           since: s - ballMoment('snap', a.build, false),
         });
 
-      if (carrier && a.slot === carrier.id && handoff) {
+      if (lateral && lateralCatch !== null && a.slot === lateral.to) {
+        // The lateral's man: his route, if he has one, else set back as a protector would
+        // till the first man has it; then with him (takeLateral).
+        const route = job.kind === 'route' ? job.path.map((p) => add(a.at, p)) : [];
+        const far = route.reduce((n, p, i) => n + dist(i ? route[i - 1]! : a.at, p), 0);
+        const routeEnd = Math.min(
+          s + 4 + Math.ceil((far / (top * LATERAL_PACE)) * HZ),
+          opener ? opener.from : lateralCatch,
+        );
+        if (route.length) plan.legs.push(...along(a.at, route, s + 4, routeEnd));
+        else if (opener) {
+          plan.legs.push({ end: opener.from, to: add(a.at, [-1.2, 0]), face: 'E' });
+          plan.acts.push({ from: s + 6, to: opener.from, state: 'passSet' });
+        }
+        const there = route.at(-1) ?? (opener ? add(a.at, [-1.2, 0]) : a.at);
+        takeLateral(plan, a.build, there, route.length ? routeEnd : null);
+        continue;
+      }
+
+      if (handoff && a.slot === handoff.to) {
         // The back: to the mesh, take it, run.
         const take = tickOf(handoff.t) - ballMoment('takeHandoff', a.build, true);
         plan.legs.push({ end: tickOf(handoff.t), to: handoff.at });
@@ -1606,8 +1707,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
           state: 'takeHandoff',
           since: take,
         });
-        plan.legs.push(...carrierLegs());
-        finish(plan, a.build);
+        carry(plan, a.build);
         continue;
       }
 
@@ -1652,8 +1752,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
             state: pose,
             since: reach,
           });
-          plan.legs.push(...carrierLegs());
-          finish(plan, a.build);
+          carry(plan, a.build);
           if (pose === 'diveCatch') {
             // He stays down where he caught it: no falling again at the whistle.
             const laid = reach + durationOf(pose, a.build);
@@ -3438,7 +3537,14 @@ export const choreograph = (call: PlayCall): ActionStrip => {
         );
       }
     }
-    if (scramble && carrier) say(carrier.from, 'scramble', 'scramble');
+    if (scramble && opener) say(opener.from, 'scramble', 'scramble');
+    if (lateral && lateralTick !== null && lateralCatch !== null) {
+      holds.push(
+        { from: lateralTick, kind: 'air', flight: 'pitch', a: lateral.at, b: lateral.lands },
+        { from: lateralCatch, kind: 'held', id: lateral.to },
+      );
+      say(lateralTick, 'lateral', `lateral to ${lateral.to}`);
+    }
     if (spike && spikeRelease !== null) {
       const from = add(qbSet, [0.6, 0]);
       holds.push({ from: spikeRelease, kind: 'air', flight: 'loose', a: from, b: spikeLand });

@@ -23,6 +23,7 @@ from fb.nfl.call import (
     Kickoff,
     Knockdown,
     Lane,
+    Lateral,
     LeadBlock,
     Look,
     Man,
@@ -464,6 +465,20 @@ def test_a_bobbled_snap_is_gathered_in_before_he_hands_off() -> None:
     handoff = next(b for b in call.beats if isinstance(b, Handoff))
     assert bobble.t < bobble.gathered < handoff.t and handoff.t > plain.t
     assert call.title.startswith("inside zone: the snap bobbled, then tackled")
+
+
+def test_a_lateral_is_pitched_back_and_across_where_the_catch_s_run_ends() -> None:
+    pitched = PASS.model_copy(update={"beats": [
+        *PASS.beats[:2], beat("lateral", who=["rb"], at=Spot(x=11)),
+        beat("tackle", who=["cb1"], at=Spot(x=18, lane="left")),
+    ]})  # fmt: skip
+    call = done(pitched)
+    lateral = next(b for b in call.beats if isinstance(b, Lateral))
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    assert (lateral.by, lateral.to) == (slot_of(pitched, "z"), slot_of(pitched, "rb"))
+    assert lateral.at[0] == 11 and lateral.lands[0] < lateral.at[0]
+    assert lateral.t < tackle.t and tackle.at[0] == 18
+    assert "a lateral, then tackled" in call.title, call.title
 
 
 def test_in_man_coverage_the_record_s_tackler_of_a_catch_was_on_the_target() -> None:

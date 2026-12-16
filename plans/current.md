@@ -406,6 +406,8 @@ its own formation, beats and poses:
 - [x] Fumbled snaps (2026-12-15: build v41)
 - [x] Punt muffs picked up and run back (2026-12-15: build v44)
 - [x] Snaps bobbled and gathered in before a throw (2026-12-15: build v45)
+- [x] One lateral after a catch, a run or a scramble, and its man's fumble
+      (2026-12-15: build v52); not more than one, nor after a pick
 - [ ] Handoffs and pitches fumbled at the exchange; punt-formation snaps;
       kick fumbles lost after a return (3); returners who drop it unforced
       on the run (4); kickoffs had no muffs in 2023
@@ -1448,3 +1450,36 @@ its own formation, beats and poses:
   direct snaps to another man fumbled, bobbles before a punt, kickoff
   muffs, an unforced fumble on a punt return, snaps out over a sideline.
   Contract gains nine shapes. Build v51.
+- 2026-12-15: laterals, and a look at fumble chains. A new beat, Lateral
+  (call.py and call.ts): the first man (the catch, the handoff, the
+  scrambler, the quarterback running) pitches it back at `t` from `at` to
+  `to`, who has it at `lands`. evidence.py `_pitched`: one lateral the
+  record can place, the first man's yards (air and after the catch, or
+  rushing) then the lateral man's adding up to the play's; none after an
+  interception (its return yards are ambiguous), back to the passer after
+  a catch, or more than one (yards that do not add up). The lateral man
+  may fumble at its end (`_loose` takes him as the holder). complete.py
+  `complete_lateral`: the down completed as if the first man went down
+  where he pitched it, then the pitch PITCH_BACK behind and PITCH_ACROSS
+  toward the middle, waiting for the lateral man to come to it from his
+  route or his spot at LATERAL_PACE (a quarterback keeps his job), and his
+  run on as a return (`complete_return`, now with `starts`: the defense
+  from where it was at the hit); the first man's run feats are dropped. A
+  fumble is completed before a lateral, so the lateral's man fumbles.
+  choreo.ts: the opener carries to the pitch and convoys; the lateral man
+  trails him and takes it (`takeLateral`); a spare zone defender's
+  bracket side is fixed by the route's end, not the receiver's place (he
+  ran through the defender marking as the receiver passed his spot). All
+  16 newly drawn within the rules but a throw too quick for the receiver
+  (the known class). Kept, lost, kick and return fumbles and 400 passes
+  fail no more than before (kept 2 to 1, pass 2 to 1, lost 4); 400 runs
+  trade one failure for another (a rusher walking beside a slow scramble,
+  on the glued threshold). Fumble chains stay skipped: in most the record
+  does not place the second leg (yards gained zeroed, a recovery spot ten
+  yards past the line, recovery yards against the text, laterals and
+  handoffs among them); two fit (a return the other way fumbled out of
+  bounds), one in a proposed game, not worth drawing two loose balls for
+  yet. 2023: skipped 53 to 45, drawn 99.9%, clean 97.2%; 61 returns now
+  run past the record's time (58 before). Proposed games that play in
+  full: 2023 73 to 75 of 93, 2019 61 to 64 of 84. Contract gains four
+  shapes. Build v52.

@@ -416,7 +416,8 @@ def _loose(row: Row, p: Play) -> Loose | None:
     """A fumble by whoever had the ball (the runner, the catch, the sacked passer), fallen on
     where it came to rest by the offense or the defense (`lost`), out of bounds, or picked up
     by the defense and run back (`returned`, to a tackle or a touchdown): how it ended; None
-    for any other (a second fumble, a lateral, the offense running on with it, a muff...).
+    for any other (a second fumble, one before a lateral, the offense running on with it, a
+    muff...); after one lateral, the lateral man's.
     On a kick, a returner's fumble forced on his return, or a punt muffed (`_muffed`), `lost`
     to the kicking team; a muff picked up and run on waits. After an interception, the man
     who picked it off fumbled his return (`lost` back to the offense). One that ended in the
@@ -440,6 +441,7 @@ def _loose(row: Row, p: Play) -> Loose | None:
     holder = (
         (returner if (forced and fielded) or muffed else []) if kick
         else _ids(row, "interception") if p.interception
+        else _ids(row, "lateral_receiver", "lateral_rusher") if _pitched(row, p) is not None
         else _ids(row, "passer") if p.sack
         else _ids(row, "receiver") if p.complete_pass
         else _ids(row, "rusher") if p.play_type == "run"
@@ -481,6 +483,49 @@ def _lateral(row: Row) -> bool:
         for k in row
         if k.startswith("lateral_") and not (k == "lateral_recovery" and row.get("aborted_play"))
     )
+
+
+def _pitched(row: Row, p: Play) -> float | None:
+    """One lateral, by whoever had it on a catch, a run or a scramble, to the record's lateral
+    receiver or rusher, nothing loose: where it was pitched (the first man's yards: the catch's
+    air yards and his yards after it, or the run's), when the lateral man's yards take it to
+    the play's (one lateral, then; more, the record cannot place). He may fumble at its end
+    (`_loose`), but nobody before him. Else None."""
+    if p.interception or p.play_type not in ("pass", "run"):
+        return None
+    gained = float(p.yards_gained or 0)
+    if p.play_type == "pass":
+        to, theirs = _ids(row, "lateral_receiver"), _num(row, "lateral_receiving_yards")
+        air = _num(row, "air_yards")
+        first = (
+            None
+            if air is None or not p.complete_pass
+            else air + (_num(row, "yards_after_catch") or 0)
+        )
+        had = _ids(row, "receiver")
+    else:
+        to, theirs = _ids(row, "lateral_rusher"), _num(row, "lateral_rushing_yards")
+        first, had = _num(row, "rushing_yards") or 0.0, _ids(row, "rusher")
+    if not to or theirs is None or first is None or to == had or not had:
+        return None
+    if p.fumble and (_ids(row, "fumbled_1") != to or _second(row)):
+        return None
+    others = (k for k in row if k.startswith("lateral_") and row.get(k))
+    if any(
+        k.startswith(("lateral_return", "lateral_kickoff", "lateral_punt", "lateral_sack"))
+        for k in others
+    ):
+        return None
+    return first if abs(first + theirs - gained) < 0.5 else None
+
+
+def _pitch(row: Row, p: Play) -> list[PartialBeat]:
+    """The lateral's beat, if the down has one (`_pitched`): to whom, and from where."""
+    at = _pitched(row, p)
+    if at is None:
+        return []
+    to = _ids(row, "lateral_receiver" if p.play_type == "pass" else "lateral_rusher")
+    return [PartialBeat(kind="lateral", who=to, at=Spot(x=at))]
 
 
 def _bobbled(row: Row, p: Play, pos: Mapping[str, str | None]) -> bool:
@@ -622,7 +667,7 @@ def _skip(row: Row, p: Play, pos: Mapping[str, str | None]) -> Skip | None:
     loose = _fumble_row(row, p, pos)
     if loose is not None and _loose(loose, p) is None:
         return Skip("fumble lost" if row.get("fumble_lost") else "fumble")
-    if _lateral(row) and not _fumbled_snap(row, p):
+    if _lateral(row) and not _fumbled_snap(row, p) and _pitched(row, p) is None:
         return Skip("lateral")
     return None
 
@@ -759,6 +804,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             beats.append(PartialBeat(kind="bobble", who=_ids(row, "fumble_recovery_1")))
         if rusher and pos.get(rusher[0]) != "QB":
             beats.append(PartialBeat(kind="handoff", who=rusher))
+        beats += _pitch(row, p)
         beats.append(_end(row, p, gained, run_lane))
     elif p.sack:
         dropback = True
@@ -768,7 +814,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
         beats.append(PartialBeat(kind="sack", who=sackers, at=Spot(x=gained)))
     elif p.qb_scramble:
         dropback = True
-        beats += [PartialBeat(kind="scramble"), _end(row, p, gained, run_lane)]
+        beats += [PartialBeat(kind="scramble"), *_pitch(row, p), _end(row, p, gained, run_lane)]
     elif p.play_type == "pass":
         dropback = True
         air = float(p.air_yards) if p.air_yards is not None else None
@@ -788,6 +834,7 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
             beats.append(_end(row, p, end, None))
         elif p.complete_pass or _good(p):
             beats.append(PartialBeat(kind="catch", who=receiver))
+            beats += _pitch(row, p)
             beats.append(_end(row, p, gained, pass_lane))
         else:
             beats.append(
@@ -858,6 +905,9 @@ def partial(row: Row, roster: Mapping[str, RosterEntry]) -> PartialCall | Skip |
                         at=Spot(x=hit_x + way * back),
                     )
                 )
+    pitched = next((b for b in beats if b.kind == "lateral"), None)
+    if pitched and p.play_type == "pass" and any(pos.get(w) == "QB" for w in pitched.who):
+        return Skip("lateral")  # back to the passer after a catch: later
     if p.penalty and p.play_type != "no_play":
         beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
 

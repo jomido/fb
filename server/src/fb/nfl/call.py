@@ -305,6 +305,18 @@ class Bobble(BaseModel):
     gathered: float
 
 
+class Lateral(BaseModel):
+    """The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not
+    downed) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end."""
+
+    kind: Literal["lateral"] = "lateral"
+    t: float
+    by: str
+    to: str
+    at: Point
+    lands: Point
+
+
 class Blocked(BaseModel):
     """The kick (at the posts, or a punt) meets the hands of `by`, a rusher come free, at `at`
     at `t`, just off the foot: a `fumble` follows (where it bounces, who falls on it). It
@@ -352,7 +364,7 @@ class Foul(BaseModel):
 Beat = Annotated[
     Handoff | Throw | Catch | Incomplete | Interception | Scramble | Sack | Pressure | Kneel
     | Spike | Tackle | OutOfBounds | Touchdown | Attempt | Punt | Kickoff | Fielded | FairCatch
-    | Muff | Blocked | Bobble | Dead | Fumble | Foul,
+    | Muff | Blocked | Bobble | Lateral | Dead | Fumble | Foul,
     Field(discriminator="kind"),
 ]  # fmt: skip
 
@@ -464,7 +476,7 @@ class PlayCall(BaseModel):
 BeatKind = Literal[
     "handoff", "throw", "catch", "incomplete", "interception", "scramble", "sack", "kneel",
     "spike", "tackle", "outOfBounds", "touchdown", "attempt", "punt", "kickoff", "fielded",
-    "fairCatch", "muff", "blocked", "bobble", "dead", "fumble", "foul",
+    "fairCatch", "muff", "blocked", "bobble", "lateral", "dead", "fumble", "foul",
 ]  # fmt: skip
 Unit = Literal["offense", "defense"]
 

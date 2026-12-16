@@ -229,6 +229,42 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(row(lateral_rusher_player_id=WR), ROSTER) == Skip("lateral")
 
 
+def test_one_lateral_is_pitched_where_the_first_man_s_yards_end() -> None:
+    # On a run: the back's yards, then the lateral man's to the play's.
+    ran = of(rusher_player_id=RB, rushing_yards=4.0, lateral_rusher_player_id=WR,
+             lateral_rushing_yards=8.0, yards_gained=12.0, solo_tackle_1_player_id=LB)  # fmt: skip
+    assert kinds(ran) == ["handoff", "lateral", "tackle"]
+    assert ran.beats[1].who == [WR] and ran.beats[1].at and ran.beats[1].at.x == 4.0
+    # After a catch: the air yards and the yards after it.
+    pass_ = {"play_type": "pass", "play_type_nfl": "PASS", "passer_player_id": QB,
+             "receiver_player_id": WR, "complete_pass": 1.0, "air_yards": 6.0,
+             "yards_after_catch": 3.0}  # fmt: skip
+    caught = of(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
+                yards_gained=14.0, out_of_bounds=1.0)  # fmt: skip
+    assert kinds(caught)[:3] == ["throw", "catch", "lateral"]
+    assert caught.beats[2].who == [RB] and caught.beats[2].at and caught.beats[2].at.x == 9.0
+    # Yards that don't add up (more than one lateral), or back to the passer: not drawn.
+    more = row(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
+               yards_gained=20.0)  # fmt: skip
+    assert partial(more, ROSTER) == Skip("lateral")
+    back = row(**pass_, lateral_receiver_player_id=QB, lateral_receiving_yards=5.0,
+               yards_gained=14.0)  # fmt: skip
+    assert partial(back, ROSTER) == Skip("lateral")
+    # The lateral's man may fumble at its end; nobody before him.
+    lost = of(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
+              yards_gained=14.0, fumble=1.0, fumble_lost=1.0, fumbled_1_player_id=RB,
+              fumble_recovery_1_player_id=CB, solo_tackle_1_player_id=LB)  # fmt: skip
+    assert kinds(lost) == ["throw", "catch", "lateral", "tackle", "fumble"]
+    assert lost.beats[4].who == [CB] and lost.beats[4].how == "lost"
+    first = row(**pass_, lateral_receiver_player_id=RB, lateral_receiving_yards=5.0,
+                yards_gained=14.0, fumble=1.0, fumbled_1_player_id=WR,
+                fumble_recovery_1_player_id=WR)  # fmt: skip
+    assert isinstance(partial(first, ROSTER), Skip)
+    picked = row(**pass_ | {"complete_pass": 0.0}, interception=1.0, interception_player_id=CB,
+                 lateral_interception_player_id=LB, yards_gained=0.0)  # fmt: skip
+    assert partial(picked, ROSTER) == Skip("lateral")
+
+
 def test_a_fumbled_snap_is_off_the_quarterback_s_hands_then_fallen_on() -> None:
     # The record calls it an aborted run, and often a lateral recovery.
     snap = {"aborted_play": 1.0, "fumble": 1.0, "rusher_player_id": QB, "yards_gained": 0.0,

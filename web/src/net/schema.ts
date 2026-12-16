@@ -768,6 +768,34 @@ export interface components {
             };
         };
         /**
+         * Lateral
+         * @description The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not
+         *     downed) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end.
+         */
+        Lateral: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** By */
+            by: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "lateral";
+            /** Lands */
+            lands: [
+                number,
+                number
+            ];
+            /** T */
+            t: number;
+            /** To */
+            to: string;
+        };
+        /**
          * LeadBlock
          * @description A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of
          *     the carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`
@@ -940,7 +968,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "kickoff" | "fielded" | "fairCatch" | "muff" | "blocked" | "bobble" | "dead" | "fumble" | "foul";
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "kickoff" | "fielded" | "fairCatch" | "muff" | "blocked" | "bobble" | "lateral" | "dead" | "fumble" | "foul";
             /** Result */
             result?: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
             /** T */
@@ -1049,7 +1077,7 @@ export interface components {
                 [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"] | components["schemas"]["Cover"] | components["schemas"]["Return"];
             };
             /** Beats */
-            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
+            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Lateral"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
             /** Concept */
             concept: string;
             defense: components["schemas"]["Defense"];

@@ -1295,6 +1295,66 @@
         "title": "LabCompleted",
         "type": "object"
       },
+      "Lateral": {
+        "description": "The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not\ndowned) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end.",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "const": "lateral",
+            "default": "lateral",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lands": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Lands",
+            "type": "array"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "by",
+          "to",
+          "at",
+          "lands"
+        ],
+        "title": "Lateral",
+        "type": "object"
+      },
       "LeadBlock": {
         "description": "A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of\nthe carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`\ngets up and chases on. A fill: no record names one.",
         "properties": {
@@ -1778,6 +1838,7 @@
               "muff",
               "blocked",
               "bobble",
+              "lateral",
               "dead",
               "fumble",
               "foul"
@@ -2214,6 +2275,7 @@
                   "interception": "#/components/schemas/Interception",
                   "kickoff": "#/components/schemas/Kickoff",
                   "kneel": "#/components/schemas/Kneel",
+                  "lateral": "#/components/schemas/Lateral",
                   "muff": "#/components/schemas/Muff",
                   "outOfBounds": "#/components/schemas/OutOfBounds",
                   "pressure": "#/components/schemas/Pressure",
@@ -2290,6 +2352,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Bobble"
+                },
+                {
+                  "$ref": "#/components/schemas/Lateral"
                 },
                 {
                   "$ref": "#/components/schemas/Dead"

@@ -58,6 +58,7 @@ from fb.nfl.call import (
     Kickoff,
     Kneel,
     Knockdown,
+    Lateral,
     LeadBlock,
     Man,
     Mesh,
@@ -204,6 +205,11 @@ SQUIRT = 6.0  # yards short of the sideline a flushed passer is sacked, his fumb
 FUMBLE_BOUNCE = (1.8, 2.6)  # yards a loose ball bounces, clear of the men going down
 FUMBLE_CLEAR = 1.6  # yards a man going for a loose ball keeps clear of the hit (choreo.ts)
 FUMBLE_ROUND = 1.5  # yards further he runs to go round it
+PITCH_SPEED = 9.0  # yd/s: ball.ts FLIGHTS.pitch
+PITCH_BACK = (1.5, 3.0)  # yards a lateral goes back...
+PITCH_ACROSS = (1.5, 3.5)  # ...and across, toward the middle
+LATERAL_PACE = 0.85  # the share of his top speed the lateral's man runs to it at (choreo.ts)
+KEPT_FEATS = frozenset({"leapingCatch", "oneHandedCatch", "escape", "pancake", "sack", "hit"})
 RUN_DRIVEN = 1.5  # yards a defensive lineman may be driven back by a run block (choreo.ts)
 END_ZONE = 10.0  # yards from the goal line to the end line
 FUMBLE_DIVE = 0.3  # seconds: whoever falls on it dives this long before he has it
@@ -321,9 +327,7 @@ def length(call: PlayCall) -> float:
     if isinstance(end, Incomplete):
         throw = beats["throw"]
         assert isinstance(throw, Throw)
-        thrown_from = call.qb.out if call.qb and call.qb.out else qb_set
-        pass_from = (thrown_from[0] + 0.5, thrown_from[1])
-        arrive = ticks(throw.t) + flight_ticks(pace_of(throw), pass_from, throw.at)
+        arrive = arrives(call, throw)
         return (
             arrive + flight_ticks(LOOSE_SPEED, throw.at, end.lands) + WHISTLE_AFTER_LANDING
         ) / HZ
@@ -338,6 +342,16 @@ def length(call: PlayCall) -> float:
         lands = ticks(end.t) + SPIKE_RELEASE + flight_ticks(LOOSE_SPEED, a, b)
         return (lands + WHISTLE_AFTER_LANDING) / HZ
     return (ticks(getattr(end, "t", 0.0)) + WHISTLE_AFTER.get(end.kind, 12)) / HZ
+
+
+def arrives(call: PlayCall, throw: Throw) -> int:
+    """The tick a pass gets there (choreo.ts arrive): from the passer's set, or where he rolled
+    out to, half a yard in front of him."""
+    qb = next((p for p in call.offense.players if call.assignments[p.slot].kind == "qb"), None)
+    qb_set = call.qb.set if call.qb else qb.at if qb else (-1.2, 0.0)
+    thrown_from = call.qb.out if call.qb and call.qb.out else qb_set
+    pass_from = (thrown_from[0] + 0.5, thrown_from[1])
+    return ticks(throw.t) + flight_ticks(pace_of(throw), pass_from, throw.at)
 
 
 def caught_at(call: PlayCall) -> int:
@@ -608,8 +622,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         return complete_punt(p, seed, spot)
     if p.concept == "kickoff" and _onside(p):
         return complete_onside(p, seed)
-    if _beat(p, "fumble"):
+    if _beat(p, "fumble"):  # (after a lateral too: the lateral's man fumbled)
         return complete_fumble(p, styles, seed, spot)
+    if _beat(p, "lateral"):
+        return complete_lateral(p, styles, seed, spot)
     if p.concept == "punt":
         return complete_punt(p, seed, spot)
     if p.concept == "kickoff":
@@ -2064,13 +2080,13 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     elif goal is not None:  # just over the goal line he went down at, for him (or one by him)
         lands = (max(goal, x) + rng.uniform(0.5, 1.0), y + rng.uniform(-0.6, 0.6))
     bounce = flight_ticks(LOOSE_SPEED, hit.at, lands) / HZ
-    # The carrier: the sacked passer, the catch, the handoff, the kick's returner, else the
-    # passer running.
+    # The carrier: the sacked passer, the lateral's man, the catch, the handoff, the kick's
+    # returner, else the passer running.
     carrier = next(
         (
-            b.to if isinstance(b, Handoff) else b.by
+            b.to if isinstance(b, Handoff | Lateral) else b.by
             for b in reversed(call.beats)
-            if isinstance(b, Handoff | Catch | Fielded | Interception)
+            if isinstance(b, Handoff | Lateral | Catch | Fielded | Interception)
         ),
         "QB",
     )
@@ -2148,6 +2164,99 @@ def _to_loose(there: Point, lands: Point, hit: Point) -> float:
     in the way (choreo.ts planFumble: in from a side clear of him by FUMBLE_CLEAR)."""
     far = dist(there, lands)
     return far + FUMBLE_ROUND if nearest_on([there, lands], hit)[2] < FUMBLE_CLEAR else far
+
+
+def complete_lateral(p: PartialCall, styles: Styles, seed: str, spot: float | None) -> Completed:
+    """A lateral: the down completed as if the first man (the catch, the handoff, the
+    scrambler) went down where he pitched it (the record's spot), then he pitches it there
+    instead, PITCH_BACK behind him and PITCH_ACROSS toward the middle, to the record's lateral
+    man (else the nearest teammate), who comes to it from his job (his route, else his spot)
+    at LATERAL_PACE: the pitch waits for him. From there he runs it on as a return the other
+    way (`complete_return`, `ahead`), the defense chasing from the snap; his run takes the
+    record's length. Feats of the first man's run (it was cut short) are dropped: only his
+    catch's and the line's stay."""
+    pitch = _beat(p, "lateral")
+    assert pitch is not None
+    end = next(b for b in p.beats[p.beats.index(pitch) :] if b.kind in ENDS)
+    lane = end.at.lane if end.at else None
+    cut = PartialBeat(kind="tackle", at=call_spot(x=pitch.at.x if pitch.at else None, lane=lane))
+    plain = p.model_copy(
+        update={
+            "beats": [cut if b is pitch else b for b in p.beats if b is not end],
+            "length": None,
+        }
+    )
+    done = complete(plain, styles, seed, spot)
+    call, notes = done.call, done.notes
+    hit = next(b for b in call.beats if isinstance(b, Tackle))
+    first = next(
+        (
+            b.to if isinstance(b, Handoff) else b.by
+            for b in reversed(call.beats)
+            if isinstance(b, Handoff | Catch)
+        ),
+        "QB",
+    )
+    slot_of = {who: slot for slot, who in done.people.items()}
+    facts = [f for f in call.facts if not f.startswith("beats.tackle")]
+    mates = [a for a in call.offense.players if a.slot != first]
+    named = slot_of.get(pitch.who[0]) if pitch.who else None
+    to = named if named and named != first else None
+    if to is None:
+        to = min(mates, key=lambda a: dist(a.at, hit.at)).slot
+        notes.append("the lateral's man is not on the field: the nearest teammate took it")
+    else:
+        facts.append("beats.lateral.to")
+    rng = rng_for(f"{seed}:lateral")
+    hash_ = call.situation.hash
+    lo, hi = -(room(-1, hash_) - 1.5), room(1, hash_) - 1.5
+    x, y = hit.at
+    toward = -1.0 if y > -hash_ else 1.0
+    lands = (x - rng.uniform(*PITCH_BACK), clamp(y + toward * rng.uniform(*PITCH_ACROSS), lo, hi))
+    a = next(a for a in call.offense.players if a.slot == to)
+    job = call.assignments.get(to)
+    route = [(a.at[0] + px, a.at[1] + py) for px, py in job.path] if isinstance(job, Route) else []
+    far = path_length([a.at, *route, lands])
+    pace = (a.speed or SPEED.get(a.pos, 7.0)) * LATERAL_PACE
+    flight = flight_ticks(PITCH_SPEED, hit.at, lands) / HZ
+    t = max(hit.t, 7 / HZ + far / pace - flight)  # choreo.ts: from s + 4, ticks rounded up
+    catch_t = t + flight
+    jobs = dict(call.assignments)
+    if not isinstance(job, Route | Qb):  # off his block (or his spot) for it
+        jobs[to] = Stay()
+    lateral = Lateral(t=round(t, 2), by=first, to=to, at=r2(hit.at), lands=r2(lands))
+    # The defense goes after it from its jobs as the first man has it (choreo.ts react).
+    had = next(
+        (
+            (b.t if isinstance(b, Handoff | Scramble) else arrives(call, b) / HZ)
+            for b in call.beats
+            if isinstance(b, Handoff | Scramble | Throw)
+        ),
+        hit.t,
+    )
+    react = had + (10 if _beat(p, "throw") is None else 6) / HZ
+    back = complete_return(
+        p.model_copy(update={"beats": [end]}), rng, call.situation, lands, catch_t, to,
+        {d.slot: react for d in call.defense.players}, call.defense.players,
+        call.offense.players, done.people, notes, None, ahead=1,
+        starts={d.slot: _at_the_hit(call, d.slot) for d in call.defense.players},
+    )  # fmt: skip
+    at = call.beats.index(hit)
+    beats = [*call.beats[:at], lateral, back, *call.beats[at + 1 :]]
+    facts += ["beats.lateral.at.0", f"beats.{back.kind}.at.0"]
+    if end.who and isinstance(back, Tackle):
+        facts.append(f"beats.{back.kind}.by")
+    feats = [f for f in call.feats or [] if f.kind in KEPT_FEATS]
+    call = call.model_copy(
+        update={
+            "beats": beats,
+            "assignments": jobs,
+            "feats": feats,
+            "facts": sorted(set(facts)),
+            "title": title(p, call.concept or "run"),
+        }
+    )
+    return Completed(call=call, people=done.people, notes=notes)
 
 
 def _flushed(call: PlayCall, sack: Sack, side: int, notes: list[str]) -> tuple[PlayCall, Sack]:
@@ -2627,12 +2736,14 @@ def complete_return(
     returner: str, go: Mapping[str, float], o_align: list[Alignment],
     d_align: list[Alignment], people: dict[str, str], notes: list[str],
     slowest: float | None = None, held: frozenset[str] = frozenset(), ahead: int = -1,
+    starts: Mapping[str, Point] | None = None,
 ) -> Beat:  # fmt: skip
     """A kick return from the catch at `catch_t`: back toward the kicker the record's yards
     (or, `ahead` 1, on the way the offense goes: a loose ball its own side picked up),
     to its tackle (by the record's tacklers, or the one or two of the coverage there first),
     out of bounds or a touchdown. The coverage, each away at his `go` (the rest never tackle
-    unless the record says so), runs down to the catch (COVER_PACE), then closes flat out;
+    unless the record says so), runs down to the catch (COVER_PACE), then closes flat out
+    (from his alignment, or where `starts` has him when he goes);
     the run takes the record's length when they can make it, and with `slowest` no longer
     than a run at that share of his pace (the rest is dead time) unless a tackler needs it."""
     hash_ = situation.hash
@@ -2654,7 +2765,7 @@ def complete_return(
         cut_y = clamp(catch[1] + (catch[1] - y) * 0.5 + rng.uniform(-4.0, 4.0), lo, hi)
         via = [(catch[0] + (x - catch[0]) * along, cut_y)]
     speed = {a.slot: a.speed or SPEED.get(a.pos, 7.0) for a in [*o_align, *d_align]}
-    start = {a.slot: a.at for a in o_align}
+    start = {a.slot: (starts or {}).get(a.slot, a.at) for a in o_align}
     run = path_length([catch, *via, at])
     t = catch_t + run / (speed[returner] * CARRY)
 
@@ -2813,4 +2924,5 @@ def title(p: PartialCall, concept: str) -> str:
         "sack": "sacked", "incomplete": "incomplete", "kneel": "kneel", "spike": "spike",
     }  # fmt: skip
     bobbled = "the snap bobbled, then " if _beat(p, "bobble") else ""
+    bobbled += "a lateral, then " if _beat(p, "lateral") else ""
     return f"{concept or ('pass' if p.dropback else 'run')}: {bobbled}{words[end.kind]}{gained}"
