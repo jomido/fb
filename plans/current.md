@@ -1,0 +1,406 @@
+# Plan: action strips that make sense (rules, feats and failures)
+
+Written 2026-12-16 at build v57. It follows `plans/retired/drawing-downs.md`
+(every down is drawn). Decisions here are Jon's; change them only with him.
+
+## Goal
+
+Every action strip tells a story that makes sense to watch and still fits the
+facts. A man runs out of bounds because someone forced him out. A lateral goes
+because the man with the ball is about to be hit. Defenders go for the ball.
+Nobody blocks a man who has left, and nobody slows down to wait for the clock.
+
+## Start here (next session)
+
+1. Read this file, then the docstrings of `web/src/plays/choreo.ts`,
+   `chain.ts`, `strip.ts` and `server/src/fb/nfl/complete.py`.
+2. Start with milestone 1. Nothing else is safe to change until the rules are
+   measured by committed code.
+3. Nothing is built yet: every box below is open.
+
+## What is wrong, and why
+
+Measured on 3,891 downs of 24 random 2023 games (`random.seed(7)`), completed
+in memory and drawn with the real choreographer. The table covers the 2,526
+with a run, catch, scramble, pick or kick return and no fumble, lateral or
+chain; 375 of those end out of bounds.
+
+| Fault | How often | Cause in the code |
+|---|---|---|
+| Out of bounds, no free defender within 5 yd in the last 0.5 s | 251 of 375, with all 59 runs and all 48 scrambles | `complete.py` picks the sideline spot; no defender is given the job of forcing him there |
+| A lineman blocks nobody (no opponent within 2.5 yd) for over 0.5 s | 670 of 1,107 runs | `choreo.ts` `resultOf` lets the defender go 50 ticks after the handoff; the blocker's leg lasts to `e.until` (whistle + 20) |
+| Any other blocker does the same, mostly receivers on runs | 1,098 of 1,107 runs | the `route` job on a run blocks on the spot to the whistle, with or without a man |
+| A defender level with or behind the carrier moves away from him for over 0.5 s | 1,005 of 2,526 | `pursue` aims at a point 3 yd or more off the carrier that falls further back each second |
+| The carrier averages under 4 yd/s | 732 of 1,107 runs, 679 of 1,105 catches | spare time is spent by slowing him down or weaving |
+| The carrier drops under 3 yd/s with nobody within 4 yd | 300 of 2,526 | the same |
+
+Four causes sit under all of it:
+
+1. **Only the record's tackler may tackle.** So everyone else is written to
+   stay away (`pursue`, `headOff`; `chain.ts` `CHASE_NEAR` 3.2 yd, chosen to
+   stay outside the contract test's 2.5 yd `GLUED_MAX` rule).
+2. **Everyone's speed hangs off the carrier's.** `pursue` and `convoy` cap a
+   man at 0.8 to 0.95 of the carrier's average pace. One slow carrier slows
+   all 22.
+3. **The beat's time is set first, then someone waits for it.** Spare time is
+   1.8 s on the median run and 1.3 s on a catch (90th percentile 3.3 and 2.7):
+   the time from having the ball to the end, less a straight run there at 0.8
+   of his top speed.
+4. **The same behaviour is written about four times:** scrimmage (`planSnap`),
+   kicks (`planPunt`, `planKickoff`), loose balls (`planFumble`, `chaseBack`)
+   and `chain.ts`, which has its own simulation.
+
+### Jon's examples
+
+All three are in the lab (`seed=1`); use them as the check on milestones 5
+and 6.
+
+- **`2023 chain: a catch, pitched, hit, fumbled and lost, hit`.** The receiver
+  jogs at 2.8 yd/s for five seconds, then pitches at tick 627 with the nearest
+  defender 4.5 yd off. `complete_chain` times the pitch by when its receiver
+  can be there (`when`), never by pressure. After it, the man who will make
+  the tackle runs ahead of the carrier to the tackle's spot.
+- **`2023 chain: a kickoff return, pitched, hit, fumbled and lost`.** The
+  returner walks at 1.6 yd/s from tick 274 to 580, and nearly everyone walks
+  with him. The first leg is 2 yd long, but `complete_return` made it wait for
+  a tackler, and `complete_chain` then removed that tackler (`cut`).
+- **`2019 chain: a punt return, pitched, hit`.** Around tick 688 the coverage
+  reaches the returner and then circles away from him: the ring in `chain.ts`
+  (3.4 yd or more, always turning).
+
+## Decisions (Jon, 2026-12-16)
+
+- **Spare time is contact, then the pile.** The carrier runs at a natural
+  speed. Then he is hit, held up and driven while others join, sometimes after
+  a broken tackle. What is left is the pile on the ground before the whistle.
+  The record's time is still met.
+- **Failures are the opposite of feats, and never get a star.** Only the one
+  that decided the down is called out (two at most). Its mark is a **down
+  arrow in cold blue that drops into place** where a star would pop up, with
+  the failure's name. The rest happen with no label.
+- **One shared simulation** for all 22 players once the ball changes hands.
+  Rule checks come first; then each kind of play moves onto it in turn.
+- **New poses are drawn as their failure is built**, and Jon looks at each in
+  the lab.
+- **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
+  and everything else is ours to write, so a rule should never lose to the
+  clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
+  could be within 2 yd of the spot from where he already stood when the
+  carrier got the ball. From the snap, it is all 381, and all 19 laterals
+  looked at (17 of them the lab's).
+  That checks distance at 0.9 of top speed, not his coverage job. If a down
+  turns up where a rule and the record's time cannot both hold, don't choose a
+  loser in code: count it and bring it to Jon.
+
+## The method
+
+Today the story is written forward: line up, run the play, then see who is
+near. Fixing one fault afterwards breaks something else. Instead:
+
+1. **Pin the facts.** Who has the ball, where and when: the beats. The client
+   never moves a beat, because the server's clock depends on them.
+2. **Cast backward from the end.** Give each beat that needs a cause a man to
+   cause it, before anyone moves: who forces him out, who is about to hit the
+   man who pitches, who makes the tackle, who blocks whom and until when. A
+   man who could not get there from his job shades toward it from the snap.
+3. **Simulate forward, all 22 together, tick by tick.** Each man does the
+   first of these that applies:
+   1. keeps his pinned appointment;
+   2. plays his part in an event (a fall, a block, a miss);
+   3. does his cast job;
+   4. goes to the ball: defenders by the angle that meets the carrier,
+      teammates to the most dangerous defender they can reach;
+   5. keeps his own space.
+4. **Explain early arrivals before they happen.** When a defender who is not
+   the tackler will reach the carrier within about 30 ticks, choose an event
+   that stops him: a teammate blocks him, or a feat or failure from the
+   catalogue. It is chosen ahead of contact and played from there, so there is
+   one forward pass and no repair loop.
+5. **Check.** The rules run over the finished strip in tests, in the sweep and
+   in the lab. The game itself does not run them.
+
+**Expect many early arrivals.** With honest chasing and today's blocks, five
+or more defenders reach the carrier before the record's tackler on 87% of
+runs, 82% of kick returns, 74% of scrambles and 26% of catches. So the first
+answer is always a block that holds. Misses and falls are for the few left
+over: aim for no more than three on a down.
+
+### Who decides what
+
+- **The server** (`complete.py`) decides what changes the ball's path or its
+  times: the route of the run, when contact comes, when a pitch goes.
+- **The client** decides what the other 21 do and which events explain it,
+  because only the client knows where everyone is. Its choices are seeded from
+  the call's id: same call, same strip, for every viewer.
+- **Evasions and lead blocks move to the client** (`StiffArm`, spin, juke,
+  hurdle, broken tackle, `LeadBlock`). The server picks them today by guessing
+  where a defender will be, which is why a stiff-armed man can arrive early
+  and run alongside. Feats the record names stay on the server.
+
+### What it covers
+
+Every strip the choreographer makes, in the lab and in live games. The outcome
+never changes; details we invented (a path, when a pitch goes) may.
+
+- **Runs, catches, scrambles, picks, returns, loose balls, chains:** nearly all
+  change, as their milestone lands.
+- **Sacks and incompletions:** no run in the open, so less changes, mostly in
+  milestone 7.
+- **Kneels, spikes, kicks at the posts, fouls before the snap:** should look
+  almost the same. A big change there is a bug.
+
+How a change reaches the screen:
+
+- **The lab's real plays** are completed again on each load: everything shows.
+- **The lab's hand-written plays** (`examples.ts`) get the client's changes
+  only. Their times and paths are typed in, so one that breaks a rule is
+  edited by hand.
+- **Live games** get the client's changes at once. The server's (times, the
+  ball's path) are stored in the build, so they need `fb build --all`, which
+  is Jon's to run. A session already started keeps its old build.
+
+### Cost
+
+Strips are built on the client at the snap (`ecs/systems/field.ts`), not
+stored. Today: median 12 ms, 95th percentile 21 ms, worst 69 ms, in Node on
+Jon's machine. Keep the median under 30 ms and the worst under 100 ms. If that
+fails, move `choreograph` to a Web Worker (it is pure, and the call arrives 45
+ticks before the snap) rather than cutting rules.
+
+## The rules
+
+Each is a pure function over the strip and its call, returning who broke it,
+from when to when. Thresholds are first guesses; tune them in the lab and
+record changes in the log.
+
+"Free" means on his feet, not in a block, and not in an event.
+
+| # | Rule | Broken when |
+|---|---|---|
+| R1 | Nobody goes out of bounds unpressed | no free opponent within 3 yd in the 0.5 s before he is out |
+| R2 | A lateral escapes danger | no free opponent within 2.5 yd, or closing and 0.5 s away, as it leaves |
+| R3 | Defenders go to the ball | a free defender moves away from the carrier at over 1 yd/s for 0.5 s; one ahead of him may give ground at first (a safety's cushion) |
+| R4 | Who reaches the carrier tries to bring him down | a free defender is within 1.5 yd for 0.3 s with no tackle, block or event |
+| R5 | Blockers have a man | a blocking pose with no opponent within 2.5 yd for 0.5 s |
+| R6 | A blocker whose man leaves finds work | 0.75 s with no new man and not moving with the play |
+| R7 | A carrier in the open runs | under 60% of his top speed for 0.5 s with no opponent within 4 yd, once he is under way. Not for a passer in the pocket, a runner waiting for his hole (0.5 s at most), or a man giving himself up |
+| R8 | Nobody's pace hangs on another's | the median free man is under 3 yd/s for 1 s while the carrier is in the open |
+| R9 | Speed changes are human | anyone changes speed by more than 12 yd/s² outside a fall, a hit or a cut |
+| R10 | The tackler goes for the man | he is ahead of the carrier and running away from him for 0.5 s |
+| R11 | Everyone knows where the ball is | a free man faces and moves away from it for 1 s, unless a failure has him fooled |
+| R12 | Teammates help | no teammate within 8 yd of a long run (15 yd or more) makes or seeks a block |
+| R13 | A loose ball draws a crowd | fewer than two from each side go for it, when they are within 8 yd |
+| R14 | Every fall has a cause | a man goes down with no hit, dive or event |
+| R15 | Not too much | over three failures in a down, over two called out, or the same one twice |
+
+The contract test's rules stay: top speed, idling, crowding, the ball where
+the beats say. Its "glued" rule becomes R4.
+
+## The catalogue
+
+Each event says who may do it, what it does, how long it takes him out, and
+which pose it uses. "Opens" helps the offense; "closes" helps the defense.
+**New** marks a pose to draw; the rest use existing ones.
+
+**On the line**
+
+| Failure | Effect | Pose |
+|---|---|---|
+| Defensive lineman loses his feet | opens a hole | `offBalance`, `tackled` |
+| Defensive lineman shoots the wrong gap | opens | `rushMove` |
+| Two rushers collide on a stunt | opens, buys the passer time | **new:** collide |
+| Blocker loses his feet | closes: frees a tackler | `offBalance`, `tackled` |
+| Blocker whiffs, lunging | closes | `offBalance` |
+| Blocker is driven back into the runner | closes: he bounces wide or stops | `anchor`, `offBalance` |
+| Two blockers take the same man | closes: frees the other | `block` |
+| Men trip over the pile | either | `tackled` |
+
+**Receivers and coverage**
+
+| Failure | Effect | Pose |
+|---|---|---|
+| Defensive back slips on the break | opens | **new:** slip |
+| Defensive back bites on a fake or double move | opens | `cut` |
+| Defensive back turns the wrong way | opens | `backpedal`, `run` |
+| Two defenders run into each other on crossing routes | opens | **new:** collide |
+| Coverage mix-up: two take one man | opens | `run` |
+| Defensive back jumps the route and misses | opens, long run after | `diveBat` |
+| Receiver is jammed at the line | closes | **new:** jam |
+| Receiver slips out of his break | closes | **new:** slip |
+| Receiver is rerouted by a linebacker | closes | `offBalance` |
+| Receiver runs the wrong route or stops early | closes | `idle`, `cut` |
+| Receiver never finds the ball in the air | closes | `run` |
+| Receiver drops it, or it goes off his hands | incomplete | `catch` |
+
+**Passer and backfield**
+
+| Failure | Effect | Pose |
+|---|---|---|
+| Passer trips dropping back | a sack, or a hurried throw | `offBalance` |
+| Passer holds it too long | a sack | `pocket` |
+| Passer throws off his back foot | a poor throw | `throw` |
+| Back runs into his own blocker | closes | `offBalance` |
+| Back misses his block | pressure | `offBalance` |
+| Back slips on his cut | closes | **new:** slip |
+
+**In the open field**
+
+| Failure | Effect | Pose |
+|---|---|---|
+| Missed tackle: dives and gets air | opens | `diveTackle` |
+| Arm tackle that slides off | opens | `shed` |
+| Bad angle: overruns him | opens | `cut` |
+| Frozen by a fake | opens | `offBalance` |
+| Two tacklers collide | opens | **new:** collide |
+| Chaser trips over a man on the ground | opens | `tackled` |
+| Chaser runs out of steam | opens on a long run | `run`, `walk` |
+| Carrier stumbles and keeps his feet | closes: he is caught | `offBalance` |
+| Carrier cuts back into trouble | closes | `cut` |
+| Escort overruns the man to block | closes | `run` |
+| Escort blocks nobody, looking the wrong way | closes | `run` |
+
+**Kicks and loose balls**
+
+| Failure | Effect | Pose |
+|---|---|---|
+| Coverage man is knocked off his feet | opens a lane | `tackled` |
+| Coverage man leaves his lane | opens | `run` |
+| Returner misjudges the kick and backs up | closes | `backpedal` |
+| Blockers collide setting up the return | closes | **new:** collide |
+| Man falls on the ball and it squirts out | a longer scramble | `diveTackle` |
+| Man overruns a loose ball | a longer scramble | `cut` |
+
+**Not a failure, but needed:** held up and driven, for spare time. The carrier
+stays on his feet, wrapped up, while others join. **New pose, the first to
+draw**, because milestone 2 depends on it.
+
+Choosing one:
+
+- It must fit the men, the place and the outcome. Nothing "opens" for a man
+  the record stops there.
+- Weights make the everyday ones common and the rest rare; the seed picks.
+- A failure that decides the down is called out. If the same moment is also a
+  feat (a broken tackle is the tackler's miss), the feat's star wins.
+- **Variety:** where nothing needs explaining, some downs still have one
+  unlabelled failure away from the ball. Start at 1 in 4 and tune in the lab.
+
+## Milestones
+
+Each ends with the sweep run before and after (counts in the log), the
+contract green, `vp run verify` green, the hand-written plays it touches
+keeping its rules, and Jon's look in the lab. Bump
+`build.VERSION` whenever completion changes, then `vp run gen:plays` (and
+`vp run gen:api` if a wire type changed), and tell Jon when live games need
+`fb build --all`.
+
+### 1. Measure
+
+- [ ] `web/src/plays/rules.ts`: R1 to R15, pure, each with a test that breaks
+      it and one that keeps it
+- [ ] A committed sweep: the server writes a seeded sample of a season's
+      completed calls to a file outside the repo; a web script draws them and
+      prints counts by rule and kind of play, the worst few ids, and the draw
+      times. The earlier sweeps were scratch scripts and are gone. Node runs
+      the TypeScript directly, with a resolve hook for the missing extensions
+- [ ] The table above repeated with it, as the baseline in the log
+- [ ] The contract test prints the new rules' counts without failing on them;
+      each milestone then turns its own rules on
+- [ ] The lab's Downs page lists a down's broken rules, each a link to its tick
+
+### 2. Spare time (server, with the client drawing it)
+
+- [ ] The shape, in `call.py` and `call.ts` under the same names: a tackle
+      gains when contact comes and when the whistle goes; `t` stays the moment
+      he is down. Settle it with Jon before building
+- [ ] `length()` and the strip's whistle agree (the contract checks this)
+- [ ] `complete.finish`: natural speed first; then the hold-up (up to about
+      1 s); then the pile. Weaving only where there is room and a reason
+- [ ] Short catches with a long time are forward progress: held up at the
+      catch, the ball spotted at his furthest point (Jon, 2026-12-15)
+- [ ] Runs out of bounds and touchdowns have no pile, so spend the time before
+      the open field: patience behind the line, a wider path, a broken tackle
+- [ ] New pose: held up and driven
+- [ ] R7 holds on runs and catches
+
+### 3. The shared simulation, on runs
+
+- [ ] A new module for everything after the ball changes hands: the cast, the
+      priorities, events, spacing. It takes positions and speeds in and gives
+      a path for each man; `simulate` in `choreo.ts` still draws them.
+      `chain.ts` already works this way (a step for everyone each tick), so
+      start from its structure, not its ring
+- [ ] Linemen hold their man while he is there, and let go when he leaves
+- [ ] Receivers on a run block a real man, or go and find one
+- [ ] The first events: a held block, a missed tackle, an arm tackle, a
+      lineman losing his feet, a bad angle
+- [ ] `Failure`, a type beside `Feat`, and its own list on the strip. The
+      chain's `Stumble` moves to it and loses its star
+- [ ] The down arrow: cold blue from `palette.ts`, drops into place, its name
+      in the same font; Jon's look in the lab. Add it to `ui/help.ts` if feats
+      are explained there
+- [ ] R3 to R6, R8 to R10, R14 and R15 hold on runs
+
+### 4. Catches, scrambles, picks and the sideline
+
+- [ ] These move onto the shared simulation
+- [ ] Someone is cast to force every run out of bounds; R1 holds everywhere
+- [ ] Evasions and lead blocks move from `complete.py` to the client
+- [ ] R3 to R10 and R12 hold on them
+
+### 5. Kick returns
+
+- [ ] Punt and kickoff returns move over: lanes, blocks, the coverage closing
+- [ ] `complete_return` stops making a returner wait near the catch: he runs,
+      and contact or the wedge takes the time
+- [ ] R7 and R8 hold on returns, Jon's kickoff and punt examples included
+
+### 6. Loose balls, laterals and chains
+
+- [ ] Fumbles and chains move over; the ring in `chain.ts` goes
+- [ ] A lateral is timed by danger: run on until someone closes, then pitch.
+      A middle leg's yards are soft, so he may run further to meet the danger
+- [ ] A chain's first leg never waits for a tackler who was removed
+- [ ] R2, R11 and R13 hold, all three of Jon's examples included
+
+### 7. Before the ball changes hands, and variety
+
+- [ ] The rest of the catalogue: jams, slips, bites, collisions, with their
+      poses
+- [ ] They explain the result: a man is open because his defender slipped; a
+      target is covered because he was jammed
+- [ ] Sacks and incompletions: the rush, the blocks and the coverage follow
+      the rules to the whistle (R4 for the passer, R5, R6, R11, R14, R15)
+- [ ] The 1 in 4 unlabelled failure away from the ball
+
+### 8. Clean up
+
+- [ ] Delete what the shared simulation replaced (`pursue`, `convoy`,
+      `escort`, `headOff`, `chaseThenHit`, `chaseBack`, the chain's ring)
+- [ ] Remove each constant `complete.py` mirrors from `choreo.ts` that nothing
+      needs any more; list the ones that stay
+- [ ] Every rule on for every down in the contract and every hand-written play
+- [ ] Docstrings say what is true now, without naming this plan
+
+## Risks
+
+- **The server's guesses.** `complete.py` times a tackle from constants copied
+  from `choreo.ts` (`PASS_SHED`, `ENGAGE_TIP`, `TACKLE_PACE` and others). If a
+  block now holds longer, its tackler can be late. Change both sides together.
+- **Too much slapstick.** If R15 fails often, blocks are not holding. Fix
+  that; don't raise the limit.
+- **Old paths beside new.** From milestone 3 to 6 both exist. Move one kind of
+  play completely before starting the next.
+
+## Working notes
+
+- Git needs the passphrase in Jon's global CLAUDE.md. Suggest commit messages
+  as one lead line and short bullets.
+- Never use ports 8000 or 5173; run a second stack on others with
+  `FB_API_PORT` and a scratch database.
+- No real names in the sample's output, and no sample committed to the repo.
+- Code, comments and tests never mention this plan or its milestones.
+
+## Progress log
+
+- 2026-12-16: plan written. No code changed. The figures above came from
+  scratch scripts on 24 games of 2023.

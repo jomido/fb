@@ -8,22 +8,44 @@ I guess this is multiple escape feats in a row.
 
 # understanding the data model
 
-Amend this body of text so that it accurately represents what the code base does. I want to ensure my mental model matches. Here it is:
-
----
-
 Raw football data from:
- - [list sources here]
+- nflverse (via nflreadpy library)
+- player names and ids are stripped
+- saved as source rows in db
 
-Build phase. Game specific. We take the raw data and build something (the entire game, play by play, right?) What is the name for this again, and where does it live in the db? A build for a given game can be redone at any time.
+Build phase
+- turns source rows into a Timeline
+- holds all plays, game clock and resets, stops with a reason (TV, quarters, etc.)
+- builds the ordered moments a session sends out (broadcasts, like tv)
+- every down gets a PlayCall
+- build can fail if the data doesn't add up
 
-Action strip phase. For any given play in a build, we construct an action strip. We don't store this, right? It's done on the fly? Is it seeded? Or do subsequent calls change the result? If seeded, can a seed be passed?
+PlayCall phase (static build, stored)
+- facts and fills
+- builds PartialCall first (all facts)
+- then fills in missing facts (all fills)
+- this creates a complete PlayCall
+- a PlayCall is a plan and an outcome, not the action strip yet
 
-A session. An instance of a built game. Action strips are created on-the-fly. A session is tied to a build. A new game build doesn't affect a session that began with an older build of the same game.
+ActionStrip phase (on the fly, not stored)
+- built by the client!
+- takes the PlayCall to produce an ActionStrip, which is all player movement, ball movement, and so on
+- no seed, deterministic
 
-Choreographer. I've seen this mentioned several times in various sessions. Does it take the action strip and "try to make it so?" Not sure what it is. I thought the action strip contained the position and actions for all players throughought the entire timeline of a given play. If so, then what does the choreographer, well, choreograph?
+A Session
+- like a tv broadcast, server runs it regardless if anyone is watching; viewers can come and go
 
----
+Choreographer
+- the thing that turns a PlayCall into an ActionStrip
+
+The full path:
+
+nflverse rows 
+  → gamesource 
+  → build (Timeline + one PlayCall per down, stored in builtgame) 
+  → session (sends moments over time) 
+  → client choreographer (PlayCall → ActionStrip, in memory) 
+  → drawn
 
 # action strip fidelity (rules, feats and failures)
 
