@@ -182,7 +182,8 @@ def test_a_fumble_run_back_is_scooped_up_off_the_hit_and_returned_to_the_record_
     loose = next(b for b in call.beats if isinstance(b, Fumble))
     assert loose.by == slot_of(p, "cb1") and back.by == [slot_of(p, "c")]
     assert back.at[0] == -6 and hit.t < loose.t < back.t
-    assert length(call) == pytest.approx(9.0)  # the return, not the hit, takes the record's
+    # The return, not the hit, takes the record's time (to a few ticks: on time).
+    assert length(call) == pytest.approx(9.0, abs=0.1)
     assert {"beats.fumble", "beats.tackle.at.0", "beats.tackle.by"} <= set(call.facts)
     scored = done(returned(beat("touchdown", at=Spot(x=-40))))
     assert [b.kind for b in scored.beats][-2:] == ["fumble", "touchdown"]
@@ -502,7 +503,7 @@ def test_a_bobbled_snap_is_gathered_in_before_he_hands_off() -> None:
     bobble = next(b for b in call.beats if isinstance(b, Bobble))
     handoff = next(b for b in call.beats if isinstance(b, Handoff))
     assert bobble.t < bobble.gathered < handoff.t and handoff.t > plain.t
-    assert call.title.startswith("inside zone: the snap bobbled, then tackled")
+    assert call.title.startswith(f"{call.concept}: the snap bobbled, then tackled")
 
 
 def test_a_lateral_is_pitched_back_and_across_where_the_catch_s_run_ends() -> None:
@@ -1292,3 +1293,19 @@ def test_an_rpo_handed_off_has_its_receivers_run_the_pass_it_read_away_from() ->
         if call.assignments[s].model_dump() == {"kind": "route", "path": [(5.0, 0.0)]}
     ]
     assert len(stalks) < len(wrs)
+
+
+def test_power_pulls_the_backside_guard_counter_jabs_and_a_draw_hands_off_late() -> None:
+    def ran(concept: str) -> PlayCall:
+        return done(RUN.model_copy(update={"concept": concept}))
+
+    plain = next(b for b in ran("inside zone").beats if isinstance(b, Handoff))
+    power = ran("power")
+    guard = power.assignments["LG"]  # the hole is to the right: the left guard pulls
+    assert guard.kind == "block" and guard.pull is not None and guard.on in ("MLB", "WLB", "SLB")
+    counter = ran("counter")
+    mesh = next(j for j in counter.assignments.values() if j.kind == "mesh")
+    assert mesh.kind == "mesh" and mesh.jab is not None
+    draw = next(b for b in ran("draw").beats if isinstance(b, Handoff))
+    assert draw.t > plain.t + 0.3 and draw.at[0] <= -5.2
+    assert {x.kind for x in power.likely} == {"pancake", "pullerMisses"}

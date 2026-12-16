@@ -60,6 +60,7 @@ from fb.nfl.call import (
     Knockdown,
     Lateral,
     LeadBlock,
+    Likely,
     Man,
     Mesh,
     Moment,
@@ -239,6 +240,11 @@ FAKED = ("play action", "rpo")  # concepts whose throw comes after a fake handof
 HANDOFF_LEAVE = 22  # ticks into the handoff pose when the ball goes (choreo.ts ballMoment)
 FAKE_HOLD = 26 / 60  # seconds play action holds the fake out past its moment
 RPO_RIDE = 10 / 60  # an RPO's ride: seconds past the moment till he pulls it
+DRAW_MESH = -5.2  # yards: a draw's handoff, as deep as a pass drop at least
+DRAW_LATE = 0.5  # seconds later than the run's own handoff
+JAB_STEP = 1.0  # yards: a counter's first step, away from the hole
+JAB_T = 0.25  # seconds: there by then (choreo.ts JAB)
+PULL_DEPTH = -1.4  # yards: a pulling guard goes round behind the line this deep
 SCREEN_RELEASE = 0.8  # seconds: a screen's linemen let their men by no sooner
 SCREEN_EARLY = 0.7  # and this long before the throw
 RPO_AIR = 5.0  # yards: an RPO's pass is a short one
@@ -1208,7 +1214,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         a, d = at_of[b], at_of[s]
         o: Point = ((a[0] + d[0]) / 2 - GAP / 2, (a[1] + d[1]) / 2)
         spot = (o[0] + GAP, o[1])
-        travel = max(dist(a, o), dist(d, spot))
+        job = jobs[b]
+        via = job.pull if isinstance(job, Block) else None
+        mine = dist(a, via) + dist(via, o) if via else dist(a, o)  # a puller goes round
+        travel = max(mine, dist(d, spot))
         meet = max(ENGAGE_BLOCK, round(travel / 4.5 * HZ))
         return (meet + ENGAGE_TIP) / HZ, spot
 
@@ -1238,6 +1247,17 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         if end and end.who and k == "tackle":
             facts.append("beats.tackle.by")
 
+    def pull_guard(hole_y: float) -> None:
+        """Power and counter: the backside guard pulls behind the line and leads through
+        the hole onto the playside linebacker nearest it."""
+        guard = "LG" if hole_y >= 0 else "RG"
+        if guard not in at_of or not linebackers:
+            return
+        lb = min(linebackers, key=lambda d: abs(at_of[d][1] - hole_y))
+        lean = round(0.3 * math.copysign(1, hole_y or 1), 2)
+        through = (PULL_DEPTH, round(hole_y * 0.6, 2))
+        jobs[guard] = Block(on=lb, drive=(1.0, lean), pull=through)
+
     def run_blocking(hole_y: float) -> None:
         lean = round(0.3 * math.copysign(1, hole_y or 1), 2)
         blockers = [
@@ -1245,11 +1265,12 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             for x in o_slots
             if x not in jobs and (pos_of[x] in ("T", "G", "C", "TE") or x in backs_o)
         ]
-        paired = pair_up(blockers, front + linebackers, at_of)
+        taken = {j.on for j in jobs.values() if isinstance(j, Block) and j.on}
+        paired = pair_up(blockers, [d for d in front + linebackers if d not in taken], at_of)
         # The rest climb to the second level: a linebacker left free (he reads the run, so
         # he meets the block; a safety in his zone would not).
         spare = [x for x in blockers if x not in paired]
-        free = [x for x in linebackers if x not in paired.values()]
+        free = [x for x in linebackers if x not in paired.values() and x not in taken]
         paired |= pair_up(spare, free, at_of, reach=10.0)
         for s, on in paired.items():
             jobs[s] = Block(on=on, drive=(1.0, lean))
@@ -1569,7 +1590,10 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             hole_y = side * {"end": 7.5, "tackle": 3.4, "guard": 1.8}[gap]
         if concept == "sneak":  # behind the center, in the A gap beside him
             hole_y = side * 0.5
+        if not concept and not qb_run:  # the record never names these: weighed by fit
+            concept = calls.run(rng, gap, where, "other" if invented else calls.outcome(p))
         concept = concept or ("outside zone" if gap == "end" else "inside zone")
+        shape = calls.RUNS.get(concept)
         x_known = end is not None and end.at is not None and end.at.x is not None
         x = end_x if x_known else float(rng.choice((1, 2, 3, 4, 5, 6)))
         k = end_kind() if not invented else "tackle"
@@ -1590,12 +1614,22 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 mesh, t_h = (-5.0, side * 0.6), 0.8
             else:
                 mesh, t_h = (-4.6, math.copysign(0.8, at_of[carrier][1] or 1)), 0.75
+            if shape and shape.draw:  # he drops as if to pass, and hands it off late
+                mesh = (min(mesh[0], DRAW_MESH), mesh[1])
+                t_h += DRAW_LATE
             t_h = max(t_h, reach(carrier, mesh), (back or 0.0) + BOBBLE_SET)
+            jab: Point | None = None
+            if shape and shape.jab:  # a counter: a step away from the hole first
+                c = at_of[carrier]
+                jab = r2((c[0], c[1] - math.copysign(JAB_STEP, hole_y or side)))
+                t_h = max(t_h, JAB_T + dist(jab, mesh) / (speed_of[carrier] * PACE))
             beats.append(Handoff(t=round(t_h, 2), to=carrier, at=r2(mesh)))
             if handoff and handoff.who:
                 facts.append("beats.handoff.to")
-            jobs[carrier] = Mesh()
+            jobs[carrier] = Mesh(jab=jab)
             start, start_t = mesh, t_h
+        if shape and shape.pull:
+            pull_guard(hole_y)
         run_blocking(hole_y)
         y = end_y(hole_y, x, k)
         if x > 1:
@@ -1886,6 +1920,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     for s in o_slots + d_slots:
         jobs.setdefault(s, Stay())
 
+    rushing = sum(1 for s in d_slots if isinstance(jobs.get(s), Rush))
     if known_off and known_def:
         facts += ["offense.players", "defense.players"]
     pass_caught = any(isinstance(b, Catch) for b in beats)
@@ -1913,6 +1948,12 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         beats=beats,
         facts=sorted(set(facts)),
         feats=feats,
+        likely=[
+            Likely(kind=k, p=v)
+            for k, v in sorted(
+                calls.likely(concept, coverage_label, kind == "pass", rushing).items()
+            )
+        ],
     )
     return Completed(call=call, people=people, notes=notes)
 

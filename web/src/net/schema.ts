@@ -229,6 +229,14 @@ export interface components {
              * @default null
              */
             on: string | null;
+            /**
+             * Pull
+             * @default null
+             */
+            pull: [
+                number,
+                number
+            ] | null;
         };
         /**
          * Blocked
@@ -858,6 +866,16 @@ export interface components {
             type: "leave";
         };
         /**
+         * Likely
+         * @description An event both calls make likely on the down, and its chance.
+         */
+        Likely: {
+            /** Kind */
+            kind: string;
+            /** P */
+            p: number;
+        };
+        /**
          * Look
          * @description What the charting saw before and at the snap (participation, FTN).
          */
@@ -901,6 +919,14 @@ export interface components {
         };
         /** Mesh */
         Mesh: {
+            /**
+             * Jab
+             * @default null
+             */
+            jab: [
+                number,
+                number
+            ] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1135,6 +1161,11 @@ export interface components {
             feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Reach"] | components["schemas"]["Stumble"])[];
             /** Id */
             id: string;
+            /**
+             * Likely
+             * @default []
+             */
+            likely: components["schemas"]["Likely"][];
             offense: components["schemas"]["Offense"];
             /** @default null */
             qb: components["schemas"]["Drop"] | null;

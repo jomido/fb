@@ -91,3 +91,31 @@ describe('a screen', () => {
     expect(Math.hypot(lt.x - lead[0], lt.y - lead[1])).toBeLessThan(2.5);
   });
 });
+
+describe('power and counter', () => {
+  const inside = EXAMPLES.find((c) => c.id === 'run-inside')!;
+  const pull: [number, number] = [-1.4, 1.2];
+  const jab: [number, number] = [-6.5, -1];
+  const call = {
+    ...inside,
+    concept: 'counter',
+    assignments: {
+      ...inside.assignments,
+      LG: { kind: 'block' as const, on: 'MLB', drive: [1, 0.3] as [number, number], pull },
+      RB: { kind: 'mesh' as const, jab },
+    },
+  };
+  const s = choreograph(call);
+  const poses = (id: string) => s.tracks.find((t) => t.actor.id === id)!.poses;
+
+  it('pulls the backside guard round behind the line before he climbs to his man', () => {
+    const lg = poses('LG');
+    const behind = lg.slice(45, 45 + 40).some((p) => p.x < -1.2 && p.y > 0);
+    expect(behind).toBe(true);
+  });
+
+  it('steps the back away from the hole first', () => {
+    const rb = poses('RB');
+    expect(rb[45 + 15]!.y).toBeLessThan(rb[45]!.y - 0.5);
+  });
+});

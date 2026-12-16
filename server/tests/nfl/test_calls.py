@@ -85,3 +85,22 @@ def test_the_targets_route_runs_its_stem_then_breaks_to_the_catch() -> None:
     assert calls.target_path("HITCH/CURL", (6.0, 0.0)) == [(7.5, 0.0)]  # past it, back
     assert calls.target_path("SCREEN", (-3.0, 2.0)) == []
     assert calls.target_path(None, (10.0, 4.0)) == [(6.0, 0.0)]
+
+
+def test_a_run_concept_suits_its_hole_its_situation_and_its_outcome() -> None:
+    rng = random.Random(5)
+    ends = Counter(calls.run(rng, "end", "early", "run") for _ in range(300))
+    assert set(ends) <= {"outside zone"}  # nothing else goes to the edge
+    longs = Counter(calls.run(rng, "guard", "long", "long run") for _ in range(2000))
+    shorts = Counter(calls.run(rng, "guard", "short", "stuffed") for _ in range(2000))
+    assert longs["draw"] > 4 * shorts["draw"]  # a draw on third and long, not at the goal line
+    assert shorts["power"] > longs["power"]
+
+
+def test_the_calls_make_their_events_likely_the_larger_chance_where_two_name_one() -> None:
+    pa = calls.likely("play action", "cover 1", True, 4)
+    assert pa["linebackerBites"] == 0.5 and "jam" in pa and "hurriedThrow" not in pa
+    blitz = calls.likely("dropback", "cover 0", True, 6)
+    assert blitz["hurriedThrow"] > 0 and "nobodyDeep" in blitz
+    run = calls.likely("counter", "cover 3", False, 4)
+    assert set(run) == {"pancake", "pullerMisses", "linebackerBites"}  # no coverage on a run

@@ -77,3 +77,7 @@ Some examples:
   - these are sort of the opposite of "feats", aren't they? They are all _negative_ as thus far outlined; sort of like "failures of heroism/athleticism" vs "feats" of the same; feats allow us to match and bend the action strip, and so can these failures. Feats and failures.
 
 The offensive line just standing there and blocking while the defensive line departs, does not fit into the above failures. That's just a bug, and a rule can likely cover it.
+
+---
+
+New rule, see http://localhost:5173/lab.html?page=downs&real=2012-handoff-tackle&zoom=8 around tick 210, before the tackle. Here, the story should be that the runner tried to evade, but failed. Right now, he just runs straight into the defender. He could veer, but the defender veers as well, or is faster, or dives at the runner, to make the outcome remain what it is supposed to be.

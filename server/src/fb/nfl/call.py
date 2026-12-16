@@ -57,6 +57,7 @@ class Block(BaseModel):
     on: str | None = None
     drive: Point | None = None
     finish: Literal["pancake"] | None = None
+    pull: Point | None = None  # he pulls: behind the line through here, then to his man
 
 
 class Protect(BaseModel):
@@ -80,6 +81,7 @@ class Qb(BaseModel):
 
 class Mesh(BaseModel):
     kind: Literal["mesh"] = "mesh"
+    jab: Point | None = None  # a counter: he steps here first, then to the mesh
 
 
 class Rush(BaseModel):
@@ -497,6 +499,13 @@ class Defense(BaseModel):
     players: list[Alignment]
 
 
+class Likely(BaseModel):
+    """An event both calls make likely on the down, and its chance."""
+
+    kind: str
+    p: float
+
+
 class PlayCall(BaseModel):
     id: str
     title: str
@@ -511,6 +520,7 @@ class PlayCall(BaseModel):
     feats: list[Feat] = []  # feats of heroism (and failures): how men move between beats
     # The down goes on after its end (call.ts `chain`): fumbles, laterals, hits and its end.
     chain: list[Beat] = []
+    likely: list[Likely] = []  # events the two calls make likely (the client picks among them)
 
 
 # ---- the partial call (evidence) -----------------------------------------------------

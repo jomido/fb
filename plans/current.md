@@ -17,9 +17,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestone 2 is under way: coverages, pass patterns, the fake, the RPO's
-   read and the screen are done (see the log). Next: power, counter and
-   draw as fills; then the likely events (settle their shape with Jon). Settle the likely events' shape with Jon before building it.
+3. Milestone 2 is done but for R16 (189 downs, mostly deep counts off at
+   the throw; see the log). Next: those, then milestone 3.
 
 ## What is wrong, and why
 
@@ -88,6 +87,8 @@ and 7.
 - **The story starts from each side's call.** The offense picks a play and the
   defense a scheme, each chosen to suit the outcome, and everything that
   follows is told as those two calls being played (see "The two calls").
+- **Likely events go with the call as a list** (Jon, 2026-12-16): one entry
+  per event kind with its chance, such as `{kind: "pressure", p: 0.3}`.
 - **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
   and everything else is ours to write, so a rule should never lose to the
   clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
@@ -370,7 +371,7 @@ keeping its rules, and Jon's look in the lab. Bump
 
 Before the movement work, because each man's job comes from it.
 
-- [ ] One table of calls on the server: each call's jobs, its fit with each
+- [x] One table of calls on the server: each call's jobs, its fit with each
       outcome, and the events it makes likely. Data, not branches
 - [x] Fills weigh habit by fit; charted calls stay facts
 - [x] Coverages differ where it shows: how many deep, how deep, who blitzes;
@@ -379,9 +380,9 @@ Before the movement work, because each man's job comes from it.
       route where the record has one
 - [x] The fake on play action, the RPO's read, the screen's release. Reuse
       `handoff` and `takeHandoff`; a pose for keeping the ball if it needs one
-- [ ] Power, counter and draw, as fills only: the record never names them
-- [ ] The client gets the likely events with the call (milestones 4 and 8 use
-      them). Settle the shape with Jon before building
+- [x] Power, counter and draw, as fills only: the record never names them
+- [x] The client gets the likely events with the call (milestones 4 and 8 use
+      them), as a list of `{kind, p}` (Jon settled it)
 - [x] The sweep counts calls by outcome, so a bad fit shows. Check each
       coverage's share against the charted seasons, so fit does not swamp habit
 - [ ] R16 holds on runs and passes
@@ -480,6 +481,21 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2, runs and likely events. `calls.RUNS`: inside and
+  outside zone, power, counter, draw, each with its gaps, a share (guesses:
+  the record never names them), its fit with each outcome and how much
+  likelier by situation (a draw on third and long, power short). A run with
+  no charted concept takes one by `calls.run`. Power and counter pull the
+  backside guard (`Block.pull`: round behind the line, through the hole,
+  onto the playside linebacker; completion's `freed` counts the longer
+  trip); a counter's back jabs away first (`Mesh.jab`); a draw hands off
+  0.5 s later, at 5.2 yd deep. `PlayCall.likely` (`Likely`, both sides) is
+  the events the two calls make likely, `calls.LIKELY` (guesses), merged
+  by largest chance: the offense's concept, man or zone on a pass, a blitz
+  at five rushers or more. Nothing reads them yet. Sample: inside zone 359,
+  outside 294, power 185, counter 88, draw 42 of the runs; rules barely
+  move (R10 1,111 to 1,105, R11 906 to 897); notes 105 to 104.
 
 - 2026-12-16: milestone 2, the RPO's read and the screen. An RPO handed off
   has its receivers run a short pattern (the pass he read away from), then

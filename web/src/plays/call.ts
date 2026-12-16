@@ -58,6 +58,8 @@ export type Assignment =
       readonly on?: string | null;
       readonly drive?: Point | null;
       readonly finish?: 'pancake' | null;
+      /** He pulls: behind the line through here, then to his man. */
+      readonly pull?: Point | null;
     }
   /**
    * Pass protection: set back, then engage defender `on`. On a screen he lets him by at
@@ -73,8 +75,8 @@ export type Assignment =
   | { readonly kind: 'route'; readonly path: readonly Point[] }
   /** The quarterback: what he does comes from the beats. */
   | { readonly kind: 'qb' }
-  /** The back taking a handoff: his path comes from the beats. */
-  | { readonly kind: 'mesh' }
+  /** The back taking a handoff: his path comes from the beats; on a counter he steps to `jab` first. */
+  | { readonly kind: 'mesh'; readonly jab?: Point | null }
   /** Rush the passer (or play the run) from the line. */
   | { readonly kind: 'rush' }
   /** Cover a receiver man to man. */
@@ -104,6 +106,12 @@ export type Fake = {
   readonly to: string;
   readonly at: Point;
   readonly kept: number;
+};
+
+/** An event both calls make likely on the down, and its chance. */
+export type Likely = {
+  readonly kind: string;
+  readonly p: number;
 };
 
 export type Drop = {
@@ -369,6 +377,8 @@ export type PlayCall = {
   /** Paths into this call that are facts from the record; everything else was filled. */
   readonly facts: readonly string[];
   readonly feats?: readonly Feat[] | null;
+  /** Events the two calls make likely (the choreographer picks among them where they fit). */
+  readonly likely?: readonly Likely[] | null;
   /**
    * The down goes on after its end (its last tackle or sack, a hit the ball comes loose on, or
    * where the carrier pitches it, to the chain's first lateral): in order, a `fumble` (loose

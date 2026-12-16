@@ -1,5 +1,6 @@
-"""The calls, as data: what each defensive coverage looks like on the field,
-and how well it explains each kind of outcome. Pure.
+"""The calls, as data: what each defensive coverage, pass pattern and run
+concept looks like on the field, how well it explains each kind of outcome,
+and the events it makes likely (`LIKELY`, merged by `likely`). Pure.
 
 A coverage (`COVERAGES`) says
   - its shell: how many safeties stand 10 yd or deeper at the snap (`high`:
@@ -24,6 +25,11 @@ routes are the charted ones (`SHAPES`, as the record names them). A fill
 takes a pattern that holds the target's charted route where he lines up, else
 one that suits how deep the ball went (`pattern`); the target runs his own
 route to the catch (`target_path`).
+
+A run concept (`RUNS`): the gaps it hits, whether the backside guard pulls
+(power, counter), the back jabs away first (counter) or the passer drops and
+hands off late (draw); a run the record names no concept for takes one by its
+hole, its situation and its outcome (`run`).
 
 The shells and shapes are football's usual numbers; complete.py places the men.
 """
@@ -325,3 +331,76 @@ def target_path(route: str | None, catch: Point) -> list[Point]:
         case _:  # nobody charted it: a stem toward the catch
             path = [(stem * 0.6, 0.0)]
     return [q for q in path if abs(q[0]) + abs(q[1]) > 0.5]
+
+
+@dataclass(frozen=True)
+class Run:
+    """A run concept: the gaps it hits, how it looks, how often a team calls it (`share`),
+    and its fit with each outcome (absent is 1)."""
+
+    gaps: tuple[str, ...]  # "guard", "tackle", "end"
+    share: float
+    pull: bool = False  # the backside guard pulls through the hole to lead
+    jab: bool = False  # the back steps away first (a counter)
+    draw: bool = False  # the passer drops as if to pass and hands off late
+    fit: Mapping[str, float] | None = None
+    situations: Mapping[str, float] | None = None  # how much likelier by situation
+
+
+# The record names none of these: guesses at a league's mix, weighed by fit.
+RUNS: dict[str, Run] = {
+    "inside zone": Run(("guard", "tackle"), 0.40),
+    "outside zone": Run(("tackle", "end"), 0.25),
+    "power": Run(("guard", "tackle"), 0.15, pull=True, fit={"stuffed": 1.2, "run": 1.1},
+                 situations={"short": 2.0}),
+    "counter": Run(("guard", "tackle"), 0.10, pull=True, jab=True, fit={"long run": 1.4}),
+    "draw": Run(("guard",), 0.08, draw=True, fit={"long run": 1.3, "stuffed": 0.8},
+                situations={"long": 3.0, "short": 0.2}),
+}  # fmt: skip
+
+
+def run(rng: random.Random, gap: str, where: str, result: Outcome) -> str:
+    """A run concept for a run through `gap` in situation `where` that came to `result`."""
+    names = sorted(n for n, r in RUNS.items() if gap in r.gaps) or ["inside zone"]
+    weights = [
+        RUNS[n].share * (RUNS[n].fit or {}).get(result, 1.0)
+        * (RUNS[n].situations or {}).get(where, 1.0)
+        for n in names
+    ]  # fmt: skip
+    return rng.choices(names, weights=weights)[0]
+
+
+# What each call makes likely: an event kind and its chance on the down (first guesses;
+# the client chooses among them where they fit). Kinds name the events the choreographer
+# draws: on the line, in coverage, in the backfield.
+LIKELY: dict[str, dict[str, float]] = {
+    "inside zone": {"blockerLosesFeet": 0.15, "cutback": 0.3},
+    "outside zone": {"blockerLosesFeet": 0.15, "cutback": 0.35},
+    "power": {"pancake": 0.25, "pullerMisses": 0.15},
+    "counter": {"pancake": 0.2, "pullerMisses": 0.2, "linebackerBites": 0.3},
+    "draw": {"rushersRunPast": 0.5},
+    "sneak": {"pileDriven": 0.6},
+    "play action": {"linebackerBites": 0.5},
+    "rpo": {"readerPicksWrong": 0.3},
+    "screen": {"rushersOverrun": 0.5, "leadBlock": 0.4},
+    "dropback": {"receiverSlips": 0.05, "dbSlips": 0.05},
+    # Coverages, on a pass.
+    "man": {"dbSlips": 0.1, "jam": 0.2, "crossingCollide": 0.1},
+    "zone": {"zoneGap": 0.25, "mixUp": 0.08},
+    # Five or more rushing.
+    "blitz": {"hurriedThrow": 0.35, "nobodyDeep": 0.2},
+}
+
+
+def likely(concept: str, coverage: str, passing: bool, rushers: int) -> dict[str, float]:
+    """The events both calls make likely: each kind's chance, the larger where two name it."""
+    keys = [concept]
+    if passing and (coverage in COVERAGES or coverage in ALIASES):
+        keys.append("man" if shell(coverage).man else "zone")
+    if passing and rushers >= 5:
+        keys.append("blitz")
+    out: dict[str, float] = {}
+    for k in keys:
+        for kind, p in LIKELY.get(k, {}).items():
+            out[kind] = max(out.get(kind, 0.0), p)
+    return out

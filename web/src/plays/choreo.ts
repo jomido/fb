@@ -99,6 +99,8 @@ const BITE_STEP = 1.2;
 const BITE = 10;
 /** A rusher let by on a screen gets this near the passer as the ball goes, yards. */
 const SCREENED_NEAR = 2.5;
+/** A counter's first step, away from the hole, takes this many ticks. */
+const JAB = 15;
 const DEEP_GIVE = 2;
 const UNDER_MAX = 10.5;
 /** A spare zone defender on a receiver already marked keeps this far off him, yards. */
@@ -1003,7 +1005,10 @@ const drawDown = (call: PlayCall): ActionStrip => {
           ? [(a[0] + d[0]) / 2 - GAP / 2, (a[1] + d[1]) / 2]
           : add(a, [0.6, 0]);
       const dSpot = add(oSpot, [GAP, 0]);
-      const travel = Math.max(dist(a, oSpot), d ? dist(d, dSpot) : 0);
+      // A puller goes round behind the line, through his pull point.
+      const pull = job.kind === 'block' ? job.pull : null;
+      const mine = pull ? dist(a, pull) + dist(pull, oSpot) : dist(a, oSpot);
+      const travel = Math.max(mine, d ? dist(d, dSpot) : 0);
       const tick = s + Math.max(protect ? 24 : 14, Math.round((travel / 4.5) * HZ));
       const drift: Point =
         job.kind === 'block' ? (job.drive ?? (running ? [1, 0] : [0, 0])) : [-0.8, 0];
@@ -1839,6 +1844,8 @@ const drawDown = (call: PlayCall): ActionStrip => {
       if (handoff && a.slot === handoff.to) {
         // The back: to the mesh, take it, run.
         const take = tickOf(handoff.t) - ballMoment('takeHandoff', a.build, true);
+        // A counter: a step away from the hole first.
+        if (job.kind === 'mesh' && job.jab) plan.legs.push({ end: s + JAB, to: job.jab });
         plan.legs.push({ end: tickOf(handoff.t), to: handoff.at });
         plan.acts.push({
           from: take,
@@ -1936,6 +1943,13 @@ const drawDown = (call: PlayCall): ActionStrip => {
         const e = engagement(a.slot);
         const r = job.on ? resultOf(job.on) : null;
         if (job.kind === 'protect') plan.acts.push({ from: s + 6, to: e.tick, state: 'passSet' });
+        if (job.kind === 'block' && job.pull) {
+          // Pulling: round behind the line, then up through the hole to his man.
+          const a0 = alignOf(a.slot).at;
+          const far = dist(a0, job.pull) + dist(job.pull, e.oSpot);
+          const via = s + Math.round((e.tick - s) * (dist(a0, job.pull) / Math.max(far, 0.1)));
+          plan.legs.push({ end: Math.max(s + 1, via), to: job.pull, face: 'travel' });
+        }
         plan.legs.push({ end: e.tick, to: e.oSpot, face: 'E' });
         if (r?.held) {
           plan.legs.push({ end: r.release, to: r.oEnd, face: 'E' });

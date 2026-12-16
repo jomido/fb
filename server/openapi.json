@@ -192,6 +192,28 @@
             ],
             "default": null,
             "title": "On"
+          },
+          "pull": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pull"
           }
         },
         "title": "Block",
@@ -1481,6 +1503,25 @@
         "title": "Leave",
         "type": "object"
       },
+      "Likely": {
+        "description": "An event both calls make likely on the down, and its chance.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "p": {
+            "title": "P",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "p"
+        ],
+        "title": "Likely",
+        "type": "object"
+      },
       "Look": {
         "description": "What the charting saw before and at the snap (participation, FTN).",
         "properties": {
@@ -1657,6 +1698,28 @@
       },
       "Mesh": {
         "properties": {
+          "jab": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Jab"
+          },
           "kind": {
             "const": "mesh",
             "default": "mesh",
@@ -2651,6 +2714,14 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "likely": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Likely"
+            },
+            "title": "Likely",
+            "type": "array"
           },
           "offense": {
             "$ref": "#/components/schemas/Offense"
