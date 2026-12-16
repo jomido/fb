@@ -5,7 +5,10 @@
  * aimed at him and slid along the edge to sit level with him.
  *
  * Pure. `pointers` places them; `drawPointer` draws one, a drawing per
- * direction (flat colour, so nothing is lit to break when it turns).
+ * direction (flat colour, so nothing is lit to break when it turns). A feat's
+ * star and name over a man out of sight are pinned inside the edge instead
+ * (`pinned`), just clear of the pointers, so a QB HIT the camera has left
+ * still shows.
  */
 
 import type { Pixmap } from '../gfx/pixmap';
@@ -72,6 +75,22 @@ export const pointers = <T>(
     const [px, py] = at[direction];
     return [{ x: px, y: py, direction, of }];
   });
+
+/** Px from the frame's edge a pinned box keeps: clear of a pointer on that edge. */
+export const PIN = INSET + SHORT + 1;
+
+/**
+ * Where a box (its top left in the frame, px) goes to be seen whole: slid in to `PIN` px
+ * from any edge it is nearer or past, never moved when it is already further in.
+ */
+export const pinned = (
+  box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  view: { readonly w: number; readonly h: number },
+): [number, number] => {
+  const slide = (v: number, size: number, room: number): number =>
+    Math.max(PIN, Math.min(room - PIN - size, v));
+  return [slide(box.x, box.w, view.w), slide(box.y, box.h, view.h)];
+};
 
 /** A pointer in `fill` (a palette colour), outlined in ink, its tip toward `direction`. */
 export const drawPointer = (direction: Direction, fill: number): Pixmap => {

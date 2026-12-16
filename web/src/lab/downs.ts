@@ -11,7 +11,9 @@
  * Real plays: with the server in dev (`vp run dev` sets FB_DEV=1), the
  * page lists the contract's real partial calls (server/src/fb/nfl/
  * contract.json) and completes the one picked through `/api/lab/complete`
- * with the seed in the URL, so a change to completion shows on reload.
+ * with the seed in the URL, so a change to completion shows on reload. A
+ * box above the list cuts it to the plays whose label has every word typed
+ * (`find=` keeps them); a chained down is tagged if its id does not say so.
  *
  * Keys: Space play or pause · Left and Right step a tick (Shift: ten) · 0
  * from the start · S slow motion. Beside the field: the call, each field
@@ -31,7 +33,7 @@ import { type Halo, ZOOMS, type Zoom, createDownView } from '../plays/view';
 import { TEAM_COLOURS } from '../teams/colours';
 import { breathAt } from '../gfx/glow';
 import { createGlow, createScreen } from './compose';
-import { ART, css, el, link } from './dom';
+import { ART, css, el, link, typing } from './dom';
 
 const SCALES = [2, 3, 4];
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -50,6 +52,8 @@ type Options = {
   play: string;
   /** A real partial call's id (the contract's), completed by the server; else `play`. */
   real?: string;
+  /** Words the real plays' list is cut down to (`find=` in the URL). */
+  find?: string;
   seed: number;
   team: string;
   opponent: string;
@@ -68,7 +72,8 @@ export const downsHref = (o: Options): string =>
   (o.frame !== 640 ? `&frame=${o.frame}` : '') +
   (o.zoom !== 16 ? `&zoom=${o.zoom}` : '') +
   (o.left ? '&dir=left' : '') +
-  (o.real ? `&real=${encodeURIComponent(o.real)}&seed=${o.seed}` : '');
+  (o.real ? `&real=${encodeURIComponent(o.real)}&seed=${o.seed}` : '') +
+  (o.find ? `&find=${encodeURIComponent(o.find)}` : '');
 
 export const downsOptions = (params: URLSearchParams): Options => {
   const teams = Object.keys(TEAM_COLOURS);
@@ -88,6 +93,7 @@ export const downsOptions = (params: URLSearchParams): Options => {
     left: params.get('dir') === 'left',
     seed: Math.max(1, Number.parseInt(params.get('seed') ?? '', 10) || 1),
     ...(params.get('real') ? { real: params.get('real')! } : {}),
+    ...(params.get('find') ? { find: params.get('find')! } : {}),
     ...(params.has('tick') ? { tick: Math.max(0, Number(params.get('tick')) || 0) } : {}),
   };
 };
@@ -157,6 +163,20 @@ const json = async <T>(path: string, body?: unknown): Promise<T | undefined> => 
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return res.ok ? ((await res.json()) as T) : undefined;
+};
+
+/** A real play's name in the list: its id, tagged `[chain]` when it has a chain its id does not name. */
+export const realLabel = (p: Pick<PartialCall, 'id' | 'chain'>): string =>
+  p.chain.length > 0 && !/chain/i.test(p.id) ? `${p.id} [chain]` : p.id;
+
+/** Whether a label has every word of `find`, in any order and case. */
+export const found = (label: string, find: string): boolean => {
+  const text = label.toLowerCase();
+  return find
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
 };
 
 /** The real partial calls, or why there are none. */
@@ -295,6 +315,7 @@ const drawDowns = (
     show();
   });
   addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (e.key === ' ') {
       e.preventDefault();
       playing = !playing;
@@ -328,18 +349,33 @@ const drawDowns = (
   const reals = el('div', { margin: '2px 0 8px', color: css(ramp('ash', 2)) });
   if (typeof real === 'string') reals.textContent = real;
   else {
+    const search = el('input', { font: 'inherit', width: '220px', marginRight: '8px' });
+    search.type = 'search';
+    search.placeholder = 'find: chain, pitched, 2019...';
+    search.value = o.find ?? '';
     const pick = el('select', { font: 'inherit' });
-    pick.append(el('option', {}, `real plays (${real.length})`));
-    for (const p of real) {
-      const opt = el('option', {}, p.id);
-      opt.value = p.id;
-      opt.selected = p.id === o.real;
-      pick.append(opt);
-    }
-    pick.addEventListener('change', () => {
-      location.search = downsHref({ ...o, real: pick.value || undefined, seed: 1 });
+    const fill = (): void => {
+      const shown = real.filter((p) => found(realLabel(p), search.value));
+      const head = el('option', {}, `real plays (${shown.length} of ${real.length})`);
+      head.value = '';
+      pick.replaceChildren(head);
+      for (const p of shown) {
+        const opt = el('option', {}, realLabel(p));
+        opt.value = p.id;
+        opt.selected = p.id === o.real;
+        pick.append(opt);
+      }
+    };
+    fill();
+    const find = (): string | undefined => search.value.trim() || undefined;
+    search.addEventListener('input', () => {
+      fill();
+      history.replaceState(null, '', downsHref({ ...o, find: find() }));
     });
-    reals.append(pick);
+    pick.addEventListener('change', () => {
+      location.search = downsHref({ ...o, real: pick.value || undefined, seed: 1, find: find() });
+    });
+    reals.append(search, pick);
   }
   const choose = (
     label: string,

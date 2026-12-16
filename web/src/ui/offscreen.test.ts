@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { ramp } from '../gfx/palette';
 import { OUTLINE } from '../players/kit';
-import { type Direction, OUT_OF_SIGHT, drawPointer, pointers } from './offscreen';
+import { type Direction, OUT_OF_SIGHT, PIN, drawPointer, pinned, pointers } from './offscreen';
 
 const VIEW = { x: 100, y: 50, w: 640, h: 360 };
 
@@ -46,5 +46,17 @@ describe('drawPointer', () => {
     expect(at('left', 1, 4)).toBe(fill);
     expect(at('right', 5, 4)).toBe(OUTLINE);
     expect(at('right', 4, 4)).toBe(fill);
+  });
+});
+
+describe('pinned', () => {
+  const view = { w: 640, h: 360 };
+  it('leaves a box well inside where it is', () => {
+    expect(pinned({ x: 100, y: 80, w: 40, h: 20 }, view)).toEqual([100, 80]);
+  });
+  it('slides a box past an edge in, clear of the pointers', () => {
+    expect(pinned({ x: -300, y: 80, w: 40, h: 20 }, view)).toEqual([PIN, 80]);
+    expect(pinned({ x: 900, y: -50, w: 40, h: 20 }, view)).toEqual([640 - PIN - 40, PIN]);
+    expect(pinned({ x: 100, y: 500, w: 40, h: 20 }, view)).toEqual([100, 360 - PIN - 20]);
   });
 });

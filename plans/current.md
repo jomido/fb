@@ -31,7 +31,10 @@ milestone 2, the server side. Suggested order:
    heroism) is done but for a star the camera has left. Milestone 5
    (kicks) is done but for onside kicks and squibs, now rare plays: 98.4%
    of 2023's downs are drawn. Fumbles fallen on, by either side, are done
-   too (99.2% drawn). Next: the Later list (returned fumbles, laterals).
+   too (99.2% drawn). The Later list and the last skipped downs are done
+   (build v54: 2023 draws 100%, nothing skipped). Milestone 4 is done but
+   for more feat kinds. Next (Jon, 2026-12-16): Jon looks at the chains in
+   the lab (search `chain`); then more feat kinds, then the polish below.
 
 Done since, in the lab and the choreographer (see the log, 2026-12-13):
 players keep their own space (`plays/crowd.ts`); spare zone defenders
@@ -338,9 +341,9 @@ every 10). Effects keep the art rules (palette, alpha 0 or 1).
 - [x] Pancakes and hits as feats, so they get the star when they make
       the play (a pancake on a run of 20 yd or more, a sack's hit)
       (2026-12-14: `Knockdown` feat; build v18)
-- [ ] A star the camera has left: a QB HIT lands as the camera follows
-      the ball downfield, so it is off screen (show it at the frame's
-      edge, or hold the camera a beat?)
+- [x] A star the camera has left: a QB HIT lands as the camera follows
+      the ball downfield, so it is off screen (Jon, 2026-12-16: pinned
+      inside the frame's edge, clear of the pointers: `offscreen.pinned`)
 - [ ] More kinds: ~~spin~~, ~~stiff arm~~, ~~hurdle~~, ~~cut (juke)~~, ~~broken tackle~~, diving
       and ~~one-handed~~ and ~~toe-tap~~ catches, a leap over a defender, a
       ~~diving breakup~~, ~~a leaping interception~~, ~~a shoestring tackle~~, a
@@ -392,9 +395,10 @@ its own formation, beats and poses:
 
 ### Later
 
-- [ ] Rare plays: laterals, fakes, blocked kicks run back, scored or
-      safeties (14 in 2023), free kicks, a deep kickoff the kicking team
-      gets back
+- [x] Rare plays: laterals, blocked kicks run back, scored or safeties,
+      a deep kickoff the kicking team gets back (2026-12-15: builds v42 to
+      v54). Fakes are drawn as the run or pass they became, not as fakes;
+      a free kick after a safety is still skipped (none in 2023)
 - [x] Blocked kicks fallen on (2026-12-15: build v43)
 - [x] Onside kicks and squibs nobody runs back (2026-12-15: build v42)
 - [x] Fumbles the offense keeps (recovered, or out of bounds)
@@ -408,9 +412,10 @@ its own formation, beats and poses:
 - [x] Snaps bobbled and gathered in before a throw (2026-12-15: build v45)
 - [x] One lateral after a catch, a run or a scramble, and its man's fumble
       (2026-12-15: build v52); not more than one, nor after a pick
-- [ ] Handoffs and pitches fumbled at the exchange; punt-formation snaps;
+- [x] Handoffs and pitches fumbled at the exchange; punt-formation snaps;
       kick fumbles lost after a return (3); returners who drop it unforced
-      on the run (4); kickoffs had no muffs in 2023
+      on the run (4); kickoffs had no muffs in 2023 (2026-12-15: builds
+      v50 to v54, the chain)
 
 ## The last skipped downs: best stories (decided with Jon, 2026-12-15)
 
@@ -1565,3 +1570,12 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   (returns 8 fewer failures). 2023: skipped 17 to 0, drawn 100.0%, clean
   97.1%. Proposed games that play in full: 2023 93 of 93, 2019 84 of 84.
   Contract gains eleven shapes. Build v54.
+- 2026-12-16: the lab's real plays gain a search box (every word typed,
+  any order; `find=` in the URL keeps it) and a `[chain]` tag on a chained
+  down whose id does not say so. The contract now holds every chained down
+  of 2023 (13) and 2019 (11), named `<season> chain: ...` by their beats
+  (the seven chained shapes before are among them, renamed); all 226 draw
+  within the rules. A feat's star and name over a man off the frame are
+  pinned inside its edge, clear of the pointers (`offscreen.pinned`); in
+  the contract no star lands wholly off screen at 16 px per yard, and six
+  at the edge now slide in whole.

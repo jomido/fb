@@ -56,7 +56,7 @@ import { BUILDS, type BuildName, LATER, STATES, type StateName } from '../player
 import { type Hand, type SpriteKey, createSpriteCache } from '../players/sprite';
 import { TEAM_COLOURS } from '../teams/colours';
 import { type Placed, createGrid, createView } from './compose';
-import { ART, css, el, link } from './dom';
+import { ART, css, el, link, typing } from './dom';
 
 const YARD = 16;
 const SCALES = [2, 3, 4, 6];
@@ -525,6 +525,7 @@ const ballSection = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLE
     start = now;
   });
   addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     const i = '1234567890'.indexOf(e.key);
     if (i < 0 || i >= BALL_KEYS.length) return;
     kind = BALL_KEYS[i]!;
@@ -652,6 +653,7 @@ const playground = (o: Options, ground: Pixmap, kit: Kit, steps: Step[]): HTMLEl
     if (e.key === 'Shift') upfield = false;
   });
   addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (e.key === 'Shift') upfield = true;
     const k = e.key.toLowerCase();
     if (k === 'b') ball = !ball;

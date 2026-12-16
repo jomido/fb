@@ -51,7 +51,7 @@ import type { OfficialStateName } from '../players/officials';
 import type { StateName } from '../players/poses';
 import { type Ring, type RingLevel, drawRing, haloOf, ringFrame } from '../players/possession';
 import { createSpriteCache } from '../players/sprite';
-import { type Direction, drawPointer, pointers } from '../ui/offscreen';
+import { type Direction, drawPointer, pinned, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
 import { choreograph } from './choreo';
 import { STARS, WIND_AFTER, labelPixmap, starAt, windPixmap, windTicks } from './feats';
@@ -349,15 +349,27 @@ export const createDownView = (o: DownViewOptions): DownView => {
       const lit = starLits[star.frame]!;
       const foot = y - gy - Math.round(STAR_LIFT[zoom] * star.rise);
       const top = foot - lit.pixmap.height;
-      out.push({ lit, anchor: 0, x: x - gx - (lit.pixmap.width >> 1), y: top });
-      if (star.rise < 1) continue;
-      const label = labelLit(f.label);
-      out.push({
-        lit: label,
-        anchor: 0,
-        x: x - gx - (label.pixmap.width >> 1),
-        y: top - LABEL_GAP - label.pixmap.height,
-      });
+      const group: Placed[] = [{ lit, anchor: 0, x: x - gx - (lit.pixmap.width >> 1), y: top }];
+      if (star.rise >= 1) {
+        const label = labelLit(f.label);
+        group.push({
+          lit: label,
+          anchor: 0,
+          x: x - gx - (label.pixmap.width >> 1),
+          y: top - LABEL_GAP - label.pixmap.height,
+        });
+      }
+      // Pinned inside the frame when he is off it (ui/offscreen.ts), star and name together.
+      const left = Math.min(...group.map((p) => p.x));
+      const up = Math.min(...group.map((p) => p.y));
+      const box = {
+        x: left,
+        y: up,
+        w: Math.max(...group.map((p) => p.x + p.lit.pixmap.width)) - left,
+        h: foot - up,
+      };
+      const [px, py] = pinned(box, { w: size[0], h: size[1] });
+      out.push(...group.map((p) => ({ ...p, x: p.x + px - box.x, y: p.y + py - box.y })));
     }
     return out;
   };

@@ -11,7 +11,7 @@
 
 import { ramp } from '../gfx/palette';
 import { LOGOS } from '../teams/logos/logo';
-import { ART, css, el, link } from './dom';
+import { ART, css, el, link, typing } from './dom';
 import { fieldHref, renderField } from './field';
 import { downsOptions, renderDowns } from './downs';
 import { renderDetail, renderGrid } from './logos';
@@ -54,6 +54,7 @@ const main = (): void => {
     const seed = Number.parseInt(params.get('seed') ?? '', 10) || 1;
     renderField(root, scale, seed);
     addEventListener('keydown', (e) => {
+      if (typing(e)) return;
       if (e.key.toLowerCase() === 'r') location.search = fieldHref(scale, seed + 1);
     });
   } else {
@@ -63,6 +64,7 @@ const main = (): void => {
   }
   let gray = false;
   addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (e.key.toLowerCase() !== 'g') return;
     gray = !gray;
     const art = document.getElementById(ART);

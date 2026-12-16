@@ -3,6 +3,12 @@
 import { RAMPS, type RampName, ramp } from '../gfx/palette';
 import { type Pixmap, pixmapRgba } from '../gfx/pixmap';
 
+/** Whether a key went to a text box or list, which keeps its keys (a page's shortcuts wait). */
+export const typing = (e: KeyboardEvent): boolean =>
+  e.target instanceof HTMLInputElement ||
+  e.target instanceof HTMLSelectElement ||
+  e.target instanceof HTMLTextAreaElement;
+
 export const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 export const homeOf = (c: number): string => {
   for (const [name, colours] of Object.entries(RAMPS) as [RampName, readonly number[]][]) {
