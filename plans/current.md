@@ -1418,3 +1418,33 @@ its own formation, beats and poses:
   2019 57 to 58 of 84. Still waiting among fumbles: two-fumble chains,
   catch-and-lateral fumbles, snaps out of bounds or for a safety, bobbles
   before a punt or a sack, an interception then a fumble. Build v50.
+- 2026-12-15: fumbles, third pass (one pass over the groups left). A bobble
+  may now come before a sack or a quarterback keeping it (one he fell on
+  and ran with: tackled, out, or fumbling again), and a fumble after it is
+  the record's second (`_after_bobble`; its fumbler unnamed when he was the
+  first's). Positions decide whether a bad snap gathered in was the
+  quarterback's, so `_skip` and `_bobbled` take them. An interception
+  fumbled on the return is drawn as any fumble (the offense's tacklers, the
+  pick its carrier). A fumble that came out short of the goal ahead and
+  ended in the end zone (`_in_end_zone`) is spotted at the goal line: out
+  of it, a touchback; fallen on there by the side going that way, a
+  touchdown (a run, a catch, a punt's kicking team; a muff too). A snap
+  fumbled may now be picked up by a back who runs on, run back by the
+  defense (back from where he picked it up), or go out of the back of the
+  end zone for a safety; `_lateral` no longer reads an aborted snap's
+  `lateral_recovery` as a lateral. choreo.ts chaseBack runs either way: the
+  other side chases, his own side escorts the way he goes;
+  `complete_return` takes `ahead`. Timing: a defensive lineman on a run
+  may be driven back RUN_DRIVEN (1.5 yd), and a man runs round the pile
+  (FUMBLE_ROUND) when the hit is in his way (`_to_loose`). All 40 newly
+  drawn within the rules but one: a punt the kicking team picked up and
+  ran 14 yd, the record giving the play 20.7 s, so a lineman walks it and a
+  chaser stays glued (open). Kept, lost, kick and return fumbles, 400 runs
+  and 400 passes fail what they failed before (one lost fumble fixed).
+  2023: skipped 77 to 53, drawn 99.9%, clean 97.2%. Proposed games that
+  play in full: 2023 67 to 73 of 93, 2019 58 to 61 of 84. Still waiting:
+  laterals (a lateral beat; catch-and-lateral fumbles and kickoff laterals),
+  two fumbles through different hands (choreo.ts draws one loose ball),
+  direct snaps to another man fumbled, bobbles before a punt, kickoff
+  muffs, an unforced fumble on a punt return, snaps out over a sideline.
+  Contract gains nine shapes. Build v51.

@@ -2934,8 +2934,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
    * else on his feet goes for it too, and is too late.
    */
   /**
-   * On a fumble run back: the offense chases the man with it (the record's tacklers bring him
-   * down where it ends), and his own side runs with him, ahead and either side.
+   * On a fumble run back (or on, by his own side): the other side chases the man with it (the
+   * record's tacklers bring him down where it ends), and his own runs with him, ahead and
+   * either side.
    */
   const chaseBack = (
     plan: Plan,
@@ -2982,9 +2983,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       });
       return;
     }
-    if (team(slot) === 'offense') {
-      // The rest of the offense goes for the ball (round it, as at a pile) till he has it,
-      // then chases him, and falls behind: never as quick as he goes.
+    if (team(slot) !== team(by)) {
+      // The other side goes for the ball (round it, as at a pile) till he has it, then
+      // chases him, and falls behind: never as quick as he goes.
       const held = Math.max(go, fumbleHeld ?? go);
       if (held > go)
         plan.legs.push({ end: held, follow: { at: ring, speed: top * 0.85, near: 0 } });
@@ -3045,9 +3046,10 @@ export const choreograph = (call: PlayCall): ActionStrip => {
       );
       return;
     }
-    // His side goes with him: ahead (toward the offense's goal) and either side.
+    // His side goes with him: ahead (the way his side goes) and either side.
     const lead = later(15);
-    const off: Point = [-(3 + (i % 3) * 2), ((i % 5) - 2) * 2.4];
+    const ahead = team(by) === 'offense' ? 1 : -1;
+    const off: Point = [ahead * (3 + (i % 3) * 2), ((i % 5) - 2) * 2.4];
     plan.legs.push(
       {
         end: whistle,

@@ -157,6 +157,55 @@ def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None
     assert kinds(handed) == ["bobble", "handoff", "tackle"] and handed.beats[0].who == [QB]
 
 
+def test_a_bobble_may_come_before_a_sack_a_keep_or_a_second_fumble() -> None:
+    bad = {"fumble": 1.0, "fumbled_1_player_id": "00-0000099", "fumble_recovery_1_player_id": QB,
+           "fumble_recovery_1_team": "LV"}  # fmt: skip  # the center's snap, gathered in
+    sacked = of(play_type="pass", play_type_nfl="SACK", sack=1.0, sack_player_id=DE,
+                passer_player_id=QB, yards_gained=-6.0, **bad)  # fmt: skip
+    assert kinds(sacked) == ["bobble", "sack"] and sacked.beats[0].who == [QB]
+    # His own snap, then sacked: a fumble of his own on a sack is the sack's, unless the
+    # record says the snap was (aborted).
+    own = {"fumble": 1.0, "fumbled_1_player_id": QB, "fumble_recovery_1_player_id": QB}
+    sack = {"play_type": "pass", "play_type_nfl": "SACK", "sack": 1.0, "sack_player_id": DE,
+            "passer_player_id": QB, "yards_gained": -6.0}  # fmt: skip
+    assert kinds(of(**sack, **own)) == ["sack", "fumble"]
+    assert kinds(of(**sack, **own, aborted_play=1.0)) == ["bobble", "sack"]
+    # Kept, and run with: a bobble, then his run.
+    kept = of(rusher_player_id=QB, yards_gained=4.0, aborted_play=1.0, solo_tackle_1_player_id=LB,
+              **own)  # fmt: skip
+    assert kinds(kept) == ["bobble", "tackle"]
+    # Then a fumble of the record's second, its fumbler unnamed when he was the first's.
+    again = of(**sack, **own, fumble_lost=1.0, fumble_recovery_2_player_id=DE,
+               fumble_recovery_2_team="CHI", forced_fumble_player_1_player_id=DE)  # fmt: skip
+    assert kinds(again) == ["bobble", "sack", "fumble"]
+    assert again.beats[2].who == [DE] and again.beats[2].how == "lost"
+
+
+def test_a_pick_fumbled_back_and_a_fumble_into_the_end_zone_are_drawn() -> None:
+    picked = {"play_type": "pass", "play_type_nfl": "PASS", "passer_player_id": QB,
+              "receiver_player_id": WR, "air_yards": 20.0, "interception": 1.0,
+              "interception_player_id": CB, "return_yards": 10.0, "fumble": 1.0,
+              "fumbled_1_player_id": CB, "forced_fumble_player_1_player_id": WR,
+              "solo_tackle_1_player_id": WR, "solo_tackle_1_team": "LV"}  # fmt: skip
+    back = of(**picked, fumble_lost=1.0, fumble_recovery_1_player_id=RB,
+              fumble_recovery_1_team="LV")  # fmt: skip
+    assert kinds(back) == ["throw", "interception", "tackle", "fumble"]
+    assert back.beats[2].who == [WR]  # the offense's, on the return
+    assert back.beats[3].who == [RB] and back.beats[3].how == "lost"
+    # Out of the end zone ahead: a touchback, its spot the goal line.
+    catch = {"play_type": "pass", "play_type_nfl": "PASS", "passer_player_id": QB,
+             "receiver_player_id": WR, "complete_pass": 1.0, "air_yards": 5.0,
+             "yards_gained": 9.0, "yardline_100": 10.0, "fumble": 1.0,
+             "fumbled_1_player_id": WR, "forced_fumble_player_1_player_id": CB}  # fmt: skip
+    out = of(**catch, fumble_out_of_bounds=1.0, fumble_lost=1.0, touchback=1.0)
+    assert kinds(out) == ["throw", "catch", "outOfBounds", "fumble"]
+    assert out.beats[3].how == "outOfBounds" and out.beats[3].at and out.beats[3].at.x == 10.0
+    # Fallen on in it by his own side: a touchdown.
+    scored = of(**catch | {"yards_gained": 10.0}, touchdown=1.0, fumble_recovery_1_player_id=RB)
+    assert kinds(scored) == ["throw", "catch", "tackle", "fumble"]
+    assert scored.beats[3].who == [RB] and scored.beats[3].at and scored.beats[3].at.x == 10.0
+
+
 def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     back = row(play_type="kickoff", play_type_nfl="KICK_OFF", kick_distance=50.0,
                own_kickoff_recovery=1.0)  # fmt: skip
@@ -189,12 +238,25 @@ def test_a_fumbled_snap_is_off_the_quarterback_s_hands_then_fallen_on() -> None:
     assert kept.beats[1].who == [QB] and not kept.beats[1].how and kept.dropback is False
     lost = of(**snap, fumble_lost=1.0, fumble_recovery_1_player_id=DE)
     assert kinds(lost) == ["muff", "fumble"] and lost.beats[1].how == "lost"
-    # A handoff gone wrong, one out of bounds, or carried on with, waits.
-    handed = row(**snap | {"rusher_player_id": RB}, fumble_recovery_1_player_id=RB)
-    assert partial(handed, ROSTER) == Skip("fumble")
+    # Picked up by the back, the record's runner, who ran on with it: the run's end after.
+    on = of(**snap | {"rusher_player_id": RB, "yards_gained": 6.0},
+            fumble_recovery_1_player_id=RB, solo_tackle_1_player_id=LB)  # fmt: skip
+    assert kinds(on) == ["muff", "fumble", "tackle"] and on.beats[0].who == [QB]
+    assert on.beats[1].who == [RB] and on.beats[2].who == [LB]
+    assert on.beats[2].at and on.beats[2].at.x == 6.0
+    # Run back by the defense: the yards back from where he picked it up (complete.py).
+    back = of(**snap, fumble_lost=1.0, fumble_recovery_1_player_id=LB,
+              fumble_recovery_1_team="CHI", fumble_recovery_1_yards=20.0)  # fmt: skip
+    assert kinds(back) == ["muff", "fumble", "tackle"] and back.beats[1].how == "lost"
+    assert back.beats[2].at and back.beats[2].at.x == -20.0
+    # Out of the back of his end zone: a safety, its spot his goal line.
+    safety = of(**snap, fumble_out_of_bounds=1.0, safety=1.0, yardline_100=98.0)
+    assert kinds(safety) == ["muff", "fumble"] and safety.beats[1].how == "outOfBounds"
+    assert safety.beats[1].at and safety.beats[1].at.x == -2.0
+    # A handoff gone wrong, or one out over a sideline, waits.
+    handed = row(**snap | {"rusher_player_id": RB}, fumble_recovery_1_player_id=WR)
     out = row(**snap, fumble_out_of_bounds=1.0)
-    on = row(**snap, fumble_recovery_1_player_id=WR, fumble_recovery_1_yards=6.0)
-    assert all(isinstance(partial(r, ROSTER), Skip) for r in (out, on))
+    assert all(isinstance(partial(r, ROSTER), Skip) for r in (out, handed))
 
 
 def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
@@ -416,7 +478,7 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
                solo_tackle_1_player_id=WR)  # fmt: skip
     assert partial(gone, ROSTER) == Skip("fumble lost")
     # The kicking team falls on it and is touched down where he lies: the muff fallen on,
-    # lost. One it scores waits.
+    # lost; in the end zone, a touchdown (its spot the goal line).
     touched = punted(**muff, fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
                      fumble_recovery_1_team="LV", solo_tackle_1_player_id=CB)  # fmt: skip
     assert kinds(touched) == ["punt", "muff", "fumble"] and touched.beats[2].how == "lost"
@@ -427,7 +489,9 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
     scored = row(play_type="punt", play_type_nfl="PUNT", **muff, punt_returner_player_id=CB,
                  fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
                  fumble_recovery_1_team="LV", touchdown=1.0)  # fmt: skip
-    assert partial(scored, ROSTER) == Skip("fumble lost")
+    in_it = partial(scored, ROSTER)
+    assert isinstance(in_it, PartialCall) and kinds(in_it) == ["punt", "muff", "fumble"]
+    assert in_it.beats[2].how == "lost" and in_it.beats[2].at and in_it.beats[2].at.x == 65.0
 
 
 def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:
