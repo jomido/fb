@@ -947,7 +947,7 @@ const drawDown = (call: PlayCall): ActionStrip => {
   function planSnap(): void {
     const s = SET;
     const throwing = pass !== undefined;
-    // A designed QB run is drawn as a quick scramble: everyone plays it as a run.
+    // A designed QB run is a quick scramble with no drop: everyone plays it as a run.
     const running =
       handoff !== undefined || snapMuff || (scramble !== undefined && !pass && scramble.t < 1);
     const possession = opener?.from ?? endTick ?? whistle; // the first man to have it
@@ -1686,6 +1686,12 @@ const drawDown = (call: PlayCall): ActionStrip => {
           plan.acts.push({ from: set, to: k, state: 'pocket' });
         }
         finish(plan, b);
+      } else if (scramble && opener && running && !bobble) {
+        // A designed run (a sneak, a keeper): no drop; he has it where he took it, and goes
+        // (complete.py starts the run there).
+        plan.legs.push({ end: opener.from, to: qbSet, face: 'E' });
+        plan.acts.push({ from: after, to: opener.from, state: 'carry' });
+        carry(plan, b);
       } else if (scramble && opener) {
         const set = call.qb ? tickOf(call.qb.t) : after + 30;
         plan.legs.push({ end: set, to: qbSet, face: 'E' });

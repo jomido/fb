@@ -43,6 +43,8 @@ We will likely need to improve this.
 
 I think we can do that by adding rules about how an action strip is formed. For instance, no running out of bounds unless being pressured by 1 or more opponents. That's an example rule. Another is, unless someone is down, players generally tend to move towards wherever the ball is. In some action strips (especially chains) it appears as though players get confused. Now, players _do_ get confused (see failures below, we don't want to never have them get confused), but as a general state of affairs, most of the players on the field know where the ball is at all times. That's another example rule. We can make more like these examples.
 
+Now how rules are applied and ordered might need some care. Because applying one rule to an action strip may make it break another rule. So we'll have to construct a method that allows the strip to be moulded correctly. (I think these are created on the fly (you can confirm this), so we don't want them to take too long to make, either).
+
 Secondly, after the rules list, we can use known things about football games in general to both cover over/fix issues and also create variety. That is, take advantage of things we know to happen in order to craft the story of an action strip, which always fits the outcome (the facts).
 
 Some examples:
@@ -50,6 +52,5 @@ Some examples:
 - sometimes a defensive back will trip and fall (receiver now open, when they were not before), or a receiver will get jammed by a defensive back (receiver no longer open when they would have been)
 - etc. That's just a handful of examples. Let's get a big list of these kind of events (way more than three), and then we can use them in order to enforce the story demanded of the play in the resulting action strip
   - these are sort of the opposite of "feats", aren't they? They are all _negative_ as thus far outlined; sort of like "failures of heroism/athleticism" vs "feats" of the same; feats allow us to match and bend the action strip, and so can these failures. Feats and failures.
-
 
 The offensive line just standing there and blocking while the defensive line departs, does not fit into the above failures. That's just a bug, and a rule can likely cover it.

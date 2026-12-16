@@ -402,6 +402,19 @@ def test_a_touchdown_run_from_the_goal_line_is_punched_in_with_a_dive() -> None:
     assert dives(done(RUN)) == []
 
 
+def test_a_designed_qb_run_goes_from_where_he_takes_the_snap_and_a_sneak_straight_on() -> None:
+    keep = partial(
+        beat("tackle", who=["mlb"], at=Spot(x=2, lane="middle")),
+        players=ALL_22, dropback=False, length=4.0, concept="sneak",
+    )  # fmt: skip
+    for i in range(10):
+        call = done(keep, f"game:{i}")
+        qb = next(a for a in call.offense.players if a.slot == "QB")
+        assert call.qb is not None and call.qb.set == (qb.at[0], 0.0)  # no drop
+        end = next(b for b in call.beats if isinstance(b, Tackle))
+        assert all(abs(y) <= 1.0 for _, y in end.via or [])  # beside the center, no weave
+
+
 def test_some_touchdowns_are_met_at_the_goal_line_and_stretched_over() -> None:
     score = [RUN.beats[0], beat("touchdown", who=[], at=Spot(x=8, lane="right"))]
     run_in = RUN.model_copy(update={"beats": score, "yardline": 92, "length": None})

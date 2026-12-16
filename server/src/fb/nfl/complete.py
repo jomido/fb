@@ -925,10 +925,11 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         else:
             t *= rng.uniform(1.0, 1.12)
         # Time to spare (the record's length, or a tackler still coming): he cuts and
-        # weaves at a runner's pace, woven into his last stretch, and never crawls.
+        # weaves at a runner's pace, woven into his last stretch, and never crawls; but a
+        # sneak is a push into the pile, slow as it takes.
         pace = speed_of[carrier] * CARRY * WEAVE_PACE
         spare = (t - start_t) * pace - run
-        if spare > max(1.5, run * 0.15):
+        if spare > max(1.5, run * 0.15) and concept != "sneak":
             lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
             last = via[-1] if via else start
             via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
@@ -1393,12 +1394,16 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         back = bobbled(
             kept if qb_run else (-3.6, 0.0) if alignment == "under center" else (-4.6, 0.0)
         )
+        if qb_run and back is None:  # a designed run: he goes from where he takes the snap
+            kept = (at_of[qb_slot][0], 0.0)
         jobs[qb_slot] = Qb()
         gap = p.gap or ("end" if lane in ("left", "right") and rng.random() < 0.35 else "guard")
         if lane == "middle":
             hole_y = rng.uniform(-0.6, 0.6)
         else:
             hole_y = side * {"end": 7.5, "tackle": 3.4, "guard": 1.8}[gap]
+        if concept == "sneak":  # behind the center, in the A gap beside him
+            hole_y = side * 0.5
         concept = concept or ("outside zone" if gap == "end" else "inside zone")
         x_known = end is not None and end.at is not None and end.at.x is not None
         x = end_x if x_known else float(rng.choice((1, 2, 3, 4, 5, 6)))

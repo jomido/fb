@@ -57,8 +57,10 @@ Code map for the client side:
   in `docs/art/pixel-art.md` section 12).
 
 Polish noted, not done:
-- A designed QB run (sneak, keeper) has no carrier in the choreographer;
-  completion draws it as a quick scramble. Add a `keep` beat on the client.
+- ~~A designed QB run (sneak, keeper) has no carrier in the choreographer;
+  completion draws it as a quick scramble.~~ (2026-12-16: still a quick
+  scramble, but with no drop: he goes from where he took the snap; a
+  sneak goes beside the center and never weaves. Build v57.)
 - 2023 downs that still end later than the record (4.8% of drawn, by
   `fb audit`): scrambles (19% of them) and interceptions (25%) the most;
   a tackler too far to bend toward the spot; a carrier the record has
@@ -1599,3 +1601,10 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   his top speed. A dive from 2 yd or less wins over it. Lab: run-reach.
   2023: 163 reaches; clean 97.1%. Build v56. Diving and leaping catches
   were already drawn (v20): struck.
+- 2026-12-16: polish, the designed QB run. It stays a quick scramble (no
+  `keep` beat: everyone already plays it as a run), but the QB no longer
+  drops and sets first: he has it where he took the snap and goes
+  (complete.py starts the run there, choreo.ts carries from the snap; a
+  bobbled snap keeps its step back). A sneak (FTN) goes through the A gap
+  beside the center and does not weave to use spare time: a push into the
+  pile, slow as it takes. 2023 clean 97.1%, notes as before. Build v57.
