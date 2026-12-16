@@ -18,8 +18,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
 3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
-   the hold-up, the pile and forward progress; next: runs out of bounds and
-   touchdowns, then the new pose (held up and driven).
+   the hold-up, the pile, forward progress and runs with no pile; next: the
+   new pose (held up and driven), then R7.
 
 ## What is wrong, and why
 
@@ -96,6 +96,14 @@ and 7.
   `t`), `down` (where he ends up when not at `at`: driven back after his
   furthest point, forward progress) and `whistle` (the pile lies from `t` to
   it). All null draws as before.
+- **A run's spare time, with no pile** (Jon, 2026-12-16): `Handoff.wait` is
+  how long the back waits behind the line for his hole (1 s or less: he
+  stands, patient); with more to spend he first fakes going out somewhere
+  (`Handoff.out`) and comes back to take the ball. A broken tackle's
+  `Evasion.drag` is how long he drags the man before he slides off. The
+  wider path stays as via points. Both sides time the run from these.
+  Spent in that order: patience (or the fake out), a broken tackle where a
+  man can meet him, a wider path, then even pace.
 - **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
   and everything else is ours to write, so a rule should never lose to the
   clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
@@ -404,7 +412,7 @@ Before the movement work, because each man's job comes from it.
       1 s); then the pile. Weaving only where there is room and a reason
 - [x] Short catches with a long time are forward progress: held up at the
       catch, the ball spotted at his furthest point (Jon, 2026-12-15)
-- [ ] Runs out of bounds and touchdowns have no pile, so spend the time before
+- [x] Runs out of bounds and touchdowns have no pile, so spend the time before
       the open field: patience behind the line, a wider path, a broken tackle
 - [ ] New pose: held up and driven
 - [ ] R7 holds on runs and catches
@@ -488,6 +496,21 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 3, a run's spare time with no pile (Jon's shape:
+  `Handoff.wait`, `Handoff.out`, `Evasion.drag`). `complete.run_clock` and
+  choreo's `profiled` time a run the same way: even, but for a wait at the
+  first via point and a man dragged at DRAG_PACE. In `finish`, what the hold
+  and pile leave is spent: a wait at the hole (to 1 s, on a handoff), then
+  a broken tackle on the nearest man free to meet the run (to 0.8 s), then
+  weaving. A run out of bounds or to a touchdown with more than 1 s to spare
+  has the back fake out first (3 yd to the side, away from the hole) and
+  come back for the handoff. `evade` and `lead_block` time by the clock; no
+  breakaway burst on a run with stops. Sample: of 107 handed-off runs out of
+  bounds or in, weaving 13 to 1; 79 fake out, 69 wait, 7 drag a man;
+  across all handoffs 459 wait, 31 drags. R7 23 to 16, R3 945 to 910, R4
+  1,476 to 1,448. Fake outs are common on runs out of bounds (52 of 59):
+  watch for sameness.
 
 - 2026-12-16: milestone 3, forward progress. Held up 0.4 s or more, he is
   driven back (`Tackle.down`) on 60% of catches and 35% of runs, up to 2 yd

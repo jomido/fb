@@ -5,6 +5,28 @@ import type { PlayCall } from './call';
 import COMPLETED from './completed.json';
 
 describe('the end of a down', () => {
+  it('has a back with time to spare fake going out, come back for it, then wait for his hole', () => {
+    const call = (COMPLETED as unknown as { call: PlayCall }[]).find(
+      (c) => c.call.id === '2023 handoff touchdown',
+    )!.call;
+    const h = call.beats.find((b) => b.kind === 'handoff');
+    if (h?.kind !== 'handoff' || !h.out || !h.wait) throw new Error('no fake out and wait');
+    const s = choreograph(call);
+    const back = s.tracks.find((t) => t.actor.id === h.to)!.poses;
+    const took = 45 + Math.round(h.t * 60);
+    const nearest = Math.min(
+      ...back.slice(45, took).map((p) => Math.hypot(p.x - h.out![0], p.y - h.out![1])),
+    );
+    expect(nearest).toBeLessThan(0.6); // out there before he takes it
+    expect(Math.hypot(back[took]!.x - h.at[0], back[took]!.y - h.at[1])).toBeLessThan(0.6);
+    // Then, ball in hand, a stretch standing behind the line.
+    const still = back.slice(took, took + 200).filter((p, i, a) => {
+      const q = a[i + 1];
+      return q && Math.hypot(q.x - p.x, q.y - p.y) * 60 < 0.5;
+    });
+    expect(still.length).toBeGreaterThan(Math.round(h.wait * 60) - 12);
+  });
+
   it('draws the rest to a carrier held up: some wrap him up and go down, the rest come round', () => {
     const call = (COMPLETED as unknown as { call: PlayCall }[]).find(
       (c) => c.call.id === '2023 handoff tackle',

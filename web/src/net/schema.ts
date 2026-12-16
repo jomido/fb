@@ -505,12 +505,17 @@ export interface components {
          * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
          *     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`
          *     dives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken
-         *     tackle (`on` wraps him up, is dragged and slides off); `on` gets up and chases on. A
-         *     fill: no record names one.
+         *     tackle (`on` wraps him up, is dragged and slides off: for `drag` seconds, slowed, when
+         *     it has one); `on` gets up and chases on. A fill: no record names one.
          */
         Evasion: {
             /** By */
             by: string;
+            /**
+             * Drag
+             * @default null
+             */
+            drag: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -637,7 +642,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** Handoff */
+        /**
+         * Handoff
+         * @description The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there,
+         *     then comes back to take it; with `wait`, he waits that long behind the line (at the
+         *     run's first via point) for his hole.
+         */
         Handoff: {
             /** At */
             at: [
@@ -649,10 +659,23 @@ export interface components {
              * @enum {string}
              */
             kind: "handoff";
+            /**
+             * Out
+             * @default null
+             */
+            out: [
+                number,
+                number
+            ] | null;
             /** T */
             t: number;
             /** To */
             to: string;
+            /**
+             * Wait
+             * @default null
+             */
+            wait: number | null;
         };
         /** Health */
         Health: {

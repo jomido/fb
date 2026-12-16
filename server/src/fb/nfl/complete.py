@@ -183,6 +183,13 @@ HOLD_FREE = (0.3, 0.7)  # held up this long when the record has no time
 DRIVEN_HOLD = 0.4  # seconds held up at least before he can be driven back...
 DRIVEN_CATCH, DRIVEN_RUN = 0.6, 0.35  # ...as often as this, met at a catch or on a run...
 DRIVEN_MAX = 2.0  # ...as far as this, yards, over a whole HOLD_MAX
+WAIT_MIN, WAIT_MAX = 0.15, 1.0  # seconds a back with time to spare waits behind the line
+DRAG_MIN, DRAG_MAX = 0.3, 0.8  # seconds then spent dragging a man through a broken tackle...
+DRAG_PACE = 1.5  # ...going on this many yards a second meanwhile (choreo.ts DRAG_PACE)
+FAKE_OVER = 1.0  # seconds to spare past which a back first fakes going out, then comes back
+FAKE_WIDE = 3.0  # ...this far out to the side, away from the hole...
+FAKE_UP = 0.8  # ...and this far up...
+FAKE_PACE = 0.6  # ...there and back at this share of his top speed
 # choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
 # after a dead foul, after an incomplete pass lands, after a spike lands.
 HZ = 60
@@ -342,6 +349,33 @@ def flight_ticks(speed: float, a: Point, b: Point) -> int:
 def whistle_after(kind: str) -> float:
     """Seconds from a play's end beat to the whistle, as choreo.ts draws it."""
     return WHISTLE_AFTER.get(kind, 12) / HZ
+
+
+def run_clock(
+    path: list[Point], t0: float, t1: float, stops: list[tuple[float, float, float]]
+) -> Callable[[float], float]:
+    """When a run along `path` from `t0` to `t1` is `d` yards along: at an even pace but
+    for its stops, each (yards along where it starts, seconds, yards gone meanwhile), in
+    order along it: a wait at the hole (no yards), a man dragged (a few). choreo.ts
+    `profiled` draws the same."""
+    busy = sum(st[1] for st in stops)
+    slow = sum(st[2] for st in stops)
+    pace = max(1e-6, path_length(path) - slow) / max(1e-6, (t1 - t0) - busy)
+
+    def at(d: float) -> float:
+        t, done = t0, 0.0
+        for where, secs, yards in stops:
+            if d <= where:
+                break
+            t += (where - done) / pace
+            done = where
+            if d <= where + yards:
+                return t + (secs * (d - where) / yards if yards > 0 else 0.0)
+            t += secs
+            done = where + yards
+        return t + (d - done) / pace
+
+    return at
 
 
 def length(call: PlayCall) -> float:
@@ -986,6 +1020,67 @@ def complete(
             return None
         return meet, (down_t, t + whistle_after("tackle"))
 
+    def broken(
+        carrier: str, path: list[Point], start_t: float, t: float,
+        stops: list[tuple[float, float, float]], drag: float, men: list[str], by: list[str],
+        commit: bool = True,
+    ) -> tuple[str, list[tuple[float, float, float]]] | None:  # fmt: skip
+        """Time to spend on a broken tackle: the nearest man free to meet the run (as `evade`
+        finds them) who can be there in time wraps him up; he drags him on at DRAG_PACE for
+        `drag` seconds and slides off (a feat, if `commit`). Who, and the run's stops with
+        it; None if no one can be there."""
+        total = path_length(path)
+        yards = DRAG_PACE * drag
+        if total < yards + 2.0:  # no run to be met on
+            return None
+        blocked = {getattr(j, "on", None) for j in jobs.values()}
+        chances = []
+        for s in men:
+            if s in by or s in blocked or pos_of[s] in ("DE", "DT", "NT", "QB", "T", "G", "C"):
+                continue
+            post = posted(s)
+            pt, gone, off = nearest_on(path, post)
+            if off > STIFF_NEAR or not STIFF_ALONG[0] <= gone / total <= STIFF_ALONG[1]:
+                continue
+            if gone + yards > total - 1.0:
+                continue
+            trial = sorted([*stops, (gone, drag, yards)])
+            meet = run_clock(path, start_t, t, trial)(gone)
+            there = max(reach(s, pt, CLOSE), start_t + dist(post, pt) / (speed_of[s] * CLOSE))
+            if there + 0.25 <= meet:
+                chances.append((off, s, meet, trial))
+        if not chances:
+            return None
+        _, s, meet, trial = min(chances)
+        if commit:
+            feats.append(
+                Evasion(
+                    kind="brokenTackle", by=carrier, on=s, t=round(meet, 2), drag=round(drag, 2)
+                )
+            )
+        return s, trial
+
+    def fake_out(
+        carrier: str, mesh: Point, t_h: float, hole_y: float, x: float, k: str
+    ) -> tuple[Point, float] | None:
+        """A run that ends with no pile (out of bounds, a touchdown) and has more than
+        FAKE_OVER to spare (the record's time, less the handoff and a run at his own pace
+        through the hole): the back first fakes going out, away from the hole, and comes back
+        to take it. Where he goes, and the handoff's new moment; None if not."""
+        if k not in ("outOfBounds", "touchdown") or p.length is None or invented:
+            return None
+        hole: Point = (-1.0, hole_y * 0.8)
+        natural = (dist(mesh, hole) + dist(hole, (x, hole_y))) / (speed_of[carrier] * CARRY)
+        spare = p.length - whistle_after(k) - t_h - natural
+        if spare <= FAKE_OVER:
+            return None
+        a = at_of[carrier]
+        out = (a[0] + FAKE_UP, a[1] - math.copysign(FAKE_WIDE, hole_y or side))
+        trip = (dist(a, out) + dist(out, mesh)) / (speed_of[carrier] * FAKE_PACE)
+        if trip <= t_h or trip - t_h > spare - WAIT_MIN:
+            return None
+        return r2(out), trip
+
     def driven_back(carrier: str, at: Point, hold: float) -> Point | None:
         """Held up, he may be driven back before he goes down: the ball is spotted at `at`,
         his furthest point (forward progress), and he ends up where he is driven to. Likelier
@@ -1084,6 +1179,7 @@ def complete(
 
         chaser = by[0] if kind_ == "tackle" and by else None
         held: tuple[float, float | None] | None = None
+        stops: list[tuple[float, float, float]] = []
         plain = woven(t)
         if chaser and runs_down(chaser, t, plain):
             # Run down: the time goes into the run, for him to be caught.
@@ -1103,7 +1199,33 @@ def complete(
                     if held[1] is not None and f"beats.{kind_}.t" in facts:
                         facts.remove(f"beats.{kind_}.t")  # the record's time is the whistle's
                         facts.append(f"beats.{kind_}.whistle")
-            via = woven(t) if held is not None else plain
+            # What is left (with no pile, or more than the pile takes) goes before the open
+            # field: patience at the hole, a broken tackle, a wider path, in that order.
+            spare = (t - start_t) - run / (speed_of[carrier] * CARRY)
+            hand = next((b for b in beats if isinstance(b, Handoff) and b.to == carrier), None)
+            handed = hand is not None and dist(hand.at, start) < 0.01 and concept != "sneak"
+            wait = min(spare, WAIT_MAX) if handed and spare >= WAIT_MIN else 0.0
+            spare -= wait
+            drag = min(spare, DRAG_MAX) if spare >= DRAG_MIN and concept != "sneak" else 0.0
+            if wait:
+                stops = [(dist(start, (via or [at])[0]), wait, 0.0)]
+                assert hand is not None
+                beats[beats.index(hand)] = hand.model_copy(update={"wait": round(wait, 2)})
+            # Who can be met, on the run as it is; then, woven, where he meets him.
+            plain_path = [start, *via, at]
+            first = (
+                broken(carrier, plain_path, start_t, t, stops, drag, defenders, by, False)
+                if drag
+                else None
+            )
+            drag = drag if first is not None else 0.0
+            via = woven(t - wait - drag)
+            if first is not None:
+                got = broken(carrier, [start, *via, at], start_t, t, stops, drag, [first[0]], by)
+                if got is None:  # woven, he cannot be met: the time goes to the run
+                    via = woven(t - wait)
+                else:
+                    stops = got[1]
         chased = any(f.by == chaser for f in feats) if chaser else False
         gain = abs(at[0] - start[0])
         if (
@@ -1111,15 +1233,17 @@ def complete(
             and gain >= BURST_GAIN
             and t - start_t >= BURST_AFTER * 2
             and not chased
+            and not stops  # time to spare spent: no other gear
         ):
             # A long gain: somewhere along it he finds another gear (a feat).
             b0 = start_t + (t - start_t) * rng.uniform(0.3, 0.55)
             b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))
             feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
+        clock = run_clock([start, *via, at], start_t, t, stops)
         if run >= STIFF_RUN:
-            evade(carrier, [start, *via, at], start_t, t, defenders, by)
+            evade(carrier, [start, *via, at], start_t, defenders, by, clock)
         if run >= LEAD_RUN:
-            lead_block(carrier, [start, *via, at], start_t, t, defenders, by)
+            lead_block(carrier, [start, *via, at], start_t, defenders, by, clock)
         if kind_ == "touchdown" and run >= REACH_RUN:
             goal_line(carrier, t, defenders, ready)
         down = driven_back(carrier, at, held[0] - t) if held is not None else None
@@ -1147,11 +1271,15 @@ def complete(
             feats.append(Reach(by=carrier, on=min(able, key=ready), t=round(t, 2)))
 
     def evade(
-        carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
-    ) -> None:
+        carrier: str, path: list[Point], start_t: float, men: list[str], by: list[str],
+        clock: Callable[[float], float],
+    ) -> None:  # fmt: skip
         """A man on the run's way, free to meet it (not blocked, not on the line, not the
         passer, not a tackler) and able to get there in time, is got by (EVASIONS): a feat, on
-        STIFF_SHARE of the runs that have one. Timed at the carrier's even pace."""
+        STIFF_SHARE of the runs that have one, and none already got by. Timed by the run's
+        `clock`."""
+        if any(isinstance(f, Evasion) and f.by == carrier for f in feats):
+            return
         total = path_length(path)
         blocked = {getattr(j, "on", None) for j in jobs.values()}
         chances = []
@@ -1160,7 +1288,7 @@ def complete(
                 continue
             post = posted(s)
             pt, gone, off = nearest_on(path, post)
-            meet = start_t + (t - start_t) * gone / total
+            meet = clock(gone)
             share = gone / total
             if off > STIFF_NEAR or not STIFF_ALONG[0] <= share <= STIFF_ALONG[1]:
                 continue
@@ -1173,13 +1301,14 @@ def complete(
             feats.append(Evasion(kind=kind, by=carrier, on=s, t=round(meet, 2)))
 
     def lead_block(
-        carrier: str, path: list[Point], start_t: float, t: float, men: list[str], by: list[str]
-    ) -> None:
+        carrier: str, path: list[Point], start_t: float, men: list[str], by: list[str],
+        clock: Callable[[float], float],
+    ) -> None:  # fmt: skip
         """A man free to cut the run off (as `evade` finds them, and not the man it gets by)
         is met LEAD_SHORT short of its way, LEAD_EARLY before the carrier gets there, by a
         teammate free to go (a receiver or a back with no man to block) who can get there
         first, each from where his job has him as the ball changes hands: a feat, on
-        LEAD_SHARE of the long runs that have one. Even pace."""
+        LEAD_SHARE of the long runs that have one. Timed by the run's `clock`."""
         if carrier not in o_slots:
             return  # a return: his blockers would be the defense, all busy chasing
         total = path_length(path)
@@ -1198,7 +1327,7 @@ def complete(
             share = gone / total
             if off < LEAD_SHORT + 0.5 or not LEAD_ALONG[0] <= share <= LEAD_ALONG[1]:
                 continue
-            k = start_t + (t - start_t) * share - LEAD_EARLY
+            k = clock(gone) - LEAD_EARLY
             at = (pt[0] + (post[0] - pt[0]) * LEAD_SHORT / off,
                   pt[1] + (post[1] - pt[1]) * LEAD_SHORT / off)  # fmt: skip
             if start_t + dist(post, at) / (speed_of[s] * CLOSE) + 0.2 > k:
@@ -1713,7 +1842,14 @@ def complete(
                 c = at_of[carrier]
                 jab = r2((c[0], c[1] - math.copysign(JAB_STEP, hole_y or side)))
                 t_h = max(t_h, JAB_T + dist(jab, mesh) / (speed_of[carrier] * PACE))
-            beats.append(Handoff(t=round(t_h, 2), to=carrier, at=r2(mesh)))
+            out = (
+                fake_out(carrier, mesh, t_h, hole_y, x, k)
+                if not (shape and (shape.jab or shape.draw))
+                else None
+            )
+            if out is not None:
+                out, t_h = out
+            beats.append(Handoff(t=round(t_h, 2), to=carrier, at=r2(mesh), out=out))
             if handoff and handoff.who:
                 facts.append("beats.handoff.to")
             jobs[carrier] = Mesh(jab=jab)

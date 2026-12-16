@@ -455,6 +455,73 @@ const along = (
   });
 };
 
+/** A broken tackle's drag: he goes on this many yards a second (complete.py DRAG_PACE). */
+const DRAG_PACE = 1.5;
+
+/**
+ * A run along `points` from `from`, `t0` to `t1`, at an even pace but for its stops (the
+ * same as complete.py `run_clock`): `waits` (yards along, ticks standing there) and `drags`
+ * (the tick it starts, ticks long, yards gone meanwhile).
+ */
+export const profiled = (
+  from: Point,
+  points: readonly Point[],
+  t0: number,
+  t1: number,
+  waits: readonly { readonly at: number; readonly ticks: number }[],
+  drags: readonly { readonly tick: number; readonly ticks: number; readonly yards: number }[],
+  extra: Omit<Leg, 'end' | 'to'> = {},
+): Leg[] => {
+  const all = [from, ...points];
+  const cum = [0];
+  points.forEach((p, i) => cum.push(cum[i]! + dist(all[i]!, p)));
+  const total = cum.at(-1)!;
+  const busy = [...waits, ...drags].reduce((a, w) => a + w.ticks, 0);
+  const slow = drags.reduce((a, w) => a + w.yards, 0);
+  const pace = Math.max(1e-6, total - slow) / Math.max(1, t1 - t0 - busy);
+  // Knots: (yards along, tick), in order.
+  const knots: [number, number][] = [[0, t0]];
+  let [d, t] = [0, t0];
+  const ws = [...waits].sort((a, b) => a.at - b.at);
+  const ds = [...drags].sort((a, b) => a.tick - b.tick);
+  while (ws.length || ds.length) {
+    const w = ws[0];
+    const g = ds[0];
+    const wAt = w ? t + (w.at - d) / pace : Infinity;
+    if (w && (!g || wAt <= g.tick)) {
+      ws.shift();
+      [d, t] = [w.at, wAt];
+      knots.push([d, t], [d, t + w.ticks]);
+      t += w.ticks;
+    } else if (g) {
+      ds.shift();
+      d += pace * Math.max(0, g.tick - t);
+      t = Math.max(t, g.tick);
+      knots.push([d, t], [d + g.yards, t + g.ticks]);
+      [d, t] = [d + g.yards, t + g.ticks];
+    }
+  }
+  knots.push([total, t1]);
+  const pointAt = (at: number): Point => {
+    const i = Math.max(0, cum.findIndex((c) => c >= at) - 1);
+    const k = (at - cum[i]!) / Math.max(1e-9, cum[i + 1]! - cum[i]!);
+    return lerp(all[i]!, all[Math.min(i + 1, all.length - 1)]!, Math.max(0, Math.min(1, k)));
+  };
+  const legs: Leg[] = [];
+  let last = t0;
+  for (let i = 1; i < knots.length; i++) {
+    const [[da, ta], [db, tb]] = [knots[i - 1]!, knots[i]!];
+    const inner = cum.filter((c) => c > da && c < db);
+    for (const c of [...inner, db]) {
+      const tick = Math.round(db > da ? ta + ((tb - ta) * (c - da)) / (db - da) : tb);
+      if (tick <= last && c !== total) continue;
+      legs.push({ ...extra, to: pointAt(c), end: Math.max(tick, last) });
+      last = Math.max(tick, last);
+    }
+  }
+  return legs;
+};
+
 /** Where legs with spots (from `from` at `t0`) have a man at tick `t`; null past their end. */
 export const spotAt = (from: Point, legs: readonly Leg[], t0: number, t: number): Point | null => {
   let [at, start] = [from, t0];
@@ -1647,16 +1714,32 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
       if (!carrier || !end || !('at' in end) || endTick === null || hitTick === null) return [];
       const via = 'via' in end && end.via ? end.via : [];
       const burst = burstOf(carrier.id);
-      const run = burst
-        ? paced(
-            carrier.at,
-            [...via, end.at],
-            carrier.from,
-            hitTick,
-            [tickOf(burst.start), tickOf(burst.end)],
-            { ball: true },
-          )
-        : along(carrier.at, [...via, end.at], carrier.from, hitTick, { ball: true });
+      // His time to spare, spent before the open field: waiting at the hole, dragging a man.
+      const wait =
+        handoff?.to === carrier.id && dist(handoff.at, carrier.at) < 0.01 ? handoff.wait : null;
+      const waits = wait
+        ? [{ at: dist(carrier.at, via[0] ?? end.at), ticks: Math.round(wait * HZ) }]
+        : [];
+      const drags = (call.feats ?? []).flatMap((f) =>
+        f.kind === 'brokenTackle' && f.by === carrier.id && f.drag
+          ? [{ tick: tickOf(f.t), ticks: Math.round(f.drag * HZ), yards: f.drag * DRAG_PACE }]
+          : [],
+      );
+      const run =
+        waits.length || drags.length
+          ? profiled(carrier.at, [...via, end.at], carrier.from, hitTick, waits, drags, {
+              ball: true,
+            })
+          : burst
+            ? paced(
+                carrier.at,
+                [...via, end.at],
+                carrier.from,
+                hitTick,
+                [tickOf(burst.start), tickOf(burst.end)],
+                { ball: true },
+              )
+            : along(carrier.at, [...via, end.at], carrier.from, hitTick, { ball: true });
       // Met at his furthest point: held up and driven till he goes down (back, if `down`).
       if (end.kind !== 'tackle' || hitTick >= endTick) return run;
       return [...run, { end: endTick, to: end.down ?? end.at, ball: true }];
@@ -2079,7 +2162,10 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
         const take = tickOf(handoff.t) - ballMoment('takeHandoff', a.build, true);
         // A counter: a step away from the hole first.
         if (job.kind === 'mesh' && job.jab) plan.legs.push({ end: s + JAB, to: job.jab });
-        plan.legs.push({ end: tickOf(handoff.t), to: handoff.at });
+        if (handoff.out) {
+          // Time to spare: he fakes going out, and comes back for it.
+          plan.legs.push(...along(a.at, [handoff.out, handoff.at], s, tickOf(handoff.t)));
+        } else plan.legs.push({ end: tickOf(handoff.t), to: handoff.at });
         plan.acts.push({
           from: take,
           to: take + durationOf('takeHandoff', a.build),
@@ -2902,7 +2988,7 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
       if (f.kind === 'brokenTackle') {
         // He wraps him up and is dragged on a step or two, then slides off and goes down; the
         // carrier drives on through it.
-        const off = k + SHED_DRAG;
+        const off = k + Math.max(SHED_DRAG, Math.round((f.drag ?? 0) * HZ));
         const fall = off + durationOf('tackled', build);
         const up = fall + 20;
         const upright = up + durationOf('getUp', build);

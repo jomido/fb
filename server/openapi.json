@@ -806,11 +806,23 @@
         "type": "object"
       },
       "Evasion": {
-        "description": "A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a\nstiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`\ndives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken\ntackle (`on` wraps him up, is dragged and slides off); `on` gets up and chases on. A\nfill: no record names one.",
+        "description": "A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a\nstiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`\ndives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken\ntackle (`on` wraps him up, is dragged and slides off: for `drag` seconds, slowed, when\nit has one); `on` gets up and chases on. A fill: no record names one.",
         "properties": {
           "by": {
             "title": "By",
             "type": "string"
+          },
+          "drag": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Drag"
           },
           "kind": {
             "enum": [
@@ -1069,6 +1081,7 @@
         "type": "object"
       },
       "Handoff": {
+        "description": "The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there,\nthen comes back to take it; with `wait`, he waits that long behind the line (at the\nrun's first via point) for his hole.",
         "properties": {
           "at": {
             "maxItems": 2,
@@ -1090,6 +1103,28 @@
             "title": "Kind",
             "type": "string"
           },
+          "out": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Out"
+          },
           "t": {
             "title": "T",
             "type": "number"
@@ -1097,6 +1132,18 @@
           "to": {
             "title": "To",
             "type": "string"
+          },
+          "wait": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Wait"
           }
         },
         "required": [

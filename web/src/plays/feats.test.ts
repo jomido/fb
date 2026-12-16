@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import type { Burst, PlayCall } from './call';
 import { problems } from './call';
-import { BURST_GAIN, BURST_MAX, SET, choreograph, paced } from './choreo';
+import { BURST_GAIN, BURST_MAX, SET, choreograph, paced, profiled, spotAt } from './choreo';
 import { FACINGS } from '../players/body';
 import { facingOf } from '../players/motion';
 import { EXAMPLES } from './examples';
@@ -20,6 +20,33 @@ const speeds = (legs: ReturnType<typeof paced>): number[] => {
     return v;
   });
 };
+
+describe('time to spare on a run', () => {
+  it('waits at the hole and drags a man, as complete.py run_clock times it', () => {
+    // As the server's test: 20 yd from t 60 to 300 (4 s), a second's wait at 4 yd and a
+    // second dragging a man 1.5 yd from 12 yd, the rest at an even pace.
+    const path = [
+      [10, 0],
+      [20, 0],
+    ] as const;
+    const pace = 18.5 / 120; // yards a tick
+    const legs = profiled(
+      [0, 0],
+      path,
+      60,
+      300,
+      [{ at: 4, ticks: 60 }],
+      [{ tick: Math.round(120 + 12 / pace), ticks: 60, yards: 1.5 }],
+    );
+    const at = (t: number) => spotAt([0, 0], legs, 60, t)![0];
+    const reach = 60 + 4 / pace;
+    expect(at(Math.round(reach))).toBeCloseTo(4, 0);
+    expect(at(Math.round(reach) + 50)).toBeCloseTo(4, 1); // waiting
+    expect(at(Math.round(120 + 12 / pace))).toBeCloseTo(12, 0);
+    expect(at(Math.round(150 + 12 / pace))).toBeCloseTo(12.75, 0); // dragging him
+    expect(legs.at(-1)).toMatchObject({ end: 300, to: [20, 0] });
+  });
+});
 
 describe('a burst', () => {
   it('keeps the run to its end, quicker in the burst than out of it', () => {

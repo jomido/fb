@@ -126,7 +126,19 @@ export type Drop = {
 };
 
 export type Beat =
-  | { readonly kind: 'handoff'; readonly t: number; readonly to: string; readonly at: Point }
+  /**
+   * The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there, then
+   * comes back to take it; with `wait`, he waits that long behind the line (at the run's first
+   * via point) for his hole.
+   */
+  | {
+      readonly kind: 'handoff';
+      readonly t: number;
+      readonly to: string;
+      readonly at: Point;
+      readonly out?: Point | null;
+      readonly wait?: number | null;
+    }
   /** A pass released at `t` toward `at`, where it arrives (or lands), at `pace` yd/s (the kind's speed when absent). */
   | {
       readonly kind: 'throw';
@@ -297,6 +309,8 @@ export type Evasion = {
   readonly by: string;
   readonly on: string;
   readonly t: number;
+  /** A broken tackle: seconds he drags the man, slowed, before he slides off. */
+  readonly drag?: number | null;
 };
 
 /**

@@ -171,10 +171,16 @@ class Drop(BaseModel):
 
 
 class Handoff(BaseModel):
+    """The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there,
+    then comes back to take it; with `wait`, he waits that long behind the line (at the
+    run's first via point) for his hole."""
+
     kind: Literal["handoff"] = "handoff"
     t: float
     to: str
     at: Point
+    out: Point | None = None
+    wait: float | None = None
 
 
 class Throw(BaseModel):
@@ -424,13 +430,14 @@ class Evasion(BaseModel):
     """A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`
     dives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken
-    tackle (`on` wraps him up, is dragged and slides off); `on` gets up and chases on. A
-    fill: no record names one."""
+    tackle (`on` wraps him up, is dragged and slides off: for `drag` seconds, slowed, when
+    it has one); `on` gets up and chases on. A fill: no record names one."""
 
     kind: EvasionKind
     by: str
     on: str
     t: float
+    drag: float | None = None
 
 
 class Moment(BaseModel):

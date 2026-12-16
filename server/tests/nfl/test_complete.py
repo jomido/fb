@@ -60,6 +60,7 @@ from fb.nfl.complete import (
     nearest_on,
     pair_up,
     path_length,
+    run_clock,
     title,
     top_speed,
 )
@@ -781,6 +782,39 @@ def test_a_man_held_up_may_be_driven_back_the_ball_spotted_at_his_furthest_point
     assert 0 < driven < 12
 
 
+def test_a_run_clock_keeps_an_even_pace_but_for_its_stops() -> None:
+    path = [(0.0, 0.0), (10.0, 0.0), (20.0, 0.0)]
+    even = run_clock(path, 1.0, 5.0, [])
+    assert even(10.0) == pytest.approx(3.0) and even(20.0) == pytest.approx(5.0)
+    # A second's wait at 4 yd, and a second dragging a man 1.5 yd from 12 yd: the rest of
+    # the run, 18.5 yd, takes the other two seconds.
+    stopped = run_clock(path, 1.0, 5.0, [(4.0, 1.0, 0.0), (12.0, 1.0, 1.5)])
+    pace = 18.5 / 2.0
+    assert stopped(4.0) == pytest.approx(1.0 + 4.0 / pace)
+    assert stopped(5.0) == pytest.approx(2.0 + 5.0 / pace)
+    assert stopped(12.0) == pytest.approx(2.0 + 12.0 / pace)
+    assert stopped(13.5) == pytest.approx(3.0 + 12.0 / pace)
+    assert stopped(20.0) == pytest.approx(5.0)
+
+
+def test_a_run_out_of_bounds_with_time_to_spare_fakes_out_then_waits_for_its_hole() -> None:
+    def out_of_bounds(length: float) -> PlayCall:
+        return done(partial(
+            beat("handoff", who=["rb"]), beat("outOfBounds", at=Spot(x=4, lane="right")),
+            players=ALL_22, dropback=False, gap="end", length=length,
+        ))  # fmt: skip
+
+    quick, slow = out_of_bounds(2.9), out_of_bounds(6.5)
+    h0 = next(b for b in quick.beats if isinstance(b, Handoff))
+    h1 = next(b for b in slow.beats if isinstance(b, Handoff))
+    assert h0.out is None  # a second or less to spare: he only waits for his hole
+    assert h1.out is not None and h1.t > h0.t + 0.5  # more: he fakes out first, then takes it
+    rb = next(a for a in slow.offense.players if a.slot == h1.to)
+    assert h1.out[1] * h1.at[1] <= 0 or abs(h1.out[1] - rb.at[1]) >= 2.9  # out to the side
+    for h in (h0, h1):
+        assert h.wait is None or 0.15 <= h.wait <= 1.0
+
+
 def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     # Six yards in a record of nine seconds: he cuts back and forth, at a runner's pace.
     slow = partial(
@@ -794,7 +828,9 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     assert tackle.via and tackle.at[0] == 6
     run = path_length([handoff.at, *tackle.via, tackle.at])
     met = tackle.contact if tackle.contact is not None else tackle.t
-    assert run / (met - handoff.t) > 4.0  # yards a second
+    # Moving, that is: the time to spare first goes into a wait at the hole and a man dragged.
+    drag = sum(f.drag or 0.0 for f in call.feats if isinstance(f, Evasion))
+    assert run / (met - handoff.t - (handoff.wait or 0.0) - drag) > 4.0  # yards a second
     assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)
 
 
