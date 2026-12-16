@@ -1,8 +1,8 @@
 /**
  * HAND-WRITTEN CALLS: one complete PlayCall per scrimmage outcome, for the
- * lab and the tests (milestone 1 of plans/current.md). Each is the kind of
- * call the server's fill step will make; `facts` marks what a real play's
- * record would have pinned (the rest was chosen to fit).
+ * lab and the tests. Each is the kind of call the server's completion makes;
+ * `facts` marks what a real play's record would have pinned (the rest was
+ * chosen to fit).
  *
  * Numbers are checked against people: nobody runs faster than about 10
  * yards a second (the tests hold every strip to it), and the beats leave

@@ -1,6 +1,6 @@
 /**
  * Lab page (?page=downs): one down at a time, drawn from its ActionStrip
- * (src/plays/, plans/current.md). Pick a hand-written call; the
+ * (src/plays/). Pick a hand-written call; the
  * choreographer bakes it once, and the page only reads the strip, so it can
  * play, pause, step and scrub. The frames are the game's (plays/view.ts):
  * 640x360 (or 960x540, on trial: `frame=960`), at 5, 8 or 16 px per yard.

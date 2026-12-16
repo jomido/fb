@@ -1,8 +1,17 @@
 # Plan: drawing each down (PlayCall and ActionStrip)
 
-Working plan across sessions (`plans/current.md`; retire to `plans/retired/` when done). Tick items off as they land, and add the date
-and a line on anything learned. Decisions here are Jon's (2026-12-13); change
-them only with him.
+Retired 2026-12-16 (build v57; it was `plans/current.md`). Every milestone
+is done: 2023 draws 100% of its downs, 97.1% clean. Left open when retired:
+
+- Jon's look at the chained downs in the lab, one at a time (search
+  `chain`); what he finds goes in a new plan.
+- A man an evasion feat gets by (a stiff arm) can arrive well before it and
+  run beside the carrier till it.
+- A free kick after a safety is still skipped (none in 2023).
+- In a sample of 3,000 of 2023's downs, 20 break the drawing rules, all
+  marginal (see the log's last entries).
+
+Decisions here are Jon's (2026-12-13 on); change them only with him.
 
 ## Start here (next session)
 

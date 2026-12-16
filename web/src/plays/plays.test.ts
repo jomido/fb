@@ -19,7 +19,7 @@ describe('the hand-written calls', () => {
     expect(problems(c)).toEqual([]);
   });
 
-  it('cover every outcome milestone 1 asks for', () => {
+  it('cover every outcome of a snap', () => {
     const kinds = new Set(EXAMPLES.flatMap((c) => c.beats.map((b) => b.kind)));
     for (const k of [
       'handoff',

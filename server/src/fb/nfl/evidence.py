@@ -12,10 +12,10 @@ the defense), or out of bounds, follows its down's end (an interception's return
 or ends in the end zone ahead; one run back follows it with the return's end; a snap
 fumbled is a muff, then that fumble; one bobbled and gathered in is a `bobble`, and a
 fumble after that is the record's second; a kick blocked and fallen on is a block, then
-that fumble. Free kicks, blocked kicks run back, scored or ending in a safety, two
-fumbles through different hands, direct snaps to another man fumbled, and laterals are
-`Skip`s with a reason (plans/current.md: later), and rows that are not plays at all
-(timeouts, quarter ends) are None.
+that fumble. A down `_skip` turns away goes to `_chain` (one that went on after its first
+hit or pitch: more fumbles, laterals, hits); what neither can tell, a free kick among
+them, is a `Skip` with a reason, and rows that are not plays at all (timeouts, quarter
+ends) are None.
 
 What each fact rests on (nflverse column names):
 - the spot where the play ends is `yards_gained` downfield; a catch or an
@@ -950,7 +950,7 @@ def _skip(row: Row, p: Play, pos: Mapping[str, str | None]) -> Skip | None:
         return Skip("free kick")
     short = p.kick_distance is not None and p.kick_distance < SHORT_KICK
     if p.play_type == "kickoff" and row.get("own_kickoff_recovery") and not short:
-        return Skip("kick recovered")  # a deep kick the kicking team got back: later
+        return Skip("kick recovered")  # a deep kick the kicking team got back
     if at_posts and _kick(row, p) is None and _flagged_kick(row, p) is None:
         return Skip(
             "blocked kick"
@@ -1247,7 +1247,7 @@ def partial(
                 )
     pitched = next((b for b in beats if b.kind == "lateral"), None)
     if pitched and p.play_type == "pass" and any(pos.get(w) == "QB" for w in pitched.who):
-        return Skip("lateral")  # back to the passer after a catch: later
+        return Skip("lateral")  # back to the passer after a catch
     if p.penalty and p.play_type != "no_play":
         beats.append(PartialBeat(kind="foul", who=fouler, foul=foul, dead=False))
 

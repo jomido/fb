@@ -1,6 +1,5 @@
 /**
- * FEATS, AS SEEN (plans/current.md, milestone 4). Pure: points and pixmaps;
- * plays/view.ts places them.
+ * FEATS, AS SEEN. Pure: points and pixmaps; plays/view.ts places them.
  *
  * - **Burst:** wind lines behind the man, white fading to grey, while he
  *   bursts and a moment after: two lines either side of his track at 16 px

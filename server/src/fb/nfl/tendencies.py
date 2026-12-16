@@ -1,6 +1,6 @@
 """Each team's real tendencies for a season, as counts. Pure.
 
-Completion (plans/current.md) picks what the record leaves open (personnel,
+Completion (complete.py) picks what the record leaves open (personnel,
 formation, where a run goes, the coverage...) from how this team really
 played that season. It keeps counts (`Counts`), not rates, so a thin sample can be
 blended with the league's (`shares`).

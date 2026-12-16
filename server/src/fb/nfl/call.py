@@ -1,5 +1,5 @@
-"""The play call: one down, decided before it is drawn (plans/current.md). Data,
-and `problems`, as call.ts has it.
+"""The play call: one down, decided before it is drawn. Data, and `problems`, as call.ts
+has it.
 
 `PlayCall` mirrors `web/src/plays/call.ts` field for field: it is what the
 server sends and the client's choreographer draws. Read that file for what
@@ -490,7 +490,7 @@ class PlayCall(BaseModel):
     assignments: dict[str, Assignment]
     beats: list[Beat]
     facts: list[str]
-    feats: list[Feat] = []  # milestone 4: feats of heroism
+    feats: list[Feat] = []  # feats of heroism (and failures): how men move between beats
     # The down goes on after its end (call.ts `chain`): fumbles, laterals, hits and its end.
     chain: list[Beat] = []
 

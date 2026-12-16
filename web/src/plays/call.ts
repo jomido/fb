@@ -1,9 +1,9 @@
 /**
  * THE PLAY CALL: everything decided about one down before it is drawn, as
- * plain data (plans/current.md). The server will make these from the
- * evidence, filling what the data doesn't say (milestone 2); today the lab
- * writes them by hand. The choreographer (choreo.ts) turns one into an
- * ActionStrip.
+ * plain data. The server makes these from a real play's record, filling what
+ * the record doesn't say (server/src/fb/nfl/complete.py); the lab also has
+ * hand-written ones (examples.ts). The choreographer (choreo.ts) turns one
+ * into an ActionStrip.
  *
  * Coordinates are yards in the play's own frame: x downfield from the line
  * of scrimmage (the offense attacks +x), y across from the ball, + to the
@@ -230,10 +230,10 @@ export type Beat =
 export type BeatKind = Beat['kind'];
 
 /**
- * A feat of heroism (plans/current.md, milestone 4): one man's effort, shaping how he moves
- * between beats, never where or when they land. A `burst`: he runs flat out, quicker than
- * before and after, from `start` to `end` (seconds after the snap). A chase-down may end in a
- * `shoestring` tackle: he dives at the carrier's ankles.
+ * A feat of heroism: one man's effort, shaping how he moves between beats, never where or
+ * when they land. A `burst`: he runs flat out, quicker than before and after, from `start`
+ * to `end` (seconds after the snap). A chase-down may end in a `shoestring` tackle: he
+ * dives at the carrier's ankles.
  */
 export type Burst = {
   readonly kind: 'burst';

@@ -1,7 +1,6 @@
 """A PartialCall to a complete PlayCall: fill every gap so the play reaches
 the outcome the record shows. Pure and seeded: the same partial, styles and
-seed always give the same call (plans/current.md, "How a snap is really
-decided").
+seed always give the same call.
 
 Choices go in the real order (situation, offense personnel, formation,
 defense personnel, then the calls on both sides, then what happens), and

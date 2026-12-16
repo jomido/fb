@@ -10,7 +10,7 @@ const TOGGLE: HelpLine = { keys: '?  or  esc', does: 'show or hide this help' };
 
 /**
  * Where the games come from. FTN's charting and participation, and Next Gen Stats'
- * participation, are CC-BY-SA 4.0 and must be credited as nflverse asks (plans/current.md).
+ * participation, are CC-BY-SA 4.0 and must be credited as nflverse asks.
  */
 export const DATA: HelpSection = {
   title: 'Data',
