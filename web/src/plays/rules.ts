@@ -471,13 +471,30 @@ export const r6: Rule = rule((v) =>
   }),
 );
 
+/**
+ * A back's wait for his hole (the handoff's `wait`): from SMOOTH ticks before he first stands
+ * after the handoff to SMOOTH after the wait, the slowing into it and out of it included.
+ */
+const waitAtHole = (v: View): { id: string; from: number; to: number } | null => {
+  const hand = v.beats.find((b) => b.kind === 'handoff');
+  if (hand?.kind !== 'handoff' || !hand.wait) return null;
+  const m = v.byId.get(hand.to);
+  if (!m) return null;
+  for (let t = tickOf(hand.t); t < v.whistle; t++)
+    if (at(m, t).state === 'idle')
+      return { id: m.id, from: t - SMOOTH, to: t + Math.round(hand.wait * HZ) + SMOOTH };
+  return null;
+};
+
 /** R7: a carrier in the open, once under way, runs. */
 export const r7: Rule = rule((v) => {
   const out: Broken[] = [];
   const going = new Set<string>();
+  const waiting = waitAtHole(v);
   for (const b of stretches('R7', '', v.snap, v.whistle, SLOW_TICKS, (t) => {
     const c = v.carrier[t];
     if (!c || !CARRYING.has(at(c, t).state) || inEvent(c, t)) return false;
+    if (waiting && c.id === waiting.id && t >= waiting.from && t <= waiting.to) return false;
     if (v.since[t] === t) going.delete(c.id);
     const slow = speed(c, t) < SLOW_SHARE * c.top;
     if (!slow) going.add(c.id);

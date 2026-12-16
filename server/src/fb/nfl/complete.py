@@ -128,6 +128,7 @@ PANCAKE_STAR = 20.0  # ...and on one this long, that pancake made the play (a fe
 BURST_RUN = 20.0  # a carrier's run this long has a burst in it (a feat)...
 BURST_GAIN = 10.0  # ...if this much of it is downfield: not a sweep run out of room at the sideline
 BURST_AFTER = 1.25  # seconds: a burst needs a run at least twice this long
+BURST_QUICK = 1.5  # ...and is this much quicker than the rest of the run (choreo.ts BURST_GAIN)
 CHASE_RUN = 6.0  # a tackle ending a run this long may be a chase-down (a feat)...
 CHASE_BEHIND = 3.0  # ...by a tackler the carrier passed: he waited this far short of the spot
 CHASE_BURST = 1.0  # seconds: he closes in this long, flat out, at the end
@@ -196,7 +197,8 @@ HZ = 60
 WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50, "dead": 10}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
 STEPS = [i / 10 for i in range(11)]  # how far along a job is bent toward the spot, in turn
-WEAVE_PACE = 0.7  # a carrier with time to spare runs at this share of his carrying speed...
+WEAVE_PACE = 0.75  # a carrier with time to spare runs at this share of his carrying speed...
+WEAVE_SPARE = (0.75, 0.03)  # ...once the yards to spare pass these (least, share of the run)
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
 SPIKE_RELEASE = 16  # ticks into the spike when the ball leaves his hand (the art, every build)
 LOOSE_SPEED = 6.0  # ball.ts FLIGHTS.loose
@@ -527,21 +529,32 @@ def lane_band(lane: str | None, hash_: float) -> tuple[float, float]:
 
 def weave(start: Point, end: Point, length: float, lo: float, hi: float) -> list[Point]:
     """Waypoints from `start` to `end` (exclusive) zigzagging so the path is
-    about `length` yards: cuts and cutbacks, each across no more than
-    `WEAVE_WIDTH`, inside `lo`..`hi` across the field."""
+    `length` yards: cuts and cutbacks, each across no more than `WEAVE_WIDTH`,
+    inside `lo`..`hi` across the field. The width is found by halving, as the
+    path is drawn (clamped at the edges); more cuts where the width is not enough."""
     d = dist(start, end)
-    k = max(2, round(length / 7))
-    seg, along_ = length / k, d / k
-    a = min(WEAVE_WIDTH, 0.5 * math.sqrt(max(0.0, seg * seg - along_ * along_)))
     u = ((end[0] - start[0]) / d, (end[1] - start[1]) / d) if d > 0.5 else (1.0, 0.0)
     n = (-u[1], u[0])
-    out: list[Point] = []
-    for i in range(1, k):
-        side = 1 if i % 2 else -1
-        x = start[0] + u[0] * d * i / k + n[0] * a * side
-        y = start[1] + u[1] * d * i / k + n[1] * a * side
-        out.append(r2((x, clamp(y, lo, hi))))
-    return out
+
+    def points(k: int, a: float) -> list[Point]:
+        out: list[Point] = []
+        for i in range(1, k):
+            side = 1 if i % 2 else -1
+            x = start[0] + u[0] * d * i / k + n[0] * a * side
+            y = start[1] + u[1] * d * i / k + n[1] * a * side
+            out.append((x, clamp(y, lo, hi)))
+        return out
+
+    def long(k: int, a: float) -> float:
+        return path_length([start, *points(k, a), end])
+
+    k0 = max(2, round(length / 7))
+    k = next((k for k in range(k0, k0 + 8) if long(k, WEAVE_WIDTH) >= length), k0 + 7)
+    lo_a, hi_a = 0.0, WEAVE_WIDTH
+    for _ in range(30):
+        mid = (lo_a + hi_a) / 2
+        lo_a, hi_a = (mid, hi_a) if long(k, mid) < length else (lo_a, mid)
+    return [r2(p) for p in points(k, hi_a)]
 
 
 def sideline(side: int, hash_: float) -> float:
@@ -1158,7 +1171,7 @@ def complete(
             a sneak is a push into the pile, slow as it takes."""
             pace = speed_of[carrier] * CARRY * WEAVE_PACE
             spare = (t_ - start_t) * pace - run
-            if spare > max(1.5, run * 0.15) and concept != "sneak":
+            if spare > max(WEAVE_SPARE[0], run * WEAVE_SPARE[1]) and concept != "sneak":
                 lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
                 last = via[-1] if via else start
                 return [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
@@ -1235,10 +1248,14 @@ def complete(
             and not chased
             and not stops  # time to spare spent: no other gear
         ):
-            # A long gain: somewhere along it he finds another gear (a feat).
+            # A long gain: somewhere along it he finds another gear (a feat), so long as the
+            # rest of it is still a runner's pace (choreo.ts `paced`): with time to spare, there
+            # is no other gear.
             b0 = start_t + (t - start_t) * rng.uniform(0.3, 0.55)
             b1 = min(t - BURST_AFTER / 2, b0 + rng.uniform(0.9, 1.4))
-            feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
+            rest = path_length([start, *via, at]) / (t - start_t + (BURST_QUICK - 1) * (b1 - b0))
+            if rest >= speed_of[carrier] * CARRY * WEAVE_PACE:
+                feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
         clock = run_clock([start, *via, at], start_t, t, stops)
         if run >= STIFF_RUN:
             evade(carrier, [start, *via, at], start_t, defenders, by, clock)

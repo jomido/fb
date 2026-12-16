@@ -33,6 +33,12 @@ const cases = COMPLETED.map((c) => [c.call.id, c] as const);
  * (`vp test run src/plays/contract.test.ts --reporter=verbose` shows the counts).
  */
 const ENFORCED: readonly RuleId[] = ['R16'];
+/** Rules kept on some calls only: R7 on every call with no chain (a chain's legs keep the record's times, not a runner's). */
+const ENFORCED_ON: Partial<Record<RuleId, (call: PlayCall) => boolean>> = {
+  R7: (call) => !call.chain?.length,
+};
+const enforced = (r: RuleId, call: PlayCall): boolean =>
+  ENFORCED.includes(r) || (ENFORCED_ON[r]?.(call) ?? false);
 /** Calls breaking each rule not yet enforced. */
 const counted = new Map<RuleId, number>();
 
@@ -194,8 +200,8 @@ describe('calls the server completed', () => {
     }
 
     const rules = broken(s, call);
-    expect(rules.filter((b) => ENFORCED.includes(b.rule))).toEqual([]);
+    expect(rules.filter((b) => enforced(b.rule, call))).toEqual([]);
     for (const r of new Set(rules.map((b) => b.rule)))
-      if (!ENFORCED.includes(r)) counted.set(r, (counted.get(r) ?? 0) + 1);
+      if (!enforced(r, call)) counted.set(r, (counted.get(r) ?? 0) + 1);
   });
 });

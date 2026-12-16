@@ -249,6 +249,18 @@ describe('the rules', () => {
     };
     expect(check('R7', run([slows]))).not.toEqual([]);
     expect(check('R7', run([back()]))).toEqual([]);
+    // Waiting at the hole as long as the handoff says is patience; standing longer is not.
+    const waits = (stand: number): Man => ({
+      ...back(),
+      state: (t) => (sec(t) >= 0.5 && sec(t) < 0.5 + stand ? 'idle' : 'carry'),
+      path: (t) => {
+        const s = sec(t);
+        return [-3 + 7 * Math.min(s, 0.5) + 7 * Math.max(0, s - 0.5 - stand), 0];
+      },
+    });
+    const patient: Beat = { ...handoff, wait: 0.9 };
+    expect(check('R7', run([waits(0.9)], { beats: [patient, tackled(4)] }))).toEqual([]);
+    expect(check('R7', run([waits(1.8)], { beats: [patient, tackled(4)] }))).not.toEqual([]);
   });
 
   it("R8: nobody's pace hangs on another's", () => {

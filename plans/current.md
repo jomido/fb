@@ -19,7 +19,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    after each milestone; the baseline is in the log.
 3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
    the hold-up, the pile, forward progress, runs with no pile and the
-   held-up pose (awaiting Jon's look); next: R7.
+   held-up pose; R7 holds on runs and catches. Milestone 3 is done; next:
+   milestone 4.
 
 ## What is wrong, and why
 
@@ -256,7 +257,7 @@ record changes in the log.
 | R4 | Who reaches the carrier tries to bring him down | a free defender is within 1.5 yd for 0.3 s with no tackle, block or event |
 | R5 | Blockers have a man | a blocking pose with no opponent within 2.5 yd for 0.5 s |
 | R6 | A blocker whose man leaves finds work | 0.75 s with no new man and not moving with the play |
-| R7 | A carrier in the open runs | under 60% of his top speed for 0.5 s with no opponent within 4 yd, once he is under way. Not for a passer in the pocket, a runner waiting for his hole (0.5 s at most), or a man giving himself up |
+| R7 | A carrier in the open runs | under 60% of his top speed for 0.5 s with no opponent within 4 yd, once he is under way. Not for a passer in the pocket, a runner waiting for his hole (the handoff's `wait`, 1 s at most: Jon, 2026-12-16), or a man giving himself up |
 | R8 | Nobody's pace hangs on another's | the median free man is under 3 yd/s for 1 s while the carrier is in the open |
 | R9 | Speed changes are human | anyone changes speed by more than 12 yd/s² outside a fall, a hit or a cut |
 | R10 | The tackler goes for the man | he is ahead of the carrier and running away from him for 0.5 s |
@@ -415,7 +416,7 @@ Before the movement work, because each man's job comes from it.
 - [x] Runs out of bounds and touchdowns have no pile, so spend the time before
       the open field: patience behind the line, a wider path, a broken tackle
 - [x] New pose: held up and driven (first pass; Jon to look at it in the lab)
-- [ ] R7 holds on runs and catches
+- [x] R7 holds on runs and catches (the contract enforces it on every call with no chain)
 
 ### 4. The shared simulation, on runs
 
@@ -496,6 +497,24 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 3 done: R7 holds on runs and catches. Three causes,
+  none of them the rule:
+  - `weave` fell short of the length asked (the first and last legs cross
+    half as wide; the width cap and the sideline clamp cut more), so the time
+    left went into a jog. It now finds the width by halving on the drawn,
+    clamped path, and adds cuts when the width is not enough.
+  - A burst slows the rest of the run to keep its end (`paced`); with time to
+    spare that is under R7's line. A burst now needs the rest still at
+    WEAVE_PACE; else no burst, he weaves.
+  - WEAVE_PACE 0.7 to 0.75 and the slack before weaving 15% to 3% (least
+    0.75 yd), so the slowest unwoven pace (0.65 of top) is clear of R7's 0.6.
+  - The wait at the hole (Jon's 1 s) is exempt from R7 for the handoff's own
+    `wait`; the R7 line above says so.
+  Sample (24 games): R7 14 to 1 (a kick return, milestone 6), R3 910 to 849,
+  R4 1268 to 1165, R8 49 to 26, R11 385 to 334, R12 35 to 28, R1 314 to 308,
+  R5 2816 to 2820, the rest the same. The contract enforces R7 on every call
+  with no chain (5 chain calls break it). VERSION 68.
 
 - 2026-12-16: milestone 3, the held-up pose. `heldUp` in `poses.ts`: leaning
   in, the ball tucked high with the other forearm clamped across it over the

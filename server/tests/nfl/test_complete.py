@@ -63,6 +63,7 @@ from fb.nfl.complete import (
     run_clock,
     title,
     top_speed,
+    weave,
 )
 from fb.nfl.formations import KICK_SPOT, PUNT_SPOT, TEE, defense, offense, room
 
@@ -242,6 +243,20 @@ def test_a_long_gain_has_a_burst_in_it_and_a_short_one_none() -> None:
     throw = next(b for b in long.beats if isinstance(b, Throw))
     td = next(b for b in long.beats if isinstance(b, Touchdown))
     assert burst.by == throw.to and throw.t < burst.start < burst.end < td.t
+    # With time to spare there is no other gear: he weaves at a runner's pace instead.
+    spare = PASS.model_copy(update={"beats": [PASS.beats[0], PASS.beats[1], score], "length": 16.0})
+    assert bursts(done(spare)) == []
+
+
+def test_a_weave_is_as_long_as_asked_even_by_the_sideline() -> None:
+    for start, end, want, lo, hi in [
+        ((0.0, 0.0), (20.0, 0.0), 26.0, -20.0, 20.0),  # room to cut
+        ((0.0, 0.0), (20.0, 0.0), 40.0, -20.0, 20.0),  # wider than WEAVE_WIDTH: more cuts
+        ((0.0, 22.0), (20.0, 24.0), 26.0, -24.0, 24.5),  # along the sideline
+    ]:
+        via = weave(start, end, want, lo, hi)
+        assert path_length([start, *via, end]) == pytest.approx(want, abs=0.1)
+        assert all(lo <= y <= hi for _, y in via)
 
 
 def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts() -> None:
