@@ -300,6 +300,13 @@ const LEAD_PACE = 0.8;
 const LEAD_LATE = 90;
 /** ...and he drives the man off the carrier's way for this many, and down. */
 const LEAD_DRIVE = 24;
+/** Ticks after the whistle a man tackled (or sacked) lies there; the man who brought him
+ * down goes down with him and is up TACKLER_UP sooner. */
+const PILE_UP = 75;
+const TACKLER_UP = 15;
+/** On a throw, this many defenders break on the ball; the rest drift at DRIFT of top speed. */
+const ON_THE_BALL = 3;
+const DRIFT = 0.45;
 /** Yards a back keeps off the passer's spot, working open or breaking across to a catch. */
 const BACK_CLEAR = 1.5;
 /** A reach over the goal line: the carrier lunges this many ticks before the touchdown. */
@@ -1401,12 +1408,12 @@ const drawDown = (call: PlayCall): ActionStrip => {
         });
         plan.acts.push({
           from: endTick + durationOf('tackled', build),
-          to: whistle + 50,
+          to: whistle + PILE_UP,
           state: 'down',
         });
         plan.acts.push({
-          from: whistle + 50,
-          to: whistle + 50 + durationOf('getUp', build),
+          from: whistle + PILE_UP,
+          to: whistle + PILE_UP + durationOf('getUp', build),
           state: 'getUp',
         });
         plan.legs.push({ end: ticks });
@@ -1950,6 +1957,27 @@ const drawDown = (call: PlayCall): ActionStrip => {
 
     // ---- the defense ----
     let spread = 0;
+    // Who breaks on a thrown ball: the ON_THE_BALL defenders meant to be nearest where it
+    // comes down (a zone's spot, a man's receiver's route end, else where he lined up).
+    const meant = (slot: string, at: Point): Point => {
+      const job = call.assignments[slot];
+      if (job?.kind === 'zone') return job.at;
+      if (job?.kind === 'man') {
+        const o = call.offense.players.find((p) => p.slot === job.on);
+        const r = call.assignments[job.on];
+        if (o) return r?.kind === 'route' ? add(o.at, r.path.at(-1) ?? [0, 0]) : o.at;
+      }
+      return at;
+    };
+    const onTheBall = new Set(
+      pass
+        ? call.defense.players
+            .map((d) => ({ slot: d.slot, far: dist(meant(d.slot, d.at), pass.at) }))
+            .sort((x, y) => x.far - y.far)
+            .slice(0, ON_THE_BALL)
+            .map((d) => d.slot)
+        : [],
+    );
     for (const a of call.defense.players) {
       const plan = planOf(a.slot);
       plan.watch = ballAt;
@@ -2224,12 +2252,20 @@ const drawDown = (call: PlayCall): ActionStrip => {
         plan.legs.push({ end: jobEnd, face: 'W' });
       }
 
-      if (jobEnd < upTo && pass)
+      if (jobEnd < upTo && pass) {
+        // The ball is thrown: the few meant to be nearest it break on it flat out; the rest
+        // drift toward it, eyes on it.
+        const breaks = onTheBall.has(a.slot);
         plan.legs.push({
           end: upTo,
-          follow: { at: () => pass.at, speed: top, near: 2 + (spread % 3) * 0.8 },
-          face: 'travel',
+          follow: {
+            at: () => pass.at,
+            speed: breaks ? top : top * DRIFT,
+            near: breaks ? 2 + (spread % 3) * 0.8 : 6 + (spread % 3) * 1.5,
+          },
+          face: breaks ? 'travel' : { toward: ballAt },
         });
+      }
 
       // After the ball is out.
       if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null && carrierPlan) {
@@ -3477,6 +3513,37 @@ const drawDown = (call: PlayCall): ActionStrip => {
       });
     }
     planFumble(fumble, endTick, fumbleTick);
+  }
+
+  // The tackle (or the sack): the man who made it goes down with him, and is up first.
+  // (One already down from a feat, a shoestring tackle, stays as he is; a chain draws its
+  // own hits, chain.ts.)
+  const hitBy = end?.kind === 'tackle' ? end.by[0] : end?.kind === 'sack' ? end.by : undefined;
+  if (hitBy && endTick !== null && !call.chain?.length) {
+    const plan = planOf(hitBy);
+    const hit = plan.acts.find((a) => a.state === 'tackle' && Math.abs(a.from - endTick) < 40);
+    const laid = plan.acts.some(
+      (a) => (a.state === 'down' || a.state === 'diveTackle') && a.from >= (hit?.from ?? 0),
+    );
+    if (hit && !laid) {
+      const b = alignOf(hitBy).build;
+      const fall = hit.to;
+      const up = Math.max(fall + durationOf('tackled', b) + 12, whistle + PILE_UP - TACKLER_UP);
+      const acts = plan.acts
+        .filter((a) => a.from < fall)
+        .map((a) => ({ ...a, to: Math.min(a.to, fall) }));
+      acts.push(
+        { from: fall, to: fall + durationOf('tackled', b), state: 'tackled', since: fall },
+        { from: fall + durationOf('tackled', b), to: up, state: 'down' },
+        { from: up, to: up + durationOf('getUp', b), state: 'getUp' },
+      );
+      plan.acts.splice(0, plan.acts.length, ...acts);
+      // Where he is when he goes down: a stretch to a spot is finished, not cut short.
+      const i = plan.legs.findIndex((l) => l.end > fall);
+      const leg = plan.legs[i];
+      if (leg) plan.legs.splice(i, plan.legs.length - i, leg.to ? leg : { ...leg, end: fall });
+      plan.legs.push({ end: ticks });
+    }
   }
 
   // The struggle on the line, then simulate in dependency order.

@@ -76,9 +76,16 @@ Polish noted, not done:
   over 2 s (safeties and the QB pinned at a sideline, a rusher on a long
   sack); a record that names the intended receiver as the tackler after an
   interception still has him a long way off.
-- After a sack or tackle, the tackler stays on his feet; the QB is down
-  only briefly before getting up.
-- Defense in the incompletion: the pass defender runs straight to the ball.
+- ~~After a sack or tackle, the tackler stays on his feet; the QB is down
+  only briefly before getting up.~~ (2026-12-16: the tackler or sacker
+  goes down with him and is up first; both lie there longer.)
+- ~~Defense in the incompletion: the pass defender runs straight to the
+  ball.~~ (2026-12-16: the defender on a breakup already shadowed his man;
+  now only the three meant to be nearest a throw break on it, the rest
+  drift toward it.)
+- Open: a man an evasion feat gets by (a stiff arm) can arrive well before
+  it and run beside the carrier till it (one in the 3,000 sample, over the
+  glued rule).
 
 ## Goal
 
@@ -1635,3 +1642,15 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   throw, already noted; one a man put off by a feat sliding as he falls),
   idles of 2.0 to 2.9 s, linemen in bouts close for 16 to 26 ticks, one
   glued safety, two backs by a blocker or the passer. Client only.
+- 2026-12-16: polish, the end of a down. The record's first tackler (or
+  the sacker) goes down with the carrier: his tackle, then tackled, down,
+  and up TACKLER_UP (15 ticks) before the carrier, who now lies there till
+  PILE_UP (75 ticks) after the whistle, not 50; one already down from a
+  feat (a shoestring tackle) is left as he is, and a chain draws its own.
+  460 of 460 tacklers in the sample's first 800 downs go down. On a throw,
+  only the ON_THE_BALL (3) defenders meant to be nearest where it comes
+  down (a zone's spot, a man's receiver's route end) break on it flat out;
+  the rest drift toward it at DRIFT (0.45) of top speed, eyes on it, where
+  all used to sprint to it. The sample: 20 of 3,000 over the rules (19
+  before; one fixed, two marginal new: a stiff-armed man early beside the
+  carrier, two backs close 16 ticks). Client only.
