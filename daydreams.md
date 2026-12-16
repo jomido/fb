@@ -81,3 +81,9 @@ The offensive line just standing there and blocking while the defensive line dep
 ---
 
 New rule, see http://localhost:5173/lab.html?page=downs&real=2012-handoff-tackle&zoom=8 around tick 210, before the tackle. Here, the story should be that the runner tried to evade, but failed. Right now, he just runs straight into the defender. He could veer, but the defender veers as well, or is faster, or dives at the runner, to make the outcome remain what it is supposed to be.
+
+---
+
+Check: http://localhost:5173/lab.html?page=downs&team=MON&opponent=CAP&scale=4&real=2023-chain-a-catch-fumbled-and-kept-hit-fumbled-and-kept-hit&seed=1&track=DB5:0
+
+After tick 716 or so everyone is circling the football like planets around a sun, until someone finally runs in and takes it. Seems odd. Might be fixed later.
