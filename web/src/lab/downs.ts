@@ -17,8 +17,13 @@
  *
  * Keys: Space play or pause · Left and Right step a tick (Shift: ten) · 0
  * from the start · S slow motion. Beside the field: the call, each field
- * marked fact (from the record), part (some of it), or fill (chosen), and
- * the events so far.
+ * marked fact (from the record), part (some of it), or fill (chosen), the
+ * events so far, and the rules the strip breaks (plays/rules.ts), each a
+ * link to where it starts, lit while it is broken; a man's breaks of one rule
+ * are one line. Whoever is breaking one is outlined in red on the field. The
+ * men ticked in the track list each get a colour of their own and a dot of it
+ * over them from start to end (`track=` keeps them); clicking a man on the
+ * field ticks or unticks him.
  */
 
 import { dissolve } from '../gfx/dither';
@@ -28,8 +33,9 @@ import { kitFor } from '../players/kit';
 import { HALO } from '../players/possession';
 import { type PlayCall, provenance } from '../plays/call';
 import { EXAMPLES } from '../plays/examples';
+import { type Broken, RULES, type RuleId, broken } from '../plays/rules';
 import { HZ } from '../plays/strip';
-import { type Halo, ZOOMS, type Zoom, createDownView } from '../plays/view';
+import { type Halo, type Marks, ZOOMS, type Zoom, createDownView } from '../plays/view';
 import { TEAM_COLOURS } from '../teams/colours';
 import { breathAt } from '../gfx/glow';
 import { createGlow, createScreen } from './compose';
@@ -65,6 +71,70 @@ type Options = {
   /** The offense goes right to left, as in the game's even quarters (plays/view.ts). */
   left: boolean;
   tick?: number;
+  /** Men followed by a dot: slot to its colour's place in TRACK_COLOURS. */
+  track?: Readonly<Record<string, number>>;
+};
+
+/** The outline on whoever is breaking a rule. */
+const BREAKING = ramp('flame', 1);
+/** The followed men's colours, in the order they are handed out: none red, gold or grass. */
+export const TRACK_COLOURS: readonly number[] = [
+  ramp('ash', 4),
+  ramp('sky', 3),
+  ramp('plum', 3),
+  ramp('olive', 4),
+  ramp('sea', 4),
+  ramp('rose', 3),
+  ramp('clay', 2),
+  ramp('sky', 1),
+];
+
+/** The first colour nobody followed has. */
+export const freeColour = (track: Readonly<Record<string, number>>): number => {
+  const taken = new Set(Object.values(track));
+  const free = TRACK_COLOURS.findIndex((_, i) => !taken.has(i));
+  return free >= 0 ? free : Object.keys(track).length % TRACK_COLOURS.length;
+};
+
+/** The men followed with `slot` ticked or unticked: a new man gets the first free colour. */
+export const toggled = (
+  track: Readonly<Record<string, number>>,
+  slot: string,
+): Record<string, number> =>
+  slot in track
+    ? Object.fromEntries(Object.entries(track).filter(([s]) => s !== slot))
+    : { ...track, [slot]: freeColour(track) };
+
+/** How far from a man's middle a click still picks him, art px, by zoom. */
+export const PICK_REACH: Readonly<Record<Zoom, number>> = { 5: 5, 8: 6, 16: 12 };
+
+/** The man nearest a point (art px), if one is within `reach`. */
+export const nearest = (
+  men: readonly { slot: string; x: number; y: number }[],
+  [x, y]: readonly [number, number],
+  reach: number,
+): string | undefined => {
+  let best: { slot: string; d: number } | undefined;
+  for (const m of men) {
+    const d = Math.hypot(m.x - x, m.y - y);
+    if (d <= reach && (!best || d < best.d)) best = { slot: m.slot, d };
+  }
+  return best?.slot;
+};
+
+/** `track=QB:0,RB:2` to and from the URL. */
+export const trackParam = (track: Readonly<Record<string, number>>): string =>
+  Object.entries(track)
+    .map(([slot, c]) => `${slot}:${c}`)
+    .join(',');
+export const parseTrack = (param: string): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const part of param.split(',')) {
+    const [slot, c] = part.split(':');
+    const n = Number(c);
+    if (slot && Number.isInteger(n) && n >= 0 && n < TRACK_COLOURS.length) out[slot] = n;
+  }
+  return out;
 };
 
 /** A real play's id as the URL has it: lower case, each run of anything else one dash. */
@@ -84,7 +154,8 @@ export const downsHref = (o: Options): string =>
   (o.zoom !== 16 ? `&zoom=${o.zoom}` : '') +
   (o.left ? '&dir=left' : '') +
   (o.real ? `&real=${slug(o.real)}&seed=${o.seed}` : '') +
-  (o.find ? `&find=${encodeURIComponent(o.find).replace(/%20/g, '+')}` : '');
+  (o.find ? `&find=${encodeURIComponent(o.find).replace(/%20/g, '+')}` : '') +
+  (o.track && Object.keys(o.track).length > 0 ? `&track=${trackParam(o.track)}` : '');
 
 export const downsOptions = (params: URLSearchParams): Options => {
   const teams = Object.keys(TEAM_COLOURS);
@@ -106,6 +177,7 @@ export const downsOptions = (params: URLSearchParams): Options => {
     ...(params.get('real') ? { real: params.get('real')! } : {}),
     ...(params.get('find') ? { find: params.get('find')! } : {}),
     ...(params.has('tick') ? { tick: Math.max(0, Number(params.get('tick')) || 0) } : {}),
+    ...(params.get('track') ? { track: parseTrack(params.get('track')!) } : {}),
   };
 };
 
@@ -190,6 +262,34 @@ export const found = (label: string, find: string): boolean => {
     .every((w) => text.includes(w));
 };
 
+/** One man's breaks of one rule, in order: the lab lists them as one line. */
+export type BrokenGroup = { readonly rule: RuleId; readonly who: string; readonly spans: Broken[] };
+
+/** Broken rules gathered by rule and man, in the order each first appears. */
+export const groupBroken = (all: readonly Broken[]): BrokenGroup[] => {
+  const groups = new Map<string, BrokenGroup>();
+  for (const b of all) {
+    const key = `${b.rule}/${b.who}`;
+    const g = groups.get(key) ?? { rule: b.rule, who: b.who, spans: [] };
+    g.spans.push(b);
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+};
+
+/** A group in a line: which, who, when (seconds from the snap; how often, if more than once), and what it asks. */
+export const brokenLabel = (g: BrokenGroup, snap: number): string => {
+  const at = (tick: number) => {
+    const s = (tick - snap) / HZ;
+    return `${s >= 0 ? '+' : ''}${s.toFixed(2)}`;
+  };
+  const [first, last] = [g.spans[0]!, g.spans.at(-1)!];
+  const span =
+    last.to > first.from ? `${at(first.from)} to ${at(last.to)} s` : `${at(first.from)} s`;
+  const when = g.spans.length > 1 ? `${g.spans.length} times, ${span}` : span;
+  return `${g.rule.padEnd(3)} ${g.who}  ${when}  ${RULES[g.rule]}`;
+};
+
 /** The real partial calls, or why there are none. */
 const loadReal = async (): Promise<PartialCall[] | string> => {
   try {
@@ -237,11 +337,26 @@ const drawDowns = (
     left: o.left,
   });
   const { strip } = view;
+  const rules = groupBroken(broken(strip, call));
+  const players = [...call.offense.players, ...call.defense.players].map((p) => p.slot);
+  let track: Record<string, number> = Object.fromEntries(
+    Object.entries(o.track ?? {}).filter(([slot]) => players.includes(slot)),
+  );
+  /** Whoever is breaking a rule on a tick, in red; the followed, a dot each. */
+  const marksAt = (tick: number): Marks => ({
+    outline: new Map(
+      rules
+        .filter((g) => players.includes(g.who))
+        .filter((g) => g.spans.some((b) => tick >= b.from && tick <= b.to))
+        .map((g) => [g.who, BREAKING]),
+    ),
+    dot: new Map(Object.entries(track).map(([slot, c]) => [slot, TRACK_COLOURS[c]!])),
+  });
 
   /** One level's frame for a tick; its halo kept for the glow. */
   const glows = new Map<Zoom, Halo | null>();
   const frameAt = (zoom: Zoom, tick: number): Uint32Array => {
-    const { pixels, halo } = view.frameAt(zoom, tick);
+    const { pixels, halo } = view.frameAt(zoom, tick, marksAt(tick));
     glows.set(zoom, halo);
     return pixels;
   };
@@ -288,7 +403,7 @@ const drawDowns = (
     cut = { from: zoom, at: performance.now() };
     zoom = next;
     zooms.replaceChildren(...zoomLinks());
-    history.replaceState(null, '', downsHref({ ...o, zoom }));
+    history.replaceState(null, '', downsHref({ ...o, zoom, track }));
   };
 
   // ---- controls ----
@@ -298,6 +413,33 @@ const drawDowns = (
   slider.max = String(strip.ticks - 1);
   const clock = el('div', { color: css(ramp('ash', 3)), margin: '4px 0' });
   const log = el('div', { lineHeight: '1.5' });
+  const ruled = el('div', { lineHeight: '1.5', whiteSpace: 'pre' });
+  const ruleLinks = rules.map((g) => {
+    const from = g.spans[0]!.from;
+    const a = link(`${downsHref(o)}&tick=${from}`);
+    a.textContent = brokenLabel(g, strip.snap ?? 0);
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      tick = from;
+      playing = false;
+      shown = -1;
+      show();
+      history.replaceState(null, '', `${downsHref({ ...o, zoom, track })}&tick=${from}`);
+    });
+    return { g, a };
+  });
+  ruled.append(
+    el(
+      'div',
+      { color: css(ramp('ash', 2)) },
+      rules.length ? `rules broken: ${rules.length}` : 'no rule broken',
+    ),
+    ...ruleLinks.map(({ a }) => {
+      const row = el('div');
+      row.append(a);
+      return row;
+    }),
+  );
   let tick = Math.min(strip.ticks - 1, o.tick ?? 0);
   let playing = o.tick === undefined;
   let slow = false;
@@ -319,6 +461,10 @@ const drawDowns = (
         ),
       ),
     );
+    for (const { g, a } of ruleLinks) {
+      const lit = g.spans.some((b) => tick >= b.from && tick <= b.to);
+      a.style.color = css(lit ? ramp('flame', 4) : ramp('ash', 2));
+    }
   };
   slider.addEventListener('input', () => {
     tick = Number(slider.value);
@@ -381,7 +527,7 @@ const drawDowns = (
     const find = (): string | undefined => search.value.trim() || undefined;
     search.addEventListener('input', () => {
       fill();
-      history.replaceState(null, '', downsHref({ ...o, find: find() }));
+      history.replaceState(null, '', downsHref({ ...o, zoom, track, find: find() }));
     });
     pick.addEventListener('change', () => {
       location.search = downsHref({ ...o, real: pick.value || undefined, seed: 1, find: find() });
@@ -406,19 +552,90 @@ const drawDowns = (
     return row;
   };
   zooms.replaceChildren(...zoomLinks());
+  // The men to follow: a box each, by side; ticked, a colour of his own and a dot over him.
+  /** Each box and count in the track list, put right after the men followed change. */
+  const listed: (() => void)[] = [];
+  const setTrack = (next: Record<string, number>): void => {
+    track = next;
+    for (const refresh of listed) refresh();
+    shown = -1;
+    show();
+    history.replaceState(null, '', downsHref({ ...o, zoom, track }));
+  };
+  const trackList = (): HTMLElement => {
+    const box = el('details', { margin: '2px 0' });
+    const head = el('summary', { color: css(ramp('ash', 2)), cursor: 'pointer' });
+    const count = (): void => {
+      const n = Object.keys(track).length;
+      head.textContent = n ? `track players (${n})` : 'track players';
+    };
+    count();
+    listed.push(count);
+    const rows = el('div', { display: 'flex', gap: '24px', margin: '4px 0 0 72px' });
+    for (const [side, units] of [
+      ['offense', call.offense.players],
+      ['defense', call.defense.players],
+    ] as const) {
+      const col = el('div', { lineHeight: '1.6' });
+      col.append(el('div', { color: css(ramp('ash', 2)) }, side));
+      for (const p of units) {
+        const label = el('label', {
+          display: 'flex',
+          gap: '6px',
+          alignItems: 'center',
+          cursor: 'pointer',
+        });
+        const check = el('input');
+        check.type = 'checkbox';
+        check.checked = p.slot in track;
+        const swatch = el('span', { width: '10px', height: '10px', display: 'inline-block' });
+        const paint = (): void => {
+          const c = track[p.slot];
+          swatch.style.background = c === undefined ? 'transparent' : css(TRACK_COLOURS[c]!);
+        };
+        paint();
+        listed.push(() => {
+          check.checked = p.slot in track;
+          paint();
+        });
+        check.addEventListener('change', () => setTrack(toggled(track, p.slot)));
+        label.append(check, swatch, el('span', {}, `${p.slot} ${p.pos}`));
+        col.append(label);
+      }
+      rows.append(col);
+    }
+    box.append(head, rows);
+    return box;
+  };
   const teams = Object.keys(TEAM_COLOURS);
   const art = el('div');
   art.id = ART;
   art.style.position = 'relative';
   art.style.width = 'fit-content';
   art.append(screen.canvas, glow.canvas);
+  art.style.cursor = 'pointer';
+  art.addEventListener('click', (e) => {
+    const box = screen.canvas.getBoundingClientRect();
+    const at: [number, number] = [
+      ((e.clientX - box.left) * size[0]) / box.width,
+      ((e.clientY - box.top) * size[1]) / box.height,
+    ];
+    const men = strip.tracks.flatMap((t) => {
+      if (t.actor.kind !== 'player') return [];
+      const pose = t.poses[Math.min(tick, t.poses.length - 1)]!;
+      const [x, y] = view.screenAt(zoom, tick, pose.x, pose.y);
+      return [{ slot: t.actor.id, x, y }];
+    });
+    const slot = nearest(men, at, PICK_REACH[zoom]);
+    if (slot) setTrack(toggled(track, slot));
+  });
   const side = el('div', {
     display: 'flex',
     gap: '32px',
     marginTop: '12px',
     alignItems: 'flex-start',
   });
-  side.append(summary(call, notes), log);
+  side.append(summary(call, notes), log, ruled);
   root.append(
     el('h1', { fontSize: '18px', margin: '0 0 4px' }, 'Downs'),
     el(
@@ -440,6 +657,7 @@ const drawDowns = (
       downsHref({ ...o, frame: Number(frame) }),
     ),
     zooms,
+    trackList(),
     el('h2', { fontSize: '15px', margin: '16px 0 6px' }, call.title),
     art,
     slider,

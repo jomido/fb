@@ -117,20 +117,33 @@ def audit(
     tendencies by franchise key (tendencies.measure), else the era's."""
     report = Report()
     for game, raw, roster in games:
-        game = game.model_copy(update={"ref": game.ref or "audit"})
         rows = capture.source_rows(raw, game.game_id)
-        result = build.build(
-            game, rows, franchises, None, lambda _: ("A Player", "A. Player"), roster, styles
-        )
+        result, plans, warnings = plan(game, rows, roster, franchises, styles)
         if isinstance(result, build.Built):
             report.built += 1
-            report.warnings.update(kind(w) for w in result.timeline.warnings)
-            count_downs(report.downs, rows, roster, result.plans, result.timeline.warnings)
+            report.warnings.update(kind(w) for w in warnings)
         else:
             report.failed.append((game.game_id, result.errors[0]))
             report.failures[kind(result.errors[0])] += 1
-            warnings: list[str] = []
-            in_source = [transform.play(r, 0) for r in rows]
-            plans = build.plan_downs(game, rows, in_source, roster, styles or {}, warnings)
-            count_downs(report.downs, rows, roster, plans, warnings)
+        count_downs(report.downs, rows, roster, plans, warnings)
     return report
+
+
+def plan(
+    game: CatalogGame, rows: list[Row], roster: Sequence[RosterEntry],
+    franchises: Mapping[str, Franchise], styles: Mapping[str, Counts] | None = None,
+) -> tuple[build.Built | build.Failed, dict[int, Planned], list[str]]:  # fmt: skip
+    """One game built in memory with placeholder names, and its downs completed: the
+    build, the planned downs by play id, and the warnings. `rows` are the source's
+    (capture.source_rows). A game that fails to build still has its downs planned, in
+    the source's order rather than the order of play, which only moves the chained hash."""
+    game = game.model_copy(update={"ref": game.ref or "audit"})
+    result = build.build(
+        game, rows, franchises, None, lambda _: ("A Player", "A. Player"), roster, styles
+    )
+    if isinstance(result, build.Built):
+        return result, dict(result.plans), list(result.timeline.warnings)
+    warnings: list[str] = []
+    in_source = [transform.play(r, 0) for r in rows]
+    plans = build.plan_downs(game, rows, in_source, roster, styles or {}, warnings)
+    return result, plans, warnings

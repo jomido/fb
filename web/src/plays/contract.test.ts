@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { BUILDS, STATES, type StateName } from '../players/poses';
 import { type Beat, type PlayCall, beatOf, problems } from './call';
 import { SET, choreograph } from './choreo';
+import { RULES, RULE_IDS, type RuleId, broken } from './rules';
 import { crowding, idleStretches, sample } from './strip';
 
 // Calls the server completed from real plays (server/src/fb/nfl/contract.py), one of each
@@ -26,6 +27,24 @@ const GLUED_MAX = 120;
 /** The longest two teammates may brush within 0.7 yd while the ball is live, ticks. */
 const CROWD_MAX = 15;
 const cases = COMPLETED.map((c) => [c.call.id, c] as const);
+
+/**
+ * The rules (rules.ts) every call must keep. The rest are counted and printed, not failed on
+ * (`vp test run src/plays/contract.test.ts --reporter=verbose` shows the counts).
+ */
+const ENFORCED: readonly RuleId[] = [];
+/** Calls breaking each rule not yet enforced. */
+const counted = new Map<RuleId, number>();
+
+afterAll(() => {
+  const lines = RULE_IDS.filter((r) => counted.has(r)).map(
+    (r) => `  ${r.padEnd(3)} ${String(counted.get(r)).padStart(3)}  ${RULES[r]}`,
+  );
+  if (lines.length > 0)
+    console.log(
+      `rules not yet enforced, calls breaking each of ${COMPLETED.length}:\n${lines.join('\n')}`,
+    );
+});
 
 describe('calls the server completed', () => {
   it('cover every kind of beat', () => {
@@ -167,5 +186,10 @@ describe('calls the server completed', () => {
       const p = track('QB').poses[tickOf(sack.t)]!;
       expect([p.x, p.y]).toEqual([sack.at[0], sack.at[1]]);
     }
+
+    const rules = broken(s, call);
+    expect(rules.filter((b) => ENFORCED.includes(b.rule))).toEqual([]);
+    for (const r of new Set(rules.map((b) => b.rule)))
+      if (!ENFORCED.includes(r)) counted.set(r, (counted.get(r) ?? 0) + 1);
   });
 });

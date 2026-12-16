@@ -14,9 +14,10 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 
 1. Read this file, then the docstrings of `web/src/plays/choreo.ts`,
    `chain.ts`, `strip.ts` and `server/src/fb/nfl/complete.py`.
-2. Start with milestone 1. Nothing else is safe to change until the rules are
-   measured by committed code.
-3. Nothing is built yet: every box below is open.
+2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
+   `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
+   after each milestone; the baseline is in the log.
+3. Next is milestone 2, which opens by settling a shape with Jon.
 
 ## What is wrong, and why
 
@@ -350,17 +351,18 @@ keeping its rules, and Jon's look in the lab. Bump
 
 ### 1. Measure
 
-- [ ] `web/src/plays/rules.ts`: R1 to R16, pure, each with a test that breaks
+- [x] `web/src/plays/rules.ts`: R1 to R16, pure, each with a test that breaks
       it and one that keeps it
-- [ ] A committed sweep: the server writes a seeded sample of a season's
+- [x] A committed sweep: the server writes a seeded sample of a season's
       completed calls to a file outside the repo; a web script draws them and
       prints counts by rule and kind of play, the worst few ids, and the draw
       times. The earlier sweeps were scratch scripts and are gone. Node runs
       the TypeScript directly, with a resolve hook for the missing extensions
-- [ ] The table above repeated with it, as the baseline in the log
-- [ ] The contract test prints the new rules' counts without failing on them;
-      each milestone then turns its own rules on
-- [ ] The lab's Downs page lists a down's broken rules, each a link to its tick
+- [x] The table above repeated with it, as the baseline in the log
+- [x] The contract test prints the new rules' counts without failing on them;
+      each milestone then turns its own rules on (`ENFORCED` in
+      `contract.test.ts`; `--reporter=verbose` shows the counts)
+- [x] The lab's Downs page lists a down's broken rules, each a link to its tick
 
 ### 2. The two calls
 
@@ -477,6 +479,59 @@ Before the movement work, because each man's job comes from it.
 
 ## Progress log
 
+- 2026-12-16: milestone 1 done. `rules.ts` (R1 to R16, a break and a keep
+  test each), `fb sample` (seeded games of a season, completed in memory, a
+  call a line, refused inside the repo; `audit.plan` now shared with the
+  audit), `web/scripts/sweep.ts` (Node runs it with a resolve hook), the
+  contract printing counts, the lab listing broken rules. Baseline: 2023,
+  24 games, seed 7: the same 3,891 downs as the table above (draw times
+  match: median 11.8 ms, 95th 21.2, worst 74.2). Downs breaking each rule:
+
+  | Rule | All | Run 1,107 | Catch 1,106 | Incompl. 570 | Kick 527 | Scramble 160 | Return 125 | Sack 105 | Loose 45 | Pick 29 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | R1 | 308 | 59 | 165 | 0 | 0 | 48 | 23 | 0 | 5 | 8 |
+  | R2 | 2 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+  | R3 | 1,533 | 870 | 458 | 0 | 0 | 85 | 91 | 0 | 14 | 15 |
+  | R4 | 1,788 | 901 | 699 | 0 | 0 | 93 | 55 | 0 | 18 | 22 |
+  | R5 | 2,983 | 1,103 | 897 | 496 | 89 | 157 | 81 | 99 | 34 | 26 |
+  | R6 | 2 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
+  | R7 | 27 | 10 | 11 | 0 | 0 | 2 | 1 | 0 | 0 | 3 |
+  | R8 | 50 | 4 | 21 | 0 | 0 | 0 | 22 | 0 | 2 | 1 |
+  | R9 | 3,821 | 1,107 | 1,106 | 570 | 527 | 160 | 125 | 105 | 45 | 29 |
+  | R10 | 1,160 | 692 | 324 | 0 | 0 | 51 | 76 | 0 | 10 | 7 |
+  | R11 | 912 | 576 | 205 | 0 | 0 | 42 | 66 | 0 | 14 | 8 |
+  | R12 | 42 | 0 | 41 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+  | R13 | 24 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 22 | 0 |
+  | R14 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+  | R15 | 0 | | | | | | | | | |
+  | R16 | 2,680 | 1,090 | 861 | 469 | 0 | 133 | 0 | 78 | 27 | 21 |
+
+  70 downs (2%) break none: kneels, spikes, fouls before the snap. What the
+  counts say, and choices made in building them:
+  - **R5** is mostly receivers blocking nobody on runs, then backs in pass
+    protection with no rusher to pick up; **R16** is mostly the deep count:
+    every coverage lines up two deep, so cover 3 on a run always fails. A
+    run's shell is judged where it lines up (10 yd or deeper), a pass's at
+    the throw (12 yd or deeper).
+  - **R9** breaks on 98%: men move by fixed-speed legs, so speed jumps at
+    every leg's start and end. It floods the lab's list with short spans.
+  - **R3 and R10** judge a man's own velocity away from the carrier, not the
+    gap opening (a carrier outrunning a chaser is not the chaser's fault).
+    R10 is the tackler running ahead to the tackle's spot.
+  - **R4** counts the record's tackler too, when he sits within 1.5 yd for
+    0.3 s before his tackle pose starts: about 40% of R4's cases.
+  - **R7 is low (27)**, not the 300 in the table above: a carrier slowed
+    with chasers held 3 yd off is never "in the open" (4 yd), and a
+    check of the old measure (under 3 yd/s, nobody within 4 yd, 0.5 s) finds
+    1.5% of runs and catches. The slow-carrier fault shows in R3, R4, R10
+    instead. Jon: R7 stays as it is for now; the 300 came from a measure
+    that is gone and was likely never comparable.
+  - **R1** presses with any opponent on his feet and not blocking, a tackler
+    included; **R15** counts only the chain's stumble until `Failure` lands.
+  - Rules take about 2 ms a down; the sweep of 3,891 runs in under a minute.
+  - The contract's 228 calls (none enforced yet): R9 227, R5 168, R16 123,
+    R3 83, R4 77, R11 50, R13 39, R10 36, R1 34, R8 12, R6 7, R2 6, R7 2,
+    R12 1, R14 1.
 - 2026-12-16: Jon's addition: the story starts from each side's call. Now
   milestone 2; the later ones moved down one.
 - 2026-12-16: plan written. No code changed. The figures above came from

@@ -19,6 +19,9 @@
  *   pops up over him with its name, on top of everything (plays/feats.ts).
  * - **Flags:** a flag in flight trails a streak at every level, is a small
  *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
+ * - **Marks:** a shell may outline men in a colour (two pixels round their drawing, over the
+ *   carrier's halo) or put a dot of a colour over their heads, on top of everything: the
+ *   lab marks who breaks a rule (plays/rules.ts) and the men it follows. The game marks none.
  * - **Direction:** a call sees the field from its offense, going right. A
  *   down going `left` is turned half round: positions and facings, never the
  *   art (pixel-art.md: no engine rotation or mirroring on lit art).
@@ -49,7 +52,14 @@ import {
 } from '../players/markers';
 import type { OfficialStateName } from '../players/officials';
 import type { StateName } from '../players/poses';
-import { type Ring, type RingLevel, drawRing, haloOf, ringFrame } from '../players/possession';
+import {
+  HALO,
+  type Ring,
+  type RingLevel,
+  drawRing,
+  haloOf,
+  ringFrame,
+} from '../players/possession';
 import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pinned, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
@@ -80,10 +90,20 @@ export type DownViewOptions = {
   readonly left?: boolean;
 };
 
+/** Men to mark in a frame, by slot: an outline or a dot over him, each a palette colour. */
+export type Marks = {
+  readonly outline?: ReadonlyMap<string, number>;
+  readonly dot?: ReadonlyMap<string, number>;
+};
+
 export type DownView = {
   readonly strip: ActionStrip;
-  /** The frame at a level for a tick (clamped to the strip): its pixels, and any halo. */
-  readonly frameAt: (zoom: Zoom, tick: number) => { pixels: Uint32Array; halo: Halo | null };
+  /** The frame at a level for a tick (clamped to the strip), with any marks: its pixels, and any halo. */
+  readonly frameAt: (
+    zoom: Zoom,
+    tick: number,
+    marks?: Marks,
+  ) => { pixels: Uint32Array; halo: Halo | null };
   /** Where a field point (yards, the call's view) shows in the frame at a tick. */
   readonly screenAt: (zoom: Zoom, tick: number, x: number, y: number) => [number, number];
 };
@@ -181,12 +201,40 @@ const ringOf = (zoom: RingLevel, frame: number): Ring => {
   }
   return ring;
 };
-const halos = new WeakMap<Pixmap, Placed['lit']>();
-const haloLit = (pixmap: Pixmap): Placed['lit'] => {
-  let lit = halos.get(pixmap);
+const halos = new WeakMap<Pixmap, Map<string, Placed['lit']>>();
+const haloLit = (pixmap: Pixmap, colour = HALO, width = 1): Placed['lit'] => {
+  let byKind = halos.get(pixmap);
+  if (!byKind) {
+    byKind = new Map();
+    halos.set(pixmap, byKind);
+  }
+  const key = `${colour}/${width}`;
+  let lit = byKind.get(key);
   if (!lit) {
-    lit = { pixmap: haloOf(pixmap), shadow: [] };
-    halos.set(pixmap, lit);
+    lit = { pixmap: haloOf(pixmap, colour, width), shadow: [] };
+    byKind.set(key, lit);
+  }
+  return lit;
+};
+/** A mark's outline, px round the drawing. */
+const OUTLINE_PX = 2;
+/** A mark's dot: its colour, ringed in ink, a size for each level. */
+const DOT: Record<Zoom, number> = { 5: 3, 8: 5, 16: 7 };
+const dotLits = new Map<string, Placed['lit']>();
+const dotLit = (zoom: Zoom, colour: number): Placed['lit'] => {
+  const key = `${zoom}/${colour}`;
+  let lit = dotLits.get(key);
+  if (!lit) {
+    const n = DOT[zoom];
+    const pixels: (number | null)[] = [];
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const corner = (x === 0 || x === n - 1) && (y === 0 || y === n - 1);
+        const edge = x === 0 || y === 0 || x === n - 1 || y === n - 1;
+        pixels.push(corner ? null : edge ? ramp('ink', 0) : colour);
+      }
+    lit = { pixmap: { width: n, height: n, pixels }, shadow: [] };
+    dotLits.set(key, lit);
   }
   return lit;
 };
@@ -293,6 +341,40 @@ export const createDownView = (o: DownViewOptions): DownView => {
     halo = { pixmap: lit.pixmap, x: x - anchor - 1, y: y - anchor - 1 };
     return { lit, anchor: anchor + 1, x, y, depth: depth - 0.001 };
   };
+
+  /** A man marked with an outline: over the carrier's halo, under him. */
+  let marks: Marks = {};
+  const outline = (
+    id: string,
+    pixmap: Pixmap,
+    anchor: number,
+    x: number,
+    y: number,
+    depth: number,
+  ) => {
+    const colour = marks.outline?.get(id);
+    return colour === undefined
+      ? []
+      : [
+          {
+            lit: haloLit(pixmap, colour, OUTLINE_PX),
+            anchor: anchor + OUTLINE_PX,
+            x,
+            y,
+            depth: depth - 0.0005,
+          },
+        ];
+  };
+  /** Dots over the marked men, on top of everything. */
+  const dotsAt = (now: Now, zoom: Zoom, toPx: Level['toPx'], gx: number, gy: number): Placed[] =>
+    now.actors.flatMap(({ track, pose }) => {
+      const colour = marks.dot?.get(track.actor.id);
+      if (colour === undefined) return [];
+      const lit = dotLit(zoom, colour);
+      const [x, y] = toPx(pose.x, pose.y);
+      const n = lit.pixmap.width;
+      return [{ lit, anchor: 0, x: x - gx - (n >> 1), y: y - gy - STAR_LIFT[zoom] - n }];
+    });
 
   /** The official who threw a flag, while his blink is on: the halo, not glowed. */
   const blink = (pixmap: Pixmap, anchor: number, x: number, y: number, depth: number) => ({
@@ -406,6 +488,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
             );
       const depth = depthOf(y, pose.state);
       placed.push({ lit, x: x - gx, y: y - gy, depth });
+      placed.push(...outline(track.actor.id, lit.pixmap, ANCHOR, x - gx, y - gy, depth));
       if (track.actor.id === now.ball.holder)
         placed.push(enshrine(lit.pixmap, ANCHOR, x - gx, y - gy, depth));
       if (track.actor.kind === 'official' && thrower(strip.flags, track.actor.id, now.tick))
@@ -453,6 +536,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       ...placed,
       ...extra,
       ...starsAt(now, 16, toPx, gx, gy),
+      ...dotsAt(now, 16, toPx, gx, gy),
     ];
   };
 
@@ -487,6 +571,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       }
       const depth = depthOf(y, pose.state);
       out.push({ lit: m, anchor: m.anchor, x: x - gx, y: y - gy, depth });
+      out.push(...outline(track.actor.id, m.pixmap, m.anchor, x - gx, y - gy, depth));
       if (track.actor.id === now.ball.holder)
         out.push(enshrine(m.pixmap, m.anchor, x - gx, y - gy, depth));
       if (official && thrower(strip.flags, track.actor.id, now.tick))
@@ -516,6 +601,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
       out.push({ lit, anchor: lit.anchor, x: x - gx, y: y - gy, depth: Infinity });
     }
     out.push(...starsAt(now, zoom, toPx, gx, gy).map((p) => ({ ...p, depth: Infinity })));
+    out.push(...dotsAt(now, zoom, toPx, gx, gy).map((p) => ({ ...p, depth: Infinity })));
     return out;
   };
 
@@ -528,7 +614,8 @@ export const createDownView = (o: DownViewOptions): DownView => {
       const [gx, gy] = cam[tickOf(tick)]!;
       return [px - gx, py - gy];
     },
-    frameAt: (zoom, tick) => {
+    frameAt: (zoom, tick, given = {}) => {
+      marks = given;
       const level = levelOf(zoom);
       const now = sample(strip, tickOf(tick));
       const [gx, gy] = level.cam[now.tick]!;

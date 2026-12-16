@@ -7,7 +7,9 @@ first, quietly.
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -18,8 +20,9 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies
+from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies, transform
 from fb.nfl.audit import Downs
+from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource, RosterEntry
 
 app = typer.Typer(
@@ -280,32 +283,11 @@ def audit(
 ) -> None:
     """How well the current method fits a whole season, and how cleanly its
     downs complete (in memory; nothing is stored)."""
-    from fb.nfl import source, transform
     from fb.nfl.audit import audit as run_audit
-    from fb.nfl.franchises import FRANCHISES
 
-    rows = source.season_rows(season)
-    rows_by_game: dict[str, list[transform.Row]] = {}
-    for r in rows:
-        rows_by_game.setdefault(r["game_id"], []).append(r)
-    styles = tendencies.measure(capture.clean_row(r) for r in rows)
-    roster_rows = source.roster(season)
-    schedule = {r["game_id"]: r for r in source.schedules() if r["season"] == season}
-    placeholder = {
-        k: Franchise(key=k, city="City", nickname="Team", abbr=k[:3]) for k in FRANCHISES
-    }
-
-    def game_of(
-        gid: str, raw: list[transform.Row]
-    ) -> tuple[CatalogGame, list[transform.Row], list[RosterEntry]]:
-        game = transform.catalog_game(schedule[gid])
-        mine = ingest.game_roster(
-            game, roster_rows, ingest.appearing(capture.source_rows(raw, gid))
-        )
-        return game, raw, ingest.unsaved_roster(season, mine)
-
-    games = (game_of(gid, raw) for gid, raw in sorted(rows_by_game.items()) if gid in schedule)
-    report = run_audit(games, placeholder, styles)
+    s = read_season(season)
+    games = (game_of(s, gid) for gid in sorted(s.rows_by_game) if gid in s.schedule)
+    report = run_audit(games, PLACEHOLDER_TEAMS, s.styles)
     pct = 100 * report.built / max(1, report.total)
     typer.echo(
         f"{season}: {report.built}/{report.total} games fit method v{build.VERSION} ({pct:.0f}%)"
@@ -322,6 +304,76 @@ def audit(
         typer.echo(f"    {game_id}  {error}")
     for line in downs_report(report.downs):
         typer.echo(line)
+    warn_stale()
+
+
+# Every franchise under a placeholder name, for building games in memory.
+PLACEHOLDER_TEAMS = {
+    k: Franchise(key=k, city="City", nickname="Team", abbr=k[:3]) for k in FRANCHISES
+}
+
+
+@dataclass
+class Season:
+    """A season's source, read once: its rows by game, tendencies, rosters and schedule."""
+
+    season: int
+    rows_by_game: dict[str, list[transform.Row]]
+    styles: dict[str, tendencies.Counts]
+    roster_rows: list[transform.Row]
+    schedule: dict[str, transform.Row]
+
+
+def game_of(s: Season, gid: str) -> tuple[CatalogGame, list[transform.Row], list[RosterEntry]]:
+    """A game as the audit takes it: the game, its raw rows, its roster."""
+    raw = s.rows_by_game[gid]
+    game = transform.catalog_game(s.schedule[gid])
+    appearing = ingest.appearing(capture.source_rows(raw, gid))
+    mine = ingest.game_roster(game, s.roster_rows, appearing)
+    return game, raw, ingest.unsaved_roster(s.season, mine)
+
+
+def read_season(season: int) -> Season:
+    from fb.nfl import source
+
+    rows = source.season_rows(season)
+    rows_by_game: dict[str, list[transform.Row]] = {}
+    for r in rows:
+        rows_by_game.setdefault(r["game_id"], []).append(r)
+    return Season(
+        season,
+        rows_by_game,
+        tendencies.measure(capture.clean_row(r) for r in rows),
+        source.roster(season),
+        {r["game_id"]: r for r in source.schedules() if r["season"] == season},
+    )
+
+
+@app.command()
+def sample(
+    season: Annotated[int, typer.Option("--season", "-s", help="The season to sample.")],
+    out: Annotated[Path, typer.Option("--out", "-o", help="The file to write, outside the repo.")],
+    games: Annotated[int, typer.Option("--games", "-g", help="How many games.")] = 24,
+    seed: Annotated[int, typer.Option("--seed", help="Which games.")] = 7,
+) -> None:
+    """Complete a seeded sample of a season's downs (in memory) and write them,
+    a call a line, for the web's sweep (`node web/scripts/sweep.ts <file>`)."""
+    from fb.nfl import sample as sampling
+    from fb.nfl.audit import plan
+
+    where = out.resolve()
+    if where.is_relative_to(SERVER_DIR.parent.resolve()):
+        raise SystemExit(f"{out} is inside the repo: a sample is never committed")
+    s = read_season(season)
+    picked = sampling.pick((g for g in s.rows_by_game if g in s.schedule), games, seed)
+    written = []
+    for i, gid in enumerate(picked):
+        game, raw, roster = game_of(s, gid)
+        _, plans, _ = plan(game, capture.source_rows(raw, gid), roster, PLACEHOLDER_TEAMS, s.styles)
+        written.append(sampling.lines(i, plans))
+        typer.echo(f"game {i + 1}/{len(picked)}: {len(plans)} downs", err=True)
+    where.write_text(sampling.joined(written))
+    typer.echo(f"{sum(map(len, written))} downs of {len(picked)} games to {where}")
     warn_stale()
 
 

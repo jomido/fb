@@ -95,21 +95,31 @@ export const drawRing = (level: RingLevel, frame: number): Ring => {
 export const HALO = ramp('flame', 4);
 
 /**
- * A halo for a drawing: one pixel larger on every side, HALO wherever the drawing is clear
- * but touches it (edge to edge), clear elsewhere. Put it one pixel up and left of the
- * drawing, under it.
+ * A halo for a drawing: `width` pixels (1) larger on every side, `colour` (HALO) wherever the
+ * drawing is clear but within `width` steps of it (edge to edge), clear elsewhere. Put it
+ * `width` pixels up and left of the drawing, under it.
  */
-export const haloOf = (p: Pixmap): Pixmap => {
-  const [w, h] = [p.width + 2, p.height + 2];
-  const solid = (x: number, y: number): boolean =>
-    x >= 0 && y >= 0 && x < p.width && y < p.height && p.pixels[y * p.width + x] !== null;
-  const pixels: (number | null)[] = [];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const [sx, sy] = [x - 1, y - 1];
-      const touches =
-        solid(sx - 1, sy) || solid(sx + 1, sy) || solid(sx, sy - 1) || solid(sx, sy + 1);
-      pixels.push(!solid(sx, sy) && touches ? HALO : null);
-    }
-  return { width: w, height: h, pixels };
+export const haloOf = (p: Pixmap, colour: number = HALO, width = 1): Pixmap => {
+  const [w, h] = [p.width + 2 * width, p.height + 2 * width];
+  // Steps from the drawing, edge to edge: 0 on it, growing one ring at a time.
+  const near = Array.from({ length: w * h }, (_, i) => {
+    const [sx, sy] = [(i % w) - width, Math.floor(i / w) - width];
+    const on = sx >= 0 && sy >= 0 && sx < p.width && sy < p.height;
+    return on && p.pixels[sy * p.width + sx] !== null ? 0 : Infinity;
+  });
+  for (let step = 1; step <= width; step++) {
+    const was = [...near];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (was[y * w + x] !== Infinity) continue;
+        const touches = [
+          [x - 1, y],
+          [x + 1, y],
+          [x, y - 1],
+          [x, y + 1],
+        ].some(([a, b]) => a! >= 0 && b! >= 0 && a! < w && b! < h && was[b! * w + a!] === step - 1);
+        if (touches) near[y * w + x] = step;
+      }
+  }
+  return { width: w, height: h, pixels: near.map((d) => (d > 0 && d <= width ? colour : null)) };
 };

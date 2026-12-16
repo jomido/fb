@@ -83,4 +83,16 @@ describe('haloOf', () => {
     expect(at(1, 1)).toBeNull();
     expect(h.pixels.filter((p) => p === HALO)).toHaveLength(4);
   });
+
+  it('rings it wider in a colour of its own: two steps out, edge to edge', () => {
+    const dot = { width: 1, height: 1, pixels: [1] };
+    const h = haloOf(dot, 7, 2);
+    expect([h.width, h.height]).toEqual([5, 5]);
+    const at = (x: number, y: number) => h.pixels[y * 5 + x];
+    expect(at(2, 2)).toBeNull();
+    expect([at(2, 0), at(1, 1), at(2, 1), at(0, 2), at(4, 2)]).toEqual([7, 7, 7, 7, 7]);
+    expect(at(0, 0)).toBeNull();
+    // A diamond: four one step out, eight two steps out.
+    expect(h.pixels.filter((p) => p === 7)).toHaveLength(12);
+  });
 });

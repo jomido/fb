@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { FACINGS } from '../players/body';
+import { rgba } from '../gfx/frame';
+import { ramp } from '../gfx/palette';
 import { kitFor } from '../players/kit';
 import { TEAM_COLOURS } from '../teams/colours';
 import { beatOf } from './call';
@@ -40,6 +42,21 @@ describe('a down as seen', () => {
     const loose = s.ball.findIndex((b) => b.holder === null);
     expect(right.frameAt(16, held).halo).not.toBeNull();
     if (loose >= 0) expect(right.frameAt(16, loose).halo).toBeNull();
+  });
+
+  it('outlines and dots the men it is told to, at every level, and nobody else', () => {
+    const t = (right.strip.snap ?? 0) + 30;
+    const colour = ramp('plum', 4);
+    const count = (pixels: Uint32Array) => pixels.filter((p) => p === rgba(colour)).length;
+    for (const zoom of ZOOMS) {
+      const plain = Uint32Array.from(right.frameAt(zoom, t).pixels);
+      const one = new Map([['QB', colour]]);
+      const outlined = count(right.frameAt(zoom, t, { outline: one }).pixels);
+      const dotted = count(right.frameAt(zoom, t, { dot: one }).pixels);
+      expect(outlined, `outline at ${zoom}`).toBeGreaterThan(count(plain) + 8);
+      expect(dotted, `dot at ${zoom}`).toBeGreaterThan(count(plain));
+      expect(right.frameAt(zoom, t).pixels).toEqual(plain);
+    }
   });
 
   it('turns a down going left half round: the same down through the middle of the frame', () => {
