@@ -1694,6 +1694,18 @@
             "title": "Formation",
             "type": "string"
           },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pattern"
+          },
           "personnel": {
             "title": "Personnel",
             "type": "string"

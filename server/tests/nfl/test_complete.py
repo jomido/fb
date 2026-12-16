@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from fb.nfl import calls
 from fb.nfl.call import (
     Attempt,
     BeatKind,
@@ -481,7 +482,7 @@ def test_a_deep_ball_flies_as_fast_as_the_receiver_can_get_under_it() -> None:
     def pace(t: float, x: int = 40) -> tuple[str, float | None]:
         deep = [beat("throw", t=t, who=["z"], at=Spot(x=x, lane="left")), PASS.beats[1],
                 beat("tackle", who=["cb1"], at=Spot(x=x + 4, lane="left"))]  # fmt: skip
-        call = done(PASS.model_copy(update={"beats": deep}))
+        call = done(PASS.model_copy(update={"beats": deep, "route": "GO"}))
         assert not problems(call)
         throw = next(b for b in call.beats if isinstance(b, Throw))
         return throw.flight, throw.pace
@@ -807,7 +808,7 @@ def test_a_rusher_who_tackles_after_a_catch_drops_and_another_rushes_for_him(see
 
 def test_a_tackler_too_far_to_make_it_is_left_and_noted() -> None:
     # The far end, across the field from a catch at the sideline: no drop gets him there.
-    out = complete(quick_catch("de1", 2.9, rushers=4), Styles(), "d")
+    out = complete(quick_catch("de1", 2.9, rushers=4), Styles(), "a")
     assert any("the record has it over" in n for n in out.notes)
 
 
@@ -1216,3 +1217,24 @@ def test_a_long_snap_bobbled_is_gathered_in_then_punted_later() -> None:
     assert isinstance(bobble, Bobble) and bobble.by == "P" and isinstance(punt, Punt)
     assert bobble.gathered > bobble.t and punt.t >= bobble.gathered + 0.9 - 0.01
     assert punt.t >= next(b for b in plain.beats if isinstance(b, Punt)).t
+
+
+def test_the_receivers_run_a_pattern_round_the_targets_charted_route() -> None:
+    dig = partial(
+        beat("throw", t=2.0, who=["z"], at=Spot(x=11, lane="middle")),
+        beat("catch", who=["z"]),
+        beat("tackle", who=["lb1"], at=Spot(x=13, lane="middle")),
+        players=ALL_22, dropback=True, route="IN/DIG",
+    )  # fmt: skip
+    for seed in ("a", "b", "c", "d"):
+        out = complete(dig, Styles(), seed)
+        call = out.call
+        assert not any("can't reach" in n for n in out.notes), out.notes
+        assert call.offense.pattern is not None
+        pattern = calls.PATTERNS[call.offense.pattern]
+        assert "IN/DIG" in pattern.near + pattern.far
+        target = next(b for b in call.beats if isinstance(b, Throw)).to
+        z = next(a for a in call.offense.players if a.slot == target)
+        assert abs(z.at[1]) >= 6.0  # tightened, never inside his minimum split
+        others = [a.slot for a in call.offense.players if a.pos == "WR" and a.slot != target]
+        assert others and all(call.assignments[s].kind == "route" for s in others)

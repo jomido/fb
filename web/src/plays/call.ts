@@ -332,6 +332,8 @@ export type PlayCall = {
     readonly personnel: string;
     readonly formation: string;
     readonly players: readonly Alignment[];
+    /** The routes the receivers run together on a pass. */
+    readonly pattern?: string | null;
   };
   readonly defense: {
     readonly personnel: string;

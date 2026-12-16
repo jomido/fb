@@ -17,9 +17,9 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestone 2 is under way: the defense's calls are done (`calls.py`, see
-   the log). Next: offense concepts in the same table, route patterns, the
-   fake. Settle the likely events' shape with Jon before building it.
+3. Milestone 2 is under way: coverages and pass patterns are done
+   (`calls.py`, see the log). Next: the fake, the RPO's read, the screen's
+   release; then power, counter and draw. Settle the likely events' shape with Jon before building it.
 
 ## What is wrong, and why
 
@@ -375,7 +375,7 @@ Before the movement work, because each man's job comes from it.
 - [x] Fills weigh habit by fit; charted calls stay facts
 - [x] Coverages differ where it shows: how many deep, how deep, who blitzes;
       runs get a real coverage too
-- [ ] Route patterns replace random routes, built round the target's charted
+- [x] Route patterns replace random routes, built round the target's charted
       route where the record has one
 - [ ] The fake on play action, the RPO's read, the screen's release. Reuse
       `handoff` and `takeHandoff`; a pose for keeping the ball if it needs one
@@ -480,6 +480,21 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2, pass patterns. `calls.py` now holds the 13
+  charted routes as shapes (`SHAPES`) and eight patterns built from them
+  (quick, stick, smash, mesh, flood, dagger, verticals, post wheel), each
+  routes by side, outside in. A pass takes a pattern with the target's
+  charted route where he lines up (else anywhere, else one as deep as the
+  ball went); the others run it, and the target runs his route's stem and
+  break to the record's catch. The record never says where receivers line
+  up, so a wide target's split is tightened (never under 6 yd) to start
+  where the ball finds him halfway along his break; without that, digs to
+  the middle from 16 yd wide could not be reached in time. `offense.pattern`
+  is new on the PlayCall (both sides, the lab shows it). Sample: R3 1,550 to
+  1,499, R10 1,126 to 1,108, R1 303 to 320 (out routes take men toward the
+  sideline), notes 95 to 93. A target who can't reach the catch: 12 throws, mostly
+  bombs of 36 yd and more thrown early (26 before the split was tightened).
 
 - 2026-12-16: milestone 2, the defense. `server/src/fb/nfl/calls.py` is the
   table: each coverage's shell (high safeties, corner depth), its deep zones

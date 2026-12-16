@@ -59,3 +59,29 @@ def test_rushers_stay_inside_the_coverage_range() -> None:
     assert calls.rushers("cover 0", 4) == 6
     assert calls.rushers("prevent", 5) == 4
     assert calls.rushers("cover 3", 5) == 5
+
+
+def test_a_pattern_holds_the_targets_charted_route_where_he_lines_up() -> None:
+    rng = random.Random(1)
+    for _ in range(20):
+        assert calls.route_of(calls.pattern(rng, "SHALLOW CROSS/DRAG", 1, 4.0), True, 1) == (
+            "SHALLOW CROSS/DRAG"
+        )
+        deep = calls.pattern(rng, None, 0, 30.0)
+        assert calls.PATTERNS[deep].deep
+    # A man past the end of a side's list runs its last route.
+    assert calls.route_of("verticals", False, 5) == "GO"
+
+
+def test_a_route_breaks_toward_his_sideline_or_away_from_it() -> None:
+    assert calls.shape("QUICK OUT", 1) == [(5.0, 0.0), (4.5, 5.0)]
+    assert calls.shape("QUICK OUT", -1) == [(5.0, 0.0), (4.5, -5.0)]
+    assert calls.shape("IN/DIG", -1)[-1][1] > 0  # on the left, in is to the right
+
+
+def test_the_targets_route_runs_its_stem_then_breaks_to_the_catch() -> None:
+    assert calls.target_path("IN/DIG", (12.0, 8.0)) == [(12.5, 0.0)]  # up, then across
+    assert calls.target_path("SLANT", (6.0, 5.0)) == [(1.5, 0.0)]  # a step, then in
+    assert calls.target_path("HITCH/CURL", (6.0, 0.0)) == [(7.5, 0.0)]  # past it, back
+    assert calls.target_path("SCREEN", (-3.0, 2.0)) == []
+    assert calls.target_path(None, (10.0, 4.0)) == [(6.0, 0.0)]

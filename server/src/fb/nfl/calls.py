@@ -18,7 +18,14 @@ A coverage (`COVERAGES`) says
     incompletion tight man. A charted coverage is a fact and is kept, however
     it fits.
 
-The shells are football's usual numbers; complete.py places the men.
+A pass pattern (`PATTERNS`) is the routes the receivers run together, by
+side (the target's, or the strong side, and the other) and outside in. Its
+routes are the charted ones (`SHAPES`, as the record names them). A fill
+takes a pattern that holds the target's charted route where he lines up, else
+one that suits how deep the ball went (`pattern`); the target runs his own
+route to the catch (`target_path`).
+
+The shells and shapes are football's usual numbers; complete.py places the men.
 """
 
 import random
@@ -26,7 +33,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from fb.nfl.call import PartialCall
+from fb.nfl.call import PartialCall, Point
 
 Role = Literal["CB strong", "CB weak", "FS", "SS", "NB"]
 Side = Literal["strong", "weak", "middle"]
@@ -220,3 +227,101 @@ def rushers(label: str, habit: int) -> int:
     """How many rush: the habit's number, inside the coverage's range."""
     lo, hi = shell(label).rush or (habit, habit)
     return max(lo, min(hi, habit))
+
+
+# Each route as the receiver runs it when the ball is not his: points in yards from
+# where he lined up, downfield and toward his own sideline (negative: inside).
+SHAPES: dict[str, tuple[Point, ...]] = {
+    "GO": ((24.0, 0.5),),
+    "POST": ((11.0, 0.0), (20.0, -6.0)),
+    "CORNER": ((10.0, 0.0), (17.0, 6.0)),
+    "IN/DIG": ((12.0, 0.0), (12.0, -9.0)),
+    "DEEP OUT": ((12.0, 0.0), (11.5, 7.0)),
+    "QUICK OUT": ((5.0, 0.0), (4.5, 5.0)),
+    "HITCH/CURL": ((7.0, 0.0), (5.5, -0.5)),
+    "SLANT": ((1.5, 0.0), (7.0, -5.0)),
+    "SHALLOW CROSS/DRAG": ((2.0, 0.0), (4.0, -14.0)),
+    "SCREEN": ((-1.0, 1.5),),
+    "SWING": ((-1.0, 3.0), (0.0, 7.0)),
+    "WHEEL": ((0.5, 4.0), (4.0, 8.0), (18.0, 8.0)),
+    "TEXAS/ANGLE": ((2.0, 3.0), (6.0, -3.0)),
+}
+
+
+@dataclass(frozen=True)
+class Pattern:
+    """Routes outside in: on the near side (the target's) and the far side. A man past
+    the end of a side's list runs its last route."""
+
+    near: tuple[str, ...]
+    far: tuple[str, ...]
+    deep: bool  # it attacks past 15 yd
+
+
+PATTERNS: dict[str, Pattern] = {
+    "quick": Pattern(("SLANT", "QUICK OUT", "QUICK OUT"), ("HITCH/CURL", "SLANT"), False),
+    "stick": Pattern(("GO", "HITCH/CURL", "QUICK OUT"), ("SLANT", "SLANT"), False),
+    "smash": Pattern(("HITCH/CURL", "CORNER", "QUICK OUT"), ("HITCH/CURL", "SLANT"), False),
+    "mesh": Pattern(
+        ("CORNER", "SHALLOW CROSS/DRAG", "IN/DIG"), ("IN/DIG", "SHALLOW CROSS/DRAG"), False
+    ),
+    "flood": Pattern(("GO", "DEEP OUT", "QUICK OUT"), ("POST", "SHALLOW CROSS/DRAG"), True),
+    "dagger": Pattern(("IN/DIG", "GO", "SHALLOW CROSS/DRAG"), ("HITCH/CURL", "SLANT"), True),
+    "verticals": Pattern(("GO", "GO", "GO"), ("GO", "GO"), True),
+    "post wheel": Pattern(("POST", "WHEEL", "QUICK OUT"), ("IN/DIG", "HITCH/CURL"), True),
+}
+
+
+def pattern(rng: random.Random, route: str | None, at: int, air: float | None) -> str:
+    """A pattern for a pass: one with the target's charted `route` where he lines up (`at`
+    outside in on his side), else one with it anywhere, else one as deep as the ball went
+    (`air`; None for a sack or a scramble: any)."""
+    names = sorted(PATTERNS)
+    there = [n for n in names if route and _at(PATTERNS[n].near, at) == route]
+    anywhere = [n for n in names if route and route in PATTERNS[n].near + PATTERNS[n].far]
+    deep = air is not None and air >= DEEP_CATCH
+    by_air = [n for n in names if air is None or PATTERNS[n].deep == deep]
+    return rng.choice(there or anywhere or by_air)
+
+
+def _at(routes: tuple[str, ...], i: int) -> str:
+    return routes[min(i, len(routes) - 1)]
+
+
+def route_of(name: str, near: bool, i: int) -> str:
+    """The route a pattern gives the `i`th man outside in on the near or far side."""
+    p = PATTERNS[name]
+    return _at(p.near if near else p.far, i)
+
+
+def shape(route: str, out: float) -> list[Point]:
+    """A route's points from where he lined up; `out` is +1 or -1, toward his sideline."""
+    return [(x, y * out) for x, y in SHAPES.get(route, SHAPES["HITCH/CURL"])]
+
+
+def target_path(route: str | None, catch: Point) -> list[Point]:
+    """The target's route as the ball finds him: its points before the catch, from where
+    he lined up (`catch` is the catch, from there too). Its stem and break are the
+    route's; where it ends is the record's."""
+    dx, dy = catch
+    stem = max(0.0, dx)
+    match route:
+        case "QUICK OUT" | "DEEP OUT" | "IN/DIG":  # up to the depth, then across
+            path = [(stem + 0.5, 0.0)]
+        case "SLANT" | "SHALLOW CROSS/DRAG":  # a step or two, then in
+            path = [(min(1.5, stem), 0.0)]
+        case "HITCH/CURL":  # past it, then back to it
+            path = [(stem + 1.5, dy * 0.3)]
+        case "GO":
+            path = [(stem * 0.5, dy * 0.3)]
+        case "POST" | "CORNER":  # a stem, then the angle
+            path = [(max(stem * 0.4, min(stem - 8.0, 12.0)), 0.0)]
+        case "TEXAS/ANGLE":
+            path = [(min(2.0, stem * 0.5 + 1.0), -dy * 0.4)]
+        case "WHEEL" if dx > 6:
+            path = [(0.5, dy * 0.6), (min(4.0, dx * 0.3), dy)]
+        case "SCREEN" | "SWING" | "WHEEL":
+            path = []
+        case _:  # nobody charted it: a stem toward the catch
+            path = [(stem * 0.6, 0.0)]
+    return [q for q in path if abs(q[0]) + abs(q[1]) > 0.5]

@@ -21,7 +21,7 @@ import itertools
 import math
 import random
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from fb.nfl import calls, evidence, tendencies
 from fb.nfl.call import ENDS as call_ends
@@ -565,6 +565,35 @@ def pair_up(
     return out
 
 
+MIN_SPLIT = 6.0  # a wide receiver lines up at least this far from the ball
+SPLIT_GAP = 1.5  # and this far from anyone else on the line
+
+
+def split_for(
+    spots: list[Spot],
+    people: Mapping[str, str],
+    target: list[str],
+    route: str,
+    band: tuple[float, float],
+) -> list[Spot]:
+    """A wide target's split, tightened so the ball finds him halfway along his route's
+    break, in the catch's `band` (y): never wider than he was, never under MIN_SPLIT,
+    clear of the others."""
+    slot = next((sl for sl, person in people.items() if person in target), None)
+    mine = next((sp for sp in spots if sp.slot == slot), None)
+    if mine is None or mine.pos != "WR":
+        return spots
+    out = 1.0 if mine.at[1] >= 0 else -1.0
+    lateral = calls.SHAPES[route][-1][1] * out * 0.5
+    want = clamp(mine.at[1] + lateral, *band) - lateral
+    y = out * max(min(out * want, out * mine.at[1]), MIN_SPLIT)
+    others = [sp.at[1] for sp in spots if sp.slot != slot]
+    while any(abs(y - o) < SPLIT_GAP for o in others) and out * y < out * mine.at[1]:
+        y += out * 0.5
+    moved = replace(mine, at=(mine.at[0], y))
+    return [moved if sp.slot == slot else sp for sp in spots]
+
+
 def build_of(weight: int | None, pos: str) -> BuildName:
     if weight is None:
         return (
@@ -715,7 +744,13 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     if handoff:
         wants_o |= dict.fromkeys(handoff.who, (-6.0, 0.0))
     if throw:
-        wants_o |= dict.fromkeys(throw.who, (0.0, side * 10.0 if lane != "middle" else 4.0))
+        # The target lines up where his route starts: across from the catch by half its
+        # break (the ball finds him halfway along it).
+        want_y = side * 10.0 if lane != "middle" else 4.0
+        if p.route in calls.SHAPES and lane in ("left", "right") and not invented:
+            lo, hi = lane_band(lane, hash_)
+            want_y = (lo + hi) / 2 - calls.SHAPES[p.route][-1][1] * side * 0.5
+        wants_o |= dict.fromkeys(throw.who, (0.0, want_y))
     end_x = end.at.x if end and end.at and end.at.x is not None else 3.0
     for b in (end, pick_off, defended, sack):
         if b is None:
@@ -806,6 +841,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     shell = calls.shell(coverage_label)
     spots_d = defense(dl, lb, db, spots_o, strong, shell.high, shell.corners)
     people_o = place(spots_o, [(x.person, x.pos) for x in off_people], wants_o)
+    if throw and p.route in calls.SHAPES and not invented:
+        spots_o = split_for(spots_o, people_o, throw.who, p.route, lane_band(lane, hash_))
 
     people_d = place(spots_d, [(x.person, x.pos) for x in def_people], wants_d)
     people = people_o | people_d
@@ -1351,14 +1388,34 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         for s in line + backs:
             jobs[s] = Protect(on=pairs.get(s))
 
-    def routes(skip: set[str]) -> None:
-        for s in receivers_o + backs_o:
-            if s in skip or s in jobs:
-                continue
-            depth = rng.choice((3.0, 6.0, 10.0, 14.0, 18.0))
-            turn = rng.choice((0.0, -2.5, 2.5))
-            path = [(depth, 0.0)] + ([(depth - 1.0, turn)] if turn else [])
-            jobs[s] = Route(path=path)
+    pattern_name: str | None = None
+
+    def outside_in(way: int) -> list[str]:
+        """The receivers on one side of the ball (+1 the offense's right), outside in."""
+        mine = [r for r in receivers_o if (1 if at_of[r][1] >= 0 else -1) == way]
+        return sorted(mine, key=lambda r: -abs(at_of[r][1]))
+
+    def routes(skip: set[str], near: int = 0, name: str | None = None) -> None:
+        """Everyone free to go out runs the pattern (`name`, else any): the `near` side (the
+        target's, else the strong side) its near routes, outside in."""
+        nonlocal pattern_name
+        pattern_name = name or calls.pattern(rng, None, 0, None)
+        near = near or strong
+        edge = HALF_WIDTH - 1.0
+        for way in (near, -near):
+            for i, s in enumerate(outside_in(way)):
+                if s in skip or s in jobs:
+                    continue
+                a = at_of[s]
+                route = calls.route_of(pattern_name, way == near, i)
+                path = [
+                    (x, clamp(a[1] + y, -edge - hash_, edge - hash_) - a[1])
+                    for x, y in calls.shape(route, way)
+                ]
+                jobs[s] = Route(path=[r2(q) for q in path])
+        for s in backs_o:
+            if s not in skip and s not in jobs:
+                jobs[s] = Route(path=calls.shape("SWING", 1 if at_of[s][1] >= 0 else -1))
 
     def qb_drop(throw_t: float | None) -> Drop:
         quick = throw_t is not None and throw_t < 1.6
@@ -1625,10 +1682,16 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 return t + dist(pass_from, c) / pace
 
             a = at_of[target]
+            t_way = 1 if a[1] >= 0 else -1
+            t_at = outside_in(t_way).index(target) if target in receivers_o else 0
+            charted = p.route if not invented else None
+            pattern_name = calls.pattern(rng, charted, t_at, air)
+            t_route = charted or (
+                calls.route_of(pattern_name, True, t_at) if target in receivers_o else None
+            )
 
             def route_for(c: Point) -> tuple[list[Point], float]:
-                stem = max(0.0, (c[0] - a[0]) * 0.6)
-                path = [(stem, 0.0)] if stem > 0.5 else []
+                path = calls.target_path(t_route, (c[0] - a[0], c[1] - a[1]))
                 points = [a, *[(a[0] + q[0], a[1] + q[1]) for q in path], c]
                 return path, path_length(points)
 
@@ -1671,7 +1734,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 e = throw_t - ROLL_WIND - dist(drop.set, drop.out) / ROLL_PACE
                 if e - drop.t >= 0.2 and reach(pressed.by, drop.set, CLOSE) + ESCAPE_BOUT <= e:
                     feats.append(Moment(kind="escape", by=qb_slot))
-            routes({target})
+            routes({target}, t_way, pattern_name)
             picked = pick_off is not None and not invented
             caught = _beat(p, "catch") is not None and not invented
             if picked:
@@ -1754,7 +1817,9 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         id=p.id,
         title=title(p, concept),
         situation=Situation(down=down, distance=distance, yardline=yardline, hash=hash_),
-        offense=Offense(personnel=personnel, formation=formation, players=o_align),
+        offense=Offense(
+            personnel=personnel, formation=formation, players=o_align, pattern=pattern_name
+        ),
         defense=Defense(
             personnel={4: "base", 5: "nickel", 6: "dime"}.get(db, f"{db} DB"),
             front=f"{dl}-{lb}",

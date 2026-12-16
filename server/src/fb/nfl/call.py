@@ -470,6 +470,7 @@ class Offense(BaseModel):
     personnel: str
     formation: str
     players: list[Alignment]
+    pattern: str | None = None  # the routes the receivers run together on a pass
 
 
 class Defense(BaseModel):

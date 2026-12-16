@@ -210,6 +210,7 @@ const summary = (c: PlayCall, notes: readonly string[]): HTMLElement => {
   row('offense', [
     mark(`${c.offense.personnel} personnel`, 'offense.personnel'),
     mark(c.offense.formation, 'offense.formation'),
+    ...(c.offense.pattern ? [mark(c.offense.pattern, 'offense.pattern')] : []),
     mark('players', 'offense.players'),
   ]);
   row('defense', [

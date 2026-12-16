@@ -930,6 +930,11 @@ export interface components {
         Offense: {
             /** Formation */
             formation: string;
+            /**
+             * Pattern
+             * @default null
+             */
+            pattern: string | null;
             /** Personnel */
             personnel: string;
             /** Players */
