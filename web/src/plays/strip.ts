@@ -154,14 +154,14 @@ const BUSY = new Set([
  * Each player's longest stretch standing idle (still, and not busy) while the ball is live,
  * in ticks: the story of every player goes on until the whistle, so this stays short.
  */
-export const idleStretches = (strip: ActionStrip): Map<string, number> => {
+export const idleStretches = (strip: ActionStrip, until = strip.whistle): Map<string, number> => {
   const out = new Map<string, number>();
   if (strip.snap === null) return out;
   for (const t of strip.tracks) {
     if (t.actor.kind !== 'player') continue;
     let run = 0;
     let longest = 0;
-    for (let i = strip.snap + 1; i < strip.whistle; i++) {
+    for (let i = strip.snap + 1; i < until; i++) {
       const [a, b] = [t.poses[i - 1]!, t.poses[i]!];
       const still = Math.hypot(b.x - a.x, b.y - a.y) * HZ < 0.3 && !BUSY.has(b.state);
       run = still ? run + 1 : 0;

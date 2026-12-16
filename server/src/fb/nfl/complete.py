@@ -176,6 +176,10 @@ HASH = evidence.HASH
 # The record's length is two feed stamps, snap and whistle, good to about this: a down drawn
 # within it of the record's time keeps to the record, and is not noted.
 ON_TIME = 0.5
+HOLD_MIN = 0.25  # seconds to spare at least, for a tackle to hold him up...
+HOLD_MAX = 1.0  # ...held up and driven no longer than this...
+PILE_MAX = 1.5  # ...the pile then lies down to the whistle no longer than this
+HOLD_FREE = (0.3, 0.7)  # held up this long when the record has no time
 # choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
 # after a dead foul, after an incomplete pass lands, after a spike lands.
 HZ = 60
@@ -375,6 +379,8 @@ def length(call: PlayCall) -> float:
         a, b = (qb_set[0] + 0.6, qb_set[1]), (qb_set[0] + 2, qb_set[1] + 0.4)
         lands = ticks(end.t) + SPIKE_RELEASE + flight_ticks(LOOSE_SPEED, a, b)
         return (lands + WHISTLE_AFTER_LANDING) / HZ
+    if isinstance(end, Tackle) and end.whistle is not None:
+        return ticks(end.whistle) / HZ
     return (ticks(getattr(end, "t", 0.0)) + WHISTLE_AFTER.get(end.kind, 12)) / HZ
 
 
@@ -671,10 +677,14 @@ def _counts(people: list[str | None]) -> dict[str, int]:
     return out
 
 
-def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = None) -> Completed:
+def complete(
+    p: PartialCall, styles: Styles, seed: str, spot: float | None = None, *, hold_up: bool = True
+) -> Completed:
     """Every gap filled, in the order a snap is decided. `spot` is where the
     ball is across the field when the record doesn't say (chained from the
-    play before, plan.py): used, but not a fact."""
+    play before, plan.py): used, but not a fact. `hold_up` off, a tackle is never
+    held up (for a down whose ending is rebuilt after the hit: a fumble, a
+    lateral, a muff, a chain)."""
     if p.chain:
         return complete_chain(p, styles, seed, spot)
     if p.snapped is not None:
@@ -701,6 +711,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     facts: list[str] = []
     feats: list[Feat] = []
     notes: list[str] = []
+    held_ok = hold_up
 
     def fact(path: str, known: object) -> None:
         if known is not None and known != []:
@@ -927,19 +938,56 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
     concept = "kneel" if kneel else "spike" if spike else (p.concept or "")
     fact("concept", p.concept)
 
-    def end_beat(kind_: str, t: float, at: Point, by: list[str], via: list[Point]) -> Beat:
+    def end_beat(
+        kind_: str, t: float, at: Point, by: list[str], via: list[Point],
+        held: tuple[float, float | None] | None = None,
+    ) -> Beat:  # fmt: skip
         via_ = [r2(v) for v in via] or None
         if kind_ == "touchdown":
             return Touchdown(t=round(t, 2), at=r2(at), via=via_)
         if kind_ == "outOfBounds":
             return OutOfBounds(t=round(t, 2), at=r2(at), via=via_)
+        if held is not None:  # met at t, held up and driven, down, the pile till the whistle
+            down_t, whistle = held
+            if down_t <= t:  # down as he is met
+                return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_, whistle=whistle)
+            return Tackle(
+                t=round(down_t, 2), by=by, at=r2(at), via=via_, contact=round(t, 2),
+                whistle=None if whistle is None else round(whistle, 2),
+            )  # fmt: skip
         return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_)
+
+    def held_up(
+        start_t: float, t: float, natural: float, by: list[str],
+        ready: Callable[[str], float], timed_: bool,
+    ) -> tuple[float, tuple[float, float | None]] | None:  # fmt: skip
+        """Time to spare on a tackle, spent as it is on a field: he runs at his own pace to
+        the first man (`natural`, or when that man can be there), is held up and driven
+        while the others join (up to HOLD_MAX), goes down, and the pile lies till the
+        whistle (up to PILE_MAX). What is left over goes back into the run, before the hit.
+        The hit's moment and (down, whistle), or None with no time to hold him up."""
+        meet = max(natural, ready(by[0])) if by else natural
+        if not timed_:  # no record of the time: a short hold, the whistle as usual
+            hold = rng.uniform(*HOLD_FREE)
+            down_t = max([meet + hold, *(ready(s) for s in by[1:])])
+            return meet, (down_t, None)
+        spare = t - meet  # t: the record's down, the whistle WHISTLE_AFTER_TACKLE after it
+        if spare < HOLD_MIN:
+            return None
+        hold = min(spare, HOLD_MAX)
+        pile = min(spare - hold, PILE_MAX)
+        meet = t - hold - pile  # the rest is run before the hit
+        down_t = max([meet + hold, *(ready(s) for s in by[1:])])
+        if down_t > t:  # a man joining comes too late for the hold: none
+            return None
+        return meet, (down_t, t + whistle_after("tackle"))
 
     def finish(
         carrier: str, start: Point, start_t: float, x: float, y: float, kind_: str,
-        known: list[str], via: list[Point], defenders: list[str],
+        known: list[str], via: list[Point], defenders: list[str], hold: bool = True,
     ) -> Beat:  # fmt: skip
-        """The carrier's run from `start` to the end spot, timed for whoever must get there."""
+        """The carrier's run from `start` to the end spot, timed for whoever must get there;
+        a tackle's time to spare spent holding him up (`hold`), then the pile."""
         at: Point = (x, y)
         run = path_length([start, *via, at])
         t = start_t + run / (speed_of[carrier] * CARRY)
@@ -992,36 +1040,54 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 )
         else:
             t *= rng.uniform(1.0, 1.12)
-        # Time to spare (the record's length, or a tackler still coming): he cuts and
-        # weaves at a runner's pace, woven into his last stretch, and never crawls; but a
-        # sneak is a push into the pile, slow as it takes.
-        pace = speed_of[carrier] * CARRY * WEAVE_PACE
-        spare = (t - start_t) * pace - run
-        if spare > max(1.5, run * 0.15) and concept != "sneak":
-            lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
-            last = via[-1] if via else start
-            via = [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
-        chaser = by[0] if kind_ == "tackle" and by else None
-        if chaser and run >= CHASE_RUN and t - start_t >= CHASE_BURST + 1.0:
-            # A chase-down (a feat): the carrier got past the tackler, who is quick enough to
-            # keep with him and closes the last of it flat out (choreo.ts trails him first).
-            # A run-down breakaway never bursts himself: no one could close on that.
+
+        def woven(t_: float) -> list[Point]:
+            """Time to spare (the record's length, or a tackler still coming): he cuts and
+            weaves at a runner's pace, woven into his last stretch, and never crawls; but
+            a sneak is a push into the pile, slow as it takes."""
+            pace = speed_of[carrier] * CARRY * WEAVE_PACE
+            spare = (t_ - start_t) * pace - run
+            if spare > max(1.5, run * 0.15) and concept != "sneak":
+                lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
+                last = via[-1] if via else start
+                return [*via, *weave(last, at, dist(last, at) + spare, lo, hi)]
+            return via
+
+        def runs_down(chaser: str | None, t_: float, path: list[Point]) -> bool:
+            """A chase-down (a feat): the carrier got past the tackler, who is quick enough to
+            keep with him and closes the last of it flat out (choreo.ts trails him first). A
+            run-down breakaway never bursts himself: no one could close on that."""
+            if not chaser or run < CHASE_RUN or t_ - start_t < CHASE_BURST + 1.0:
+                return False
             way = math.copysign(1.0, at[0] - start[0])
-            pace = path_length([start, *via, at]) / (t - start_t)  # woven, if he weaves
+            pace = path_length([start, *path, at]) / (t_ - start_t)  # woven, if he weaves
             # Passed by the carrier: he waited CHASE_BEHIND or more short of the spot.
             behind = (at[0] - posted(chaser)[0]) * way >= CHASE_BEHIND
-
             closes = (CHASE_TRAIL + pace * CHASE_BURST) / CHASE_BURST <= CHASE_MAX
-            if behind and closes and speed_of[chaser] >= pace:
-                dives = rng.random() < SHOESTRING
-                feats.append(
-                    Burst(
-                        by=chaser,
-                        start=round(t - CHASE_BURST, 2),
-                        end=round(t, 2),
-                        shoestring=dives,
-                    )
-                )
+            return behind and closes and speed_of[chaser] >= pace
+
+        chaser = by[0] if kind_ == "tackle" and by else None
+        held: tuple[float, float | None] | None = None
+        plain = woven(t)
+        if chaser and runs_down(chaser, t, plain):
+            # Run down: the time goes into the run, for him to be caught.
+            via = plain
+            dives = rng.random() < SHOESTRING
+            feats.append(
+                Burst(by=chaser, start=round(t - CHASE_BURST, 2), end=round(t, 2), shoestring=dives)
+            )
+        else:
+            # A tackle's spare time is the hit, the hold-up and the pile (held_up); not on a
+            # sneak, a push into the pile, nor when the ball comes out on the hit.
+            if kind_ == "tackle" and hold and held_ok and concept != "sneak":
+                natural = start_t + run / (speed_of[carrier] * CARRY)
+                got = held_up(start_t, t, natural, by, ready, timed_)
+                if got is not None:
+                    t, held = got
+                    if held[1] is not None and f"beats.{kind_}.t" in facts:
+                        facts.remove(f"beats.{kind_}.t")  # the record's time is the whistle's
+                        facts.append(f"beats.{kind_}.whistle")
+            via = woven(t) if held is not None else plain
         chased = any(f.by == chaser for f in feats) if chaser else False
         gain = abs(at[0] - start[0])
         if (
@@ -1040,7 +1106,7 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             lead_block(carrier, [start, *via, at], start_t, t, defenders, by)
         if kind_ == "touchdown" and run >= REACH_RUN:
             goal_line(carrier, t, defenders, ready)
-        return end_beat(kind_, t, at, by, via)
+        return end_beat(kind_, t, at, by, via, held)
 
     def goal_line(carrier: str, t: float, men: list[str], ready: Callable[[str], float]) -> None:
         """A man free to be at the goal line when the carrier gets there (not blocked, not
@@ -2447,7 +2513,7 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
             else p.length - FUMBLE_AFTER,
         }
     )
-    done = complete(plain, styles, seed, spot)
+    done = complete(plain, styles, seed, spot, hold_up=False)
     call, notes = done.call, done.notes
     hit = next(b for b in call.beats if isinstance(b, Tackle | Sack | OutOfBounds))
     rng = rng_for(f"{seed}:fumble")
@@ -2577,7 +2643,7 @@ def complete_lateral(p: PartialCall, styles: Styles, seed: str, spot: float | No
             "length": None,
         }
     )
-    done = complete(plain, styles, seed, spot)
+    done = complete(plain, styles, seed, spot, hold_up=False)
     call, notes = done.call, done.notes
     hit = next(b for b in call.beats if isinstance(b, Tackle))
     first = next(
@@ -2722,7 +2788,7 @@ def complete_muff(p: PartialCall, styles: Styles, seed: str, spot: float | None)
             "length": None,
         }
     )
-    done = complete(plain, styles, seed, spot)
+    done = complete(plain, styles, seed, spot, hold_up=False)
     call, notes = done.call, done.notes
     kicked = next(b for b in call.beats if isinstance(b, Punt))
     catch_t = (ticks(kicked.t) + flight_ticks(PUNT_SPEED, PUNT_SPOT, kicked.at)) / HZ
@@ -2885,7 +2951,7 @@ def complete_fumbled_snap(
             "length": None,
         }
     )
-    done = complete(plain, styles, seed, spot)
+    done = complete(plain, styles, seed, spot, hold_up=False)
     call, notes = done.call, done.notes
     qb = next(a for a in call.offense.players if a.slot == "QB")
     gun = qb.stance == "shotgun"
@@ -3276,7 +3342,7 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
     ahead, and a last spot behind a lateral is reached by a throwback past it. Story over
     clock: a chain longer than the record's live time is noted."""
     plain = p.model_copy(update={"chain": [], "length": None})
-    done = complete(plain, styles, seed, spot)
+    done = complete(plain, styles, seed, spot, hold_up=False)
     call, notes = done.call, done.notes
     rng = rng_for(f"{seed}:chain")
     hit = next(b for b in reversed(call.beats) if isinstance(b, Tackle | Sack))

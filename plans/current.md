@@ -17,7 +17,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestones 1 and 2 are done; the contract enforces R16. Next: milestone 3.
+3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
+   the hold-up and pile; next: forward progress (`down`), then the new pose.
 
 ## What is wrong, and why
 
@@ -88,6 +89,12 @@ and 7.
   follows is told as those two calls being played (see "The two calls").
 - **Likely events go with the call as a list** (Jon, 2026-12-16): one entry
   per event kind with its chance, such as `{kind: "pressure", p: 0.3}`.
+- **A tackle's spare time has a shape** (Jon, 2026-12-16): `at` stays where
+  the ball is spotted (the record's yardage). Three optional fields join it:
+  `contact` (when the first man takes hold; held up and driven from then to
+  `t`), `down` (where he ends up when not at `at`: driven back after his
+  furthest point, forward progress) and `whistle` (the pile lies from `t` to
+  it). All null draws as before.
 - **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
   and everything else is ours to write, so a rule should never lose to the
   clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
@@ -388,11 +395,11 @@ Before the movement work, because each man's job comes from it.
 
 ### 3. Spare time (server, with the client drawing it)
 
-- [ ] The shape, in `call.py` and `call.ts` under the same names: a tackle
+- [x] The shape, in `call.py` and `call.ts` under the same names: a tackle
       gains when contact comes and when the whistle goes; `t` stays the moment
       he is down. Settle it with Jon before building
-- [ ] `length()` and the strip's whistle agree (the contract checks this)
-- [ ] `complete.finish`: natural speed first; then the hold-up (up to about
+- [x] `length()` and the strip's whistle agree (the contract checks this)
+- [x] `complete.finish`: natural speed first; then the hold-up (up to about
       1 s); then the pile. Weaving only where there is room and a reason
 - [ ] Short catches with a long time are forward progress: held up at the
       catch, the ball spotted at his furthest point (Jon, 2026-12-15)
@@ -480,6 +487,36 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 3, the hold-up and the pile. `Tackle` has `contact`,
+  `down` and `whistle` on both sides (Jon's shape); `length` and choreo's
+  whistle read `whistle`. `complete.held_up`: he runs at his own pace to the
+  first man, is held up and driven (to HOLD_MAX 1 s) while the rest join,
+  goes down, and the pile lies (to PILE_MAX 1.5 s) till the record's
+  whistle; only what is left over is woven into the run. A chase-down keeps
+  the old timing (the time goes into the run, for him to be caught). Plain
+  downs only: `complete(hold_up=False)` for fumbles, laterals, muffs and
+  chains, whose endings are rebuilt after the hit. Choreo: his run ends at
+  the hit, he is held at `at` in a stand-in (the carry pose, still) till
+  `t`; the first tackler wraps at the hit and keeps hold (the tackle's
+  middle frame) till he goes down; a blocked first tackler is let go in time
+  for the hit. Followers' pace has a floor (FOLLOW_MIN 3 yd/s), so a carrier
+  held where he caught it no longer stops his teammates. The contract's
+  idle check stops at the down and its glued check at the hit. Sample: 1,251
+  of 2,030 tackles held up, median hold 1.0 s and pile 0.9 s (308 at the
+  pile's cap); R10 1,107 to 662, R11 907 to 508, R4 1,779 to 1,587, R3 1,514
+  to 1,354, R7 24 to 23; R6 4 to 9 (picks, where the offense tackles).
+  `down` is never set yet (forward progress is next).
+  Then the pile itself (Jon: "There is no pile. Just the two of them"): the
+  down is drawn once, and from where everyone is as he is met (`gathering`)
+  the free men near enough go to him 8 ticks after the hit. Up to two more
+  defenders who can get there before he goes down wrap him up and go down
+  in the pile; the nearest four of each side who can get there before the
+  whistle stand round it, 2 to 3.2 yd off, every man at his own angle, clear
+  of the record's tacklers' hit points. Then it is drawn again with them
+  sent there. Men blocking or blocked at the hit stay on their blocks.
+  Sample: R3 1,354 to 932, R4 1,587 to 1,464, R11 508 to 388, R6 9 to 5,
+  R14 12 to 14; draw median 11.8 to 14.6 ms.
 
 - 2026-12-16: milestone 2 done. A designed QB run is one helper on each
   side (`designedRun` in choreo.ts, `running` in complete.py): a scramble

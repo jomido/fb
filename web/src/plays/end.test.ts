@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { choreograph } from './choreo';
 import { EXAMPLES } from './examples';
+import type { PlayCall } from './call';
+import COMPLETED from './completed.json';
 
 describe('the end of a down', () => {
+  it('draws the rest to a carrier held up: some wrap him up and go down, the rest come round', () => {
+    const call = (COMPLETED as unknown as { call: PlayCall }[]).find(
+      (c) => c.call.id === '2023 handoff tackle',
+    )!.call;
+    const tackle = call.beats.find((b) => b.kind === 'tackle');
+    if (tackle?.kind !== 'tackle' || tackle.contact == null) throw new Error('not held up');
+    const s = choreograph(call);
+    const down = 45 + Math.round(tackle.t * 60);
+    const near = (t: number, d: number) =>
+      s.tracks.filter((x) => {
+        const p = x.poses[t]!;
+        return Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1]) < d;
+      });
+    // As he goes down, more than the record's tacklers are on him, and more round him by the
+    // whistle; someone not named goes down in the pile.
+    expect(near(down, 1.6).length).toBeGreaterThan(1 + tackle.by.length);
+    expect(near(s.whistle - 1, 3.6).length).toBeGreaterThan(5);
+    const piled = s.tracks.filter(
+      (x) => !tackle.by.includes(x.actor.id) && x.poses[s.whistle - 1]!.state === 'down',
+    );
+    expect(piled.length).toBeGreaterThan(1);
+  });
+
   it('takes the tackler down with the man he tackles, and gets him up first', () => {
     let seen = 0;
     for (const call of EXAMPLES) {

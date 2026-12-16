@@ -3835,6 +3835,7 @@
         "type": "object"
       },
       "Tackle": {
+        "description": "The carrier is brought down at `t`, the ball spotted at `at`, having run through\n`via`. With `contact`, the first of `by` takes hold of him there at `at` (his furthest\npoint) and he is held up and driven until `t`, to `down` if he is driven back (forward\nprogress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.",
         "properties": {
           "at": {
             "maxItems": 2,
@@ -3856,6 +3857,40 @@
             },
             "title": "By",
             "type": "array"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contact"
+          },
+          "down": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Down"
           },
           "kind": {
             "const": "tackle",
@@ -3891,6 +3926,18 @@
             ],
             "default": null,
             "title": "Via"
+          },
+          "whistle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Whistle"
           }
         },
         "required": [

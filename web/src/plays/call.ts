@@ -145,13 +145,21 @@ export type Beat =
   | { readonly kind: 'pressure'; readonly t: number; readonly by: string; readonly hit: boolean }
   | { readonly kind: 'kneel'; readonly t: number }
   | { readonly kind: 'spike'; readonly t: number }
-  /** The ball carrier is brought down at `at`, having run through `via`. */
+  /**
+   * The ball carrier is brought down at `t`, the ball spotted at `at`, having run through
+   * `via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point)
+   * and he is held up and driven until `t`, to `down` if he is driven back (forward progress
+   * keeps the ball at `at`); the pile then lies until `whistle`, when it is set.
+   */
   | {
       readonly kind: 'tackle';
       readonly t: number;
       readonly by: readonly string[];
       readonly at: Point;
       readonly via?: readonly Point[] | null;
+      readonly contact?: number | null;
+      readonly down?: Point | null;
+      readonly whistle?: number | null;
     }
   | {
       readonly kind: 'outOfBounds';

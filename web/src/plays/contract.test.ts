@@ -97,8 +97,11 @@ describe('calls the server completed', () => {
     }
     expect(wrong.slice(0, 5)).toEqual([]);
 
-    // Everyone has something to do until the whistle (victory formation may stand).
-    const idle = [...idleStretches(s)].filter(
+    // Everyone has something to do until the whistle (victory formation may stand), or until
+    // he is down, when the pile lies till it.
+    const tackle = beatOf(call, 'tackle');
+    const piled = tackle?.whistle != null ? tickOf(tackle.t) : s.whistle;
+    const idle = [...idleStretches(s, piled)].filter(
       ([id, ticks]) => ticks > IDLE_MAX && call.assignments[id]?.kind !== 'stay',
     );
     expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
@@ -124,7 +127,9 @@ describe('calls the server completed', () => {
         if (t.actor.kind !== 'player' || t.actor.team === team) continue;
         if (tacklers.includes(t.actor.id)) continue;
         let near = 0;
-        for (let i = from + 30; i < s.whistle; i++) {
+        // Until he is met: then the rest join him.
+        const met = tackle?.contact != null ? tickOf(tackle.contact) : s.whistle;
+        for (let i = from + 30; i < Math.min(s.whistle, met); i++) {
           const [p, c] = [t.poses[i]!, ran(i)];
           // Only while he has it: a loose ball is chased together.
           const has = s.ball[i]!.holder === holder;
@@ -156,7 +161,6 @@ describe('calls the server completed', () => {
     const crowded = [...crowding(s, 0.7)].filter(([, ticks]) => ticks > CROWD_MAX);
     expect(crowded.map(([pair, ticks]) => `${pair} together ${ticks} ticks`)).toEqual([]);
 
-    const tackle = beatOf(call, 'tackle');
     if (tackle) {
       const at = sample(s, tickOf(tackle.t)).ball;
       expect(at.holder, 'someone is tackled').not.toBeNull();

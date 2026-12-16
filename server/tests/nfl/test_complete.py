@@ -117,9 +117,13 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     assert handoff.to == slot_of(RUN, "rb")
     assert tackle.at[0] == 6 and tackle.at[1] > 0  # right, as the record says
     assert tackle.by == [slot_of(RUN, "mlb")]
-    assert tackle.t == pytest.approx(5.3)  # the whistle 12 ticks later, as choreo.ts blows it
+    # Time to spare: met, held up and driven, down, the pile till the record's whistle.
+    assert tackle.contact is not None and tackle.whistle is not None
+    assert tackle.whistle == pytest.approx(5.5)
+    assert tackle.contact < tackle.t <= tackle.contact + 1.0
+    assert tackle.whistle - tackle.t <= 1.5 + 12 / 60 + 1e-6
     assert length(call) == pytest.approx(5.5)
-    assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.t",
+    assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.whistle",
             "offense.players", "situation.down"} <= set(call.facts)  # fmt: skip
     assert call.assignments[handoff.to].kind == "mesh"
 
@@ -248,7 +252,8 @@ def test_a_tackler_the_runner_passed_runs_him_down_and_the_runner_never_bursts()
     tackle = next(b for b in long.beats if isinstance(b, Tackle))
     [burst] = bursts(long)
     assert burst.by == tackle.by[0] == slot_of(ran, "fs")
-    assert burst.end == tackle.t and burst.start == pytest.approx(tackle.t - 1.0)
+    met = tackle.contact if tackle.contact is not None else tackle.t
+    assert burst.end == met and burst.start == pytest.approx(met - 1.0)
     # Some chase-downs end in a dive at his ankles: a fill.
     chase = partial(
         beat("handoff", who=["rb"]), beat("tackle", who=["fs"], at=Spot(x=25, lane="right")),
@@ -557,7 +562,8 @@ def test_a_run_s_tackler_being_blocked_beats_his_man_in_time_for_the_record() ->
         s = slot_of(p, who)
         assert any(isinstance(j, Block) and j.on == s for j in out.call.assignments.values())
         tackle = next(b for b in out.call.beats if isinstance(b, Tackle))
-        assert tackle.t == pytest.approx(2.6) and not out.notes
+        assert tackle.contact is None or tackle.contact <= tackle.t
+        assert length(out.call) == pytest.approx(2.8) and not out.notes
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
@@ -768,7 +774,8 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     tackle = next(b for b in call.beats if isinstance(b, Tackle))
     assert tackle.via and tackle.at[0] == 6
     run = path_length([handoff.at, *tackle.via, tackle.at])
-    assert run / (tackle.t - handoff.t) > 4.0  # yards a second
+    met = tackle.contact if tackle.contact is not None else tackle.t
+    assert run / (met - handoff.t) > 4.0  # yards a second
     assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)
 
 

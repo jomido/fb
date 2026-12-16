@@ -235,11 +235,19 @@ class Spike(BaseModel):
 
 
 class Tackle(BaseModel):
+    """The carrier is brought down at `t`, the ball spotted at `at`, having run through
+    `via`. With `contact`, the first of `by` takes hold of him there at `at` (his furthest
+    point) and he is held up and driven until `t`, to `down` if he is driven back (forward
+    progress keeps the ball at `at`); the pile then lies until `whistle`, when it is set."""
+
     kind: Literal["tackle"] = "tackle"
     t: float
     by: list[str]
     at: Point
     via: list[Point] | None = None
+    contact: float | None = None
+    down: Point | None = None
+    whistle: float | None = None
 
 
 class OutOfBounds(BaseModel):

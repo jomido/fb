@@ -196,6 +196,174 @@ const frameOf = (state: StateName, build: BuildName, tick: number): number =>
     false,
   );
 
+/**
+ * The tackle's acts: he hits at `hit` (the end of the wrap's first frame); held up, he keeps
+ * hold (its second frame) until the carrier goes down at `down`, then drives through (its last).
+ */
+const tackleActs = (build: BuildName, hit: number, down: number): Act[] => {
+  const frames = framesOf('tackle', build);
+  const c = frames[0]!.ticks;
+  const wrapped = hit + frames[1]!.ticks;
+  const last = frames.length - 1;
+  const drive = Math.max(wrapped, down + frames[1]!.ticks);
+  return [
+    { from: hit - c, to: wrapped, state: 'tackle', since: hit - c },
+    ...(drive > wrapped
+      ? [{ from: wrapped, to: drive, state: 'tackle', frame: last - 1 } satisfies Act]
+      : []),
+    { from: drive, to: drive + frames[last]!.ticks, state: 'tackle', frame: last },
+  ];
+};
+
+/**
+ * Where the record's tackler number `k` (0 the first) meets the carrier at `at`: the first
+ * from in front and his own side, the rest from beside him.
+ */
+const hitPoint = (k: number, aligned: Point, at: Point): Point => {
+  const angle: Point =
+    k === 0 ? [0.8, 0.6 * sign(aligned[1] - at[1])] : [0.4, -0.9 * sign(aligned[1] - at[1])];
+  return add(at, scale(unit(angle), k === 0 ? 0.7 : 0.9));
+};
+
+/** Ticks after the hit before the rest go to a man held up (they see it). */
+const GATHER_REACT = 8;
+/** At most this many more defenders get to him in time and wrap him up too... */
+const GATHER_WRAP = 2;
+/** ...and this many of each side, the nearest, come round it. */
+const GATHER_RING = 4;
+/** They stand this far off the pile, yards, a ring a step further out for every third man. */
+const RING_NEAR = 2;
+const RING_STEP = 0.6;
+/** Two men round a pile stand this far apart at least, yards (as an arc at their distance). */
+const SPREAD = 1.2;
+/** He wraps on this far from the carrier, from his own side, yards. */
+const WRAP_ON = 0.9;
+/** Poses of a man not free to go to it: blocking or being blocked, or on the ground. */
+const NOT_FREE: ReadonlySet<string> = new Set([
+  'block',
+  'passSet',
+  'drive',
+  'anchor',
+  'rushMove',
+  'shed',
+  'offBalance',
+  'grab',
+  'tackle',
+  'tackled',
+  'down',
+  'diveTackle',
+  'getUp',
+  'diveBat',
+  'diveCatch',
+  'diveOver',
+  'downBall',
+]);
+
+/** Where each man who goes to a hold-up starts (`from`, at the tick he goes), gets to and when. */
+type Gather = ReadonlyMap<
+  string,
+  { readonly wrap: boolean; readonly from: Point; readonly at: Point; readonly arrive: number }
+>;
+
+/**
+ * Who goes to a carrier held up, read from the down as first drawn: the free men near
+ * enough, nearest first. A few defenders who can get there before he goes down wrap him up
+ * too and go down in the pile; the nearest of each side who can get there before the
+ * whistle come round it.
+ */
+const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
+  const out = new Map<string, { wrap: boolean; from: Point; at: Point; arrive: number }>();
+  const end = call.beats.find((b) => b.kind === 'tackle');
+  if (end?.kind !== 'tackle' || end.contact == null || call.chain?.length) return out;
+  const go = tickOf(end.contact) + GATHER_REACT;
+  const down = tickOf(end.t);
+  const spot = end.down ?? end.at;
+  const carrier = strip.ball[tickOf(end.contact)]?.holder;
+  const players = [...call.offense.players, ...call.defense.players];
+  const carrierTeam = strip.tracks.find((t) => t.actor.id === carrier)?.actor;
+  if (!carrier || carrierTeam?.kind !== 'player') return out;
+  const near = strip.tracks
+    .flatMap((t) => {
+      const id = t.actor.id;
+      const p = t.poses[go];
+      if (t.actor.kind !== 'player' || id === carrier || end.by.includes(id)) return [];
+      if (!p || NOT_FREE.has(p.state)) return [];
+      const a = players.find((x) => x.slot === id)!;
+      const from: Point = [p.x, p.y];
+      const off = sub(from, spot);
+      const d = Math.hypot(off[0], off[1]);
+      const way: Point = d > 0.1 ? scale(off, 1 / d) : [1, 0];
+      return [
+        {
+          id,
+          mine: t.actor.team === carrierTeam.team,
+          from,
+          d,
+          way,
+          top: a.speed ?? speedOf(a.pos),
+        },
+      ];
+    })
+    .sort((x, y) => x.d - y.d);
+  // Round him, each from his own side but never where another is: angles kept apart.
+  const taken: { a: number; r: number }[] = [];
+  // The record's tacklers, where they hit him.
+  end.by.forEach((by, k) => {
+    const aligned = players.find((x) => x.slot === by)?.at;
+    if (!aligned) return;
+    const p = hitPoint(k, aligned, end.at);
+    taken.push({ a: Math.atan2(p[1] - spot[1], p[0] - spot[0]), r: dist(p, spot) });
+  });
+  for (const by of end.by) {
+    const p = strip.tracks.find((t) => t.actor.id === by)?.poses[down];
+    if (p)
+      taken.push({
+        a: Math.atan2(p.y - spot[1], p.x - spot[0]),
+        r: Math.hypot(p.x - spot[0], p.y - spot[1]),
+      });
+  }
+  taken.push({ a: Math.atan2(-0.6, -1), r: 0 }); // the carrier's own way in, roughly
+  const spread = (way: Point, r: number): Point | null => {
+    const base = Math.atan2(way[1], way[0]);
+    const apart = (a: number) =>
+      taken.every((t) => {
+        const d = Math.abs(Math.atan2(Math.sin(a - t.a), Math.cos(a - t.a)));
+        return Math.abs(t.r - r) > 0.9 || d >= SPREAD / Math.max(1, r);
+      });
+    for (let k = 0; k < 12; k++) {
+      const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.35;
+      if (apart(a)) {
+        taken.push({ a, r });
+        return [Math.cos(a), Math.sin(a)];
+      }
+    }
+    return null; // no room round him
+  };
+  let wraps = 0;
+  const rings = { mine: 0, theirs: 0 };
+  for (const m of near) {
+    const wrapAt = Math.ceil((Math.max(0, m.d - WRAP_ON) / (m.top * 0.9)) * HZ);
+    const wrapWay =
+      !m.mine && wraps < GATHER_WRAP && go + wrapAt <= down - 6 ? spread(m.way, WRAP_ON) : null;
+    if (wrapWay) {
+      wraps++;
+      const at = add(spot, scale(wrapWay, WRAP_ON));
+      out.set(m.id, { wrap: true, from: m.from, at, arrive: go + Math.max(4, wrapAt) });
+      continue;
+    }
+    const side = m.mine ? 'mine' : 'theirs';
+    if (rings[side] >= GATHER_RING) continue;
+    const r = RING_NEAR + (rings[side] % 3) * RING_STEP;
+    const ringAt = Math.ceil((Math.max(0, m.d - r) / (m.top * 0.75)) * HZ);
+    const ringWay = go + ringAt <= strip.whistle - 10 ? spread(m.way, r) : null;
+    if (!ringWay) continue;
+    rings[side]++;
+    const at = add(spot, scale(ringWay, r));
+    out.set(m.id, { wrap: false, from: m.from, at, arrive: go + Math.max(4, ringAt) });
+  }
+  return out;
+};
+
 /** The tackle's hit: the end of its first frame. */
 const contactOf = (build: BuildName): number => framesOf('tackle', build)[0]!.ticks;
 
@@ -357,6 +525,8 @@ const REACH_LEAD = 10;
 const SHOESTRING_DIVE = 16;
 /** A goal-line diver leaves his feet this many ticks before the touchdown (`diveOver`). */
 const DIVE_LEAD = 18;
+/** The slowest pace a carrier sets for those going with him or after him, yards a second. */
+const FOLLOW_MIN = 3;
 /** A chaser who is not the tackler falls this much further behind the carrier each second. */
 const FALL_AWAY = 0.8;
 
@@ -652,7 +822,10 @@ const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
-  const strip = drawDown(call);
+  const first = drawDown(call, new Map());
+  // A carrier held up draws the rest to him: drawn again, those who go sent there.
+  const gather = gathering(call, first);
+  const strip = gather.size ? drawDown(call, gather) : first;
   return call.chain?.length
     ? chainOn(call, strip, {
         set: SET,
@@ -665,7 +838,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     : strip;
 };
 
-const drawDown = (call: PlayCall): ActionStrip => {
+const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
   const players = [...call.offense.players, ...call.defense.players];
   const burstOf = (id: string): Burst | undefined =>
     (call.feats ?? []).find((f): f is Burst => f.kind === 'burst' && f.by === id);
@@ -885,6 +1058,8 @@ const drawDown = (call: PlayCall): ActionStrip => {
         : end && 't' in end
           ? tickOf(end.t)
           : null;
+  /** When the carrier is met: a tackle's first man takes hold (`contact`), else at the end. */
+  const hitTick = end?.kind === 'tackle' && end.contact != null ? tickOf(end.contact) : endTick;
   /** How a punt return ends. */
   const returnEnd = fielded ? end : undefined;
   const landTick =
@@ -909,7 +1084,9 @@ const drawDown = (call: PlayCall): ActionStrip => {
                 ? endTick! + 50
                 : end?.kind === 'touchdown' || end?.kind === 'outOfBounds'
                   ? endTick! + 6
-                  : endTick! + 12;
+                  : end?.kind === 'tackle' && end.whistle != null
+                    ? tickOf(end.whistle)
+                    : endTick! + 12;
   let whistle = plainWhistle;
   /** The whistle on a fumble: once it is fallen on, or out, or the return ends. */
   const fumbleWhistle =
@@ -1071,7 +1248,8 @@ const drawDown = (call: PlayCall): ActionStrip => {
             ? pressTick! - 45
             : tackles
               ? Math.min(
-                  endTick! - Math.max(TACKLE_LEAD, reachIn(rusher, e.dSpot)),
+                  (tacklers[0] === rusher ? hitTick! : endTick!) -
+                    Math.max(TACKLE_LEAD, reachIn(rusher, e.dSpot)),
                   possession + 30,
                 )
               : pancake
@@ -1397,11 +1575,12 @@ const drawDown = (call: PlayCall): ActionStrip => {
      */
     /** The carrier's average pace on his run, yd/s (null with no run). */
     const carrierPace = ((): number | null => {
-      if (!carrier || !end || !('at' in end) || endTick === null) return null;
+      if (!carrier || !end || !('at' in end) || hitTick === null) return null;
       const via = 'via' in end && end.via ? end.via : [];
       const pts = [carrier.at, ...via, end.at];
       const len = pts.slice(1).reduce((acc, p, i) => acc + dist(pts[i]!, p), 0);
-      return (len / Math.max(1, endTick - carrier.from)) * HZ;
+      // Up to the hit: held up after it, he is going nowhere, but the rest still come.
+      return Math.max(FOLLOW_MIN, (len / Math.max(1, hitTick - carrier.from)) * HZ);
     })();
     /**
      * A chaser who is not the record's tackler: he may not catch the carrier, so he runs at
@@ -1455,19 +1634,22 @@ const drawDown = (call: PlayCall): ActionStrip => {
 
     // The carrier's run, after he has the ball.
     const carrierLegs = (): Leg[] => {
-      if (!carrier || !end || !('at' in end) || endTick === null) return [];
+      if (!carrier || !end || !('at' in end) || endTick === null || hitTick === null) return [];
       const via = 'via' in end && end.via ? end.via : [];
       const burst = burstOf(carrier.id);
-      return burst
+      const run = burst
         ? paced(
             carrier.at,
             [...via, end.at],
             carrier.from,
-            endTick,
+            hitTick,
             [tickOf(burst.start), tickOf(burst.end)],
             { ball: true },
           )
-        : along(carrier.at, [...via, end.at], carrier.from, endTick, { ball: true });
+        : along(carrier.at, [...via, end.at], carrier.from, hitTick, { ball: true });
+      // Met at his furthest point: held up and driven till he goes down (back, if `down`).
+      if (end.kind !== 'tackle' || hitTick >= endTick) return run;
+      return [...run, { end: endTick, to: end.down ?? end.at, ball: true }];
     };
     const dives = (id: string): boolean =>
       (call.feats ?? []).some((f) => f.kind === 'dive' && f.by === id);
@@ -1475,6 +1657,15 @@ const drawDown = (call: PlayCall): ActionStrip => {
       (call.feats ?? []).some((f) => f.kind === 'reach' && f.by === id);
     const finish = (plan: Plan, build: BuildName): void => {
       if (!end || endTick === null || !('at' in end)) return;
+      if (end.kind === 'tackle' && hitTick !== null && hitTick < endTick) {
+        // Held up: on his feet, the ball in, wrapped up and driven.
+        plan.acts.push({
+          from: hitTick,
+          to: endTick,
+          state: 'carry',
+          frame: frameOf('carry', build, 0),
+        });
+      }
       if (end.kind === 'tackle' || end.kind === 'sack') {
         plan.acts.push({
           from: endTick,
@@ -2420,20 +2611,16 @@ const drawDown = (call: PlayCall): ActionStrip => {
 
       // After the ball is out.
       if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null && carrierPlan) {
-        const c = contactOf(a.build);
-        const lead = tackler === 0 ? 0.7 : 0.9;
-        const angle: Point =
-          tackler === 0
-            ? [0.8, 0.6 * sign(a.at[1] - end.at[1])]
-            : [0.4, -0.9 * sign(a.at[1] - end.at[1])];
-        const hit = add(end.at, scale(unit(angle), lead));
-        chaseThenHit(plan, plan.legs.at(-1)?.end ?? s, hit, endTick);
-        plan.acts.push({
-          from: endTick - c,
-          to: endTick - c + durationOf('tackle', a.build),
-          state: 'tackle',
-          since: endTick - c,
-        });
+        // The first man takes hold as he is met; the rest join as he goes down.
+        const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
+        const hit = hitPoint(tackler, a.at, end.at);
+        chaseThenHit(plan, plan.legs.at(-1)?.end ?? s, hit, met);
+        if (met < endTick) {
+          // Held on to him, driven with him.
+          const off = sub(hit, end.at);
+          plan.legs.push({ end: endTick, to: add(end.down ?? end.at, off) });
+        }
+        plan.acts.push(...tackleActs(a.build, met, endTick));
         plan.legs.push({ end: ticks });
       } else if (missed && pass && arrive !== null) {
         plan.legs.push({
@@ -2463,15 +2650,12 @@ const drawDown = (call: PlayCall): ActionStrip => {
         stopAt(plan, from);
         const tackler = tacklers.indexOf(a.slot);
         if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null) {
-          const c = contactOf(a.build);
+          const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
           const hit = add(end.at, scale(unit(sub(a.at, end.at)), 0.7));
-          chaseThenHit(plan, plan.legs.at(-1)?.end ?? from, hit, endTick);
-          plan.acts.push({
-            from: endTick - c,
-            to: endTick - c + durationOf('tackle', a.build),
-            state: 'tackle',
-            since: endTick - c,
-          });
+          chaseThenHit(plan, plan.legs.at(-1)?.end ?? from, hit, met);
+          if (met < endTick)
+            plan.legs.push({ end: endTick, to: add(end.down ?? end.at, sub(hit, end.at)) });
+          plan.acts.push(...tackleActs(a.build, met, endTick));
           plan.legs.push({ end: ticks });
           continue;
         }
@@ -3666,13 +3850,57 @@ const drawDown = (call: PlayCall): ActionStrip => {
     planFumble(fumble, endTick, fumbleTick);
   }
 
+  // A carrier held up: the rest come to him (`gathering`), from where they were as he was
+  // met. Those who wrap him up go down in the pile; the rest stand round it.
+  for (const [id, g] of gather) {
+    if (end?.kind !== 'tackle' || endTick === null) break;
+    const plan = planOf(id);
+    const go = tickOf(end.contact ?? end.t) + GATHER_REACT;
+    const spot = end.down ?? end.at;
+    // His way up to then, as first drawn: what he was doing, cut off there; a run to a spot
+    // not yet reached goes where it had got to (never a jump: at most his top speed).
+    const top = topOf(id);
+    const i = plan.legs.findIndex((l) => l.end > go);
+    const leg = plan.legs[i];
+    const cut: Leg = leg?.to
+      ? { end: go, follow: { at: () => g.from, speed: top, near: 0 } }
+      : { ...leg, end: go };
+    plan.legs.splice(i < 0 ? plan.legs.length : i, plan.legs.length, cut);
+    const acts = plan.acts
+      .filter((a) => a.from < go)
+      .map((a) => ({ ...a, to: Math.min(a.to, go) }));
+    plan.acts.splice(0, plan.acts.length, ...acts);
+    if (plan.nudges) plan.nudges = new Map([...plan.nudges].filter(([t]) => t < go));
+    const look: Face = { toward: () => spot };
+    const pace = Math.min(top, (dist(g.from, g.at) / Math.max(1, g.arrive - go)) * HZ * 1.15);
+    plan.legs.push({
+      end: g.arrive,
+      follow: { at: () => g.at, speed: Math.max(pace, 2), near: 0 },
+      face: g.wrap ? look : 'travel',
+    });
+    if (g.wrap) {
+      const b = alignOf(id).build;
+      const wrap = tackleActs(b, g.arrive, endTick);
+      const fall = wrap.at(-1)!.to;
+      const up = Math.max(fall + durationOf('tackled', b) + 12, whistle + PILE_UP - TACKLER_UP);
+      plan.acts.push(
+        ...wrap,
+        { from: fall, to: fall + durationOf('tackled', b), state: 'tackled', since: fall },
+        { from: fall + durationOf('tackled', b), to: up, state: 'down' },
+        { from: up, to: up + durationOf('getUp', b), state: 'getUp' },
+      );
+      plan.legs.push({ end: ticks });
+    } else plan.legs.push({ end: ticks, face: look });
+  }
+
   // The tackle (or the sack): the man who made it goes down with him, and is up first.
   // (One already down from a feat, a shoestring tackle, stays as he is; a chain draws its
   // own hits, chain.ts.)
   const hitBy = end?.kind === 'tackle' ? end.by[0] : end?.kind === 'sack' ? end.by : undefined;
   if (hitBy && endTick !== null && !call.chain?.length) {
     const plan = planOf(hitBy);
-    const hit = plan.acts.find((a) => a.state === 'tackle' && Math.abs(a.from - endTick) < 40);
+    // His last tackle act, as the carrier goes down (held up, the first began at the hit).
+    const hit = plan.acts.findLast((a) => a.state === 'tackle' && Math.abs(a.to - endTick) < 40);
     const laid = plan.acts.some(
       (a) => (a.state === 'down' || a.state === 'diveTackle') && a.from >= (hit?.from ?? 0),
     );

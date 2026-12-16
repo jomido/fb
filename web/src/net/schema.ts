@@ -1617,7 +1617,13 @@ export interface components {
             /** T */
             t: number;
         };
-        /** Tackle */
+        /**
+         * Tackle
+         * @description The carrier is brought down at `t`, the ball spotted at `at`, having run through
+         *     `via`. With `contact`, the first of `by` takes hold of him there at `at` (his furthest
+         *     point) and he is held up and driven until `t`, to `down` if he is driven back (forward
+         *     progress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.
+         */
         Tackle: {
             /** At */
             at: [
@@ -1626,6 +1632,19 @@ export interface components {
             ];
             /** By */
             by: string[];
+            /**
+             * Contact
+             * @default null
+             */
+            contact: number | null;
+            /**
+             * Down
+             * @default null
+             */
+            down: [
+                number,
+                number
+            ] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1641,6 +1660,11 @@ export interface components {
                 number,
                 number
             ][] | null;
+            /**
+             * Whistle
+             * @default null
+             */
+            whistle: number | null;
         };
         /** TeamOut */
         TeamOut: {
