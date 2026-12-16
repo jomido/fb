@@ -121,18 +121,24 @@ describe('the star', () => {
 });
 
 describe('a knockdown', () => {
-  it('lands in every real call that has one: his man goes down', () => {
-    const all = JSON.parse(readFileSync(new URL('./completed.json', import.meta.url), 'utf8')) as {
-      call: PlayCall;
-    }[];
-    const knocks = all.flatMap(({ call }) =>
-      (call.feats ?? []).filter((f) => f.kind !== 'burst').map((f) => ({ call, f })),
-    );
-    expect(knocks.length).toBeGreaterThan(5);
-    for (const { call, f } of knocks)
+  // One test a call, each drawn once: a held-up down is drawn twice, and all of them in one
+  // test would run long.
+  const all = JSON.parse(readFileSync(new URL('./completed.json', import.meta.url), 'utf8')) as {
+    call: PlayCall;
+  }[];
+  const knocked = all.flatMap(({ call }) => {
+    const feats = (call.feats ?? []).filter((f) => f.kind !== 'burst');
+    return feats.length ? [[call.id, call, feats] as const] : [];
+  });
+  it('is in enough real calls to count', () => {
+    expect(knocked.flatMap(([, , f]) => f).length).toBeGreaterThan(5);
+  });
+  it.each(knocked)('lands in %s: his man goes down', (_, call, feats) => {
+    const drawn = choreograph(call).feats;
+    for (const f of feats)
       expect(
-        choreograph(call).feats.some((x) => x.kind === f.kind && x.by === f.by),
-        `${call.id}: ${f.kind} by ${f.by}`,
+        drawn.some((x) => x.kind === f.kind && x.by === f.by),
+        `${f.kind} by ${f.by}`,
       ).toBe(true);
   });
 

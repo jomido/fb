@@ -762,6 +762,25 @@ def test_blocks_pair_one_to_one_and_never_cross() -> None:
     assert pairs["LT"] == "DE1" and pairs["RT"] == "DE2"
 
 
+def test_a_man_held_up_may_be_driven_back_the_ball_spotted_at_his_furthest_point() -> None:
+    catch = partial(
+        beat("throw", t=1.2, who=["z"], at=Spot(x=6, lane="left")),
+        beat("catch", who=["z"]),
+        beat("tackle", who=["cb1"], at=Spot(x=6, lane="left")),
+        players=ALL_22, dropback=True, length=4.0,
+    )  # fmt: skip
+    driven = 0
+    for n in range(12):
+        call = done(catch, seed=f"game:{n}")
+        tackle = next(b for b in call.beats if isinstance(b, Tackle))
+        assert tackle.at[0] == 6  # the record's spot, whatever happens to him
+        if tackle.down is not None:
+            assert tackle.contact is not None and tackle.t - tackle.contact >= 0.4
+            assert 0 < tackle.at[0] - tackle.down[0] <= 2.0 + 1e-6  # back toward his own goal
+            driven += 1
+    assert 0 < driven < 12
+
+
 def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     # Six yards in a record of nine seconds: he cuts back and forth, at a runner's pace.
     slow = partial(

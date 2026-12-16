@@ -164,12 +164,14 @@ describe('calls the server completed', () => {
     if (tackle) {
       const at = sample(s, tickOf(tackle.t)).ball;
       expect(at.holder, 'someone is tackled').not.toBeNull();
-      expect(at.x).toBeCloseTo(tackle.at[0], 1);
-      expect(at.y).toBeCloseTo(tackle.at[1], 1);
+      // Where he goes down: driven back, there (the ball is spotted at `at`).
+      const lies = tackle.down ?? tackle.at;
+      expect(at.x).toBeCloseTo(lies[0], 1);
+      expect(at.y).toBeCloseTo(lies[1], 1);
       // A chain may start from a hit by nobody: a stumble, or where a pitch went from.
       if (tackle.by[0]) {
         const p = track(tackle.by[0]).poses[tickOf(tackle.t)]!;
-        expect(Math.hypot(p.x - tackle.at[0], p.y - tackle.at[1])).toBeLessThan(1.2);
+        expect(Math.hypot(p.x - lies[0], p.y - lies[1])).toBeLessThan(1.2);
       }
     }
     const handoff = beatOf(call, 'handoff');

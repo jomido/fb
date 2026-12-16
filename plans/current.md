@@ -18,7 +18,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
 3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
-   the hold-up and pile; next: forward progress (`down`), then the new pose.
+   the hold-up, the pile and forward progress; next: runs out of bounds and
+   touchdowns, then the new pose (held up and driven).
 
 ## What is wrong, and why
 
@@ -401,7 +402,7 @@ Before the movement work, because each man's job comes from it.
 - [x] `length()` and the strip's whistle agree (the contract checks this)
 - [x] `complete.finish`: natural speed first; then the hold-up (up to about
       1 s); then the pile. Weaving only where there is room and a reason
-- [ ] Short catches with a long time are forward progress: held up at the
+- [x] Short catches with a long time are forward progress: held up at the
       catch, the ball spotted at his furthest point (Jon, 2026-12-15)
 - [ ] Runs out of bounds and touchdowns have no pile, so spend the time before
       the open field: patience behind the line, a wider path, a broken tackle
@@ -487,6 +488,15 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 3, forward progress. Held up 0.4 s or more, he is
+  driven back (`Tackle.down`) on 60% of catches and 35% of runs, up to 2 yd
+  over a whole second's hold, toward his own goal; `at` stays the record's
+  spot. The rest who join (the record's later tacklers, the pile) meet him
+  where he is driven to; a man wrapping on now comes to the carrier as he
+  is driven and stays on him, timed on the carrier's drawn path (he had
+  wrapped on air at the end spot: R14 14 to 28, now 13). Sample: 500 of
+  1,251 held tackles driven back; R3 945, R4 1,476, R10 654, R11 385.
 
 - 2026-12-16: milestone 3, the hold-up and the pile. `Tackle` has `contact`,
   `down` and `whistle` on both sides (Jon's shape); `length` and choreo's

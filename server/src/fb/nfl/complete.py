@@ -180,6 +180,9 @@ HOLD_MIN = 0.25  # seconds to spare at least, for a tackle to hold him up...
 HOLD_MAX = 1.0  # ...held up and driven no longer than this...
 PILE_MAX = 1.5  # ...the pile then lies down to the whistle no longer than this
 HOLD_FREE = (0.3, 0.7)  # held up this long when the record has no time
+DRIVEN_HOLD = 0.4  # seconds held up at least before he can be driven back...
+DRIVEN_CATCH, DRIVEN_RUN = 0.6, 0.35  # ...as often as this, met at a catch or on a run...
+DRIVEN_MAX = 2.0  # ...as far as this, yards, over a whole HOLD_MAX
 # choreo.ts's whistle, in 60 Hz ticks: after the end beat, by its kind (else 12),
 # after a dead foul, after an incomplete pass lands, after a spike lands.
 HZ = 60
@@ -940,7 +943,7 @@ def complete(
 
     def end_beat(
         kind_: str, t: float, at: Point, by: list[str], via: list[Point],
-        held: tuple[float, float | None] | None = None,
+        held: tuple[float, float | None] | None = None, down: Point | None = None,
     ) -> Beat:  # fmt: skip
         via_ = [r2(v) for v in via] or None
         if kind_ == "touchdown":
@@ -953,6 +956,7 @@ def complete(
                 return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_, whistle=whistle)
             return Tackle(
                 t=round(down_t, 2), by=by, at=r2(at), via=via_, contact=round(t, 2),
+                down=None if down is None else r2(down),
                 whistle=None if whistle is None else round(whistle, 2),
             )  # fmt: skip
         return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_)
@@ -981,6 +985,18 @@ def complete(
         if down_t > t:  # a man joining comes too late for the hold: none
             return None
         return meet, (down_t, t + whistle_after("tackle"))
+
+    def driven_back(carrier: str, at: Point, hold: float) -> Point | None:
+        """Held up, he may be driven back before he goes down: the ball is spotted at `at`,
+        his furthest point (forward progress), and he ends up where he is driven to. Likelier
+        on a catch, a man met as he catches it; further the longer the hold."""
+        caught = any(isinstance(b, Catch) and b.by == carrier for b in beats)
+        if hold < DRIVEN_HOLD or rng.random() >= (DRIVEN_CATCH if caught else DRIVEN_RUN):
+            return None
+        back = -1.0 if carrier in o_slots else 1.0  # toward his own goal
+        far = DRIVEN_MAX * (hold / HOLD_MAX) * rng.uniform(0.5, 1.0)
+        lo, hi = -(room(-1, hash_) - 1.0), room(1, hash_) - 1.0
+        return (at[0] + back * far, clamp(at[1] + rng.uniform(-0.4, 0.4), lo, hi))
 
     def finish(
         carrier: str, start: Point, start_t: float, x: float, y: float, kind_: str,
@@ -1106,7 +1122,8 @@ def complete(
             lead_block(carrier, [start, *via, at], start_t, t, defenders, by)
         if kind_ == "touchdown" and run >= REACH_RUN:
             goal_line(carrier, t, defenders, ready)
-        return end_beat(kind_, t, at, by, via, held)
+        down = driven_back(carrier, at, held[0] - t) if held is not None else None
+        return end_beat(kind_, t, at, by, via, held, down)
 
     def goal_line(carrier: str, t: float, men: list[str], ready: Callable[[str], float]) -> None:
         """A man free to be at the goal line when the carrier gets there (not blocked, not

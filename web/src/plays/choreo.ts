@@ -311,7 +311,7 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
   end.by.forEach((by, k) => {
     const aligned = players.find((x) => x.slot === by)?.at;
     if (!aligned) return;
-    const p = hitPoint(k, aligned, end.at);
+    const p = hitPoint(k, aligned, k === 0 ? end.at : spot);
     taken.push({ a: Math.atan2(p[1] - spot[1], p[0] - spot[0]), r: dist(p, spot) });
   });
   for (const by of end.by) {
@@ -341,16 +341,26 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
   };
   let wraps = 0;
   const rings = { mine: 0, theirs: 0 };
+  const held = strip.tracks.find((t) => t.actor.id === carrier)!.poses;
+  /** The first tick he can be on the carrier at `off` from him, as the carrier is driven. */
+  const onHim = (from: Point, top: number, off: Point): number | null => {
+    for (let t = go + 4; t <= down - 6; t++) {
+      const c = held[t]!;
+      const d = Math.hypot(c.x + off[0] - from[0], c.y + off[1] - from[1]);
+      if (d <= top * 0.9 * ((t - go) / HZ)) return t;
+    }
+    return null;
+  };
   for (const m of near) {
-    const wrapAt = Math.ceil((Math.max(0, m.d - WRAP_ON) / (m.top * 0.9)) * HZ);
-    const wrapWay =
-      !m.mine && wraps < GATHER_WRAP && go + wrapAt <= down - 6 ? spread(m.way, WRAP_ON) : null;
-    if (wrapWay) {
+    const wrapWay = !m.mine && wraps < GATHER_WRAP ? spread(m.way, WRAP_ON) : null;
+    const wrapAt = wrapWay ? onHim(m.from, m.top, scale(wrapWay, WRAP_ON)) : null;
+    if (wrapWay && wrapAt !== null) {
       wraps++;
       const at = add(spot, scale(wrapWay, WRAP_ON));
-      out.set(m.id, { wrap: true, from: m.from, at, arrive: go + Math.max(4, wrapAt) });
+      out.set(m.id, { wrap: true, from: m.from, at, arrive: wrapAt });
       continue;
     }
+    if (wrapWay) taken.pop(); // not there in time: his place round him is free again
     const side = m.mine ? 'mine' : 'theirs';
     if (rings[side] >= GATHER_RING) continue;
     const r = RING_NEAR + (rings[side] % 3) * RING_STEP;
@@ -2613,7 +2623,8 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
       if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null && carrierPlan) {
         // The first man takes hold as he is met; the rest join as he goes down.
         const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
-        const hit = hitPoint(tackler, a.at, end.at);
+        // (The rest join him where he goes down: driven back, there.)
+        const hit = hitPoint(tackler, a.at, met < endTick ? end.at : (end.down ?? end.at));
         chaseThenHit(plan, plan.legs.at(-1)?.end ?? s, hit, met);
         if (met < endTick) {
           // Held on to him, driven with him.
@@ -3873,11 +3884,26 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
     if (plan.nudges) plan.nudges = new Map([...plan.nudges].filter(([t]) => t < go));
     const look: Face = { toward: () => spot };
     const pace = Math.min(top, (dist(g.from, g.at) / Math.max(1, g.arrive - go)) * HZ * 1.15);
+    // A man wrapping on comes to the carrier, where he is as he is driven, and stays on him.
+    const him = carrier ? ref(plan, carrier.id) : () => null;
+    const off = sub(g.at, spot);
+    const onHim: At = (t) => {
+      const c = him(t);
+      return c ? add(c, off) : g.at;
+    };
     plan.legs.push({
       end: g.arrive,
-      follow: { at: () => g.at, speed: Math.max(pace, 2), near: 0 },
-      face: g.wrap ? look : 'travel',
+      follow: g.wrap
+        ? { at: onHim, speed: top * 0.9, near: 0 } // as `gathering` timed him
+        : { at: () => g.at, speed: Math.max(pace, 2), near: 0 },
+      face: g.wrap ? { toward: (t) => him(t) ?? spot } : 'travel',
     });
+    if (g.wrap)
+      plan.legs.push({
+        end: endTick,
+        follow: { at: onHim, speed: top, near: 0 },
+        face: { toward: (t) => him(t) ?? spot },
+      });
     if (g.wrap) {
       const b = alignOf(id).build;
       const wrap = tackleActs(b, g.arrive, endTick);
