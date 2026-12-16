@@ -67,13 +67,24 @@ type Options = {
   tick?: number;
 };
 
+/** A real play's id as the URL has it: lower case, each run of anything else one dash. */
+export const slug = (id: string): string =>
+  id
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/** Whether `real` (from the URL: a slug, or an old link's whole id) names the play `id`. */
+export const names = (real: string | undefined, id: string): boolean =>
+  real !== undefined && (real === id || slug(real) === slug(id));
+
 export const downsHref = (o: Options): string =>
-  `?page=downs&play=${o.play}&team=${o.team}&opponent=${o.opponent}&scale=${o.scale}` +
+  `?page=downs${o.real ? '' : `&play=${o.play}`}&team=${o.team}&opponent=${o.opponent}&scale=${o.scale}` +
   (o.frame !== 640 ? `&frame=${o.frame}` : '') +
   (o.zoom !== 16 ? `&zoom=${o.zoom}` : '') +
   (o.left ? '&dir=left' : '') +
-  (o.real ? `&real=${encodeURIComponent(o.real)}&seed=${o.seed}` : '') +
-  (o.find ? `&find=${encodeURIComponent(o.find)}` : '');
+  (o.real ? `&real=${slug(o.real)}&seed=${o.seed}` : '') +
+  (o.find ? `&find=${encodeURIComponent(o.find).replace(/%20/g, '+')}` : '');
 
 export const downsOptions = (params: URLSearchParams): Options => {
   const teams = Object.keys(TEAM_COLOURS);
@@ -191,7 +202,7 @@ const loadReal = async (): Promise<PartialCall[] | string> => {
 
 export const renderDowns = (root: HTMLElement, o: Options): void => {
   void loadReal().then(async (real) => {
-    const partial = typeof real === 'string' ? undefined : real.find((p) => p.id === o.real);
+    const partial = typeof real === 'string' ? undefined : real.find((p) => names(o.real, p.id));
     let down: Down = { call: EXAMPLES.find((c) => c.id === o.play)!, notes: [] };
     if (partial) {
       const body: Schemas['LabCompleteIn'] = { partial, seed: `lab:${o.seed}` };
@@ -362,7 +373,7 @@ const drawDowns = (
       for (const p of shown) {
         const opt = el('option', {}, realLabel(p));
         opt.value = p.id;
-        opt.selected = p.id === o.real;
+        opt.selected = names(o.real, p.id);
         pick.append(opt);
       }
     };

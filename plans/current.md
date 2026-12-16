@@ -1579,3 +1579,10 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   pinned inside its edge, clear of the pointers (`offscreen.pinned`); in
   the contract no star lands wholly off screen at 16 px per yard, and six
   at the edge now slide in whole.
+- 2026-12-16: Jon's look at the chains, first: a man with it ran back toward
+  his own goal in 7 of the 24 (a recovery's or return's yards negative in
+  the record). Middle hits are soft, so one behind him is told as far
+  ahead (noted); a last spot behind a lateral is reached by a throwback,
+  the pitcher running across while his man drops (noted). A QB falling
+  back to throw (facing forward) is not needed yet: none of the 7 is a QB.
+  Build v55.

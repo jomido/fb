@@ -2990,8 +2990,10 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
     from his own spot) at CHAIN_APPROACH, and one down in a hit gets up first (CHAIN_DOWN).
     The man with it runs at CHAIN_PACE. A loose ball bounces off the hit as any fumble; a
     pitch goes back and toward the middle as a lateral does, waiting for its man; an end
-    has the record's spot, the last the next down's (outcome first). Story over clock: a
-    chain longer than the record's live time is noted."""
+    has the record's spot, the last the next down's (outcome first). The man with it never
+    runs back toward his own goal: a middle hit the record has behind him is told as far
+    ahead, and a last spot behind a lateral is reached by a throwback past it. Story over
+    clock: a chain longer than the record's live time is noted."""
     plain = p.model_copy(update={"chain": [], "length": None})
     done = complete(plain, styles, seed, spot)
     call, notes = done.call, done.notes
@@ -3094,12 +3096,24 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
                 facts.append(f"chain.{i}.to")
             ahead = 1 if side[holder] == "o" else -1
             goal = goal_o if ahead > 0 else goal_d
+            # The down's end, if it is the next beat and the record has it behind: the pitch
+            # goes back past it (a throwback), so his man runs on to it, never back.
+            nxt = p.chain[i + 1] if i + 2 == len(p.chain) else None
+            end_x = (
+                nxt.at.x
+                if nxt and nxt.kind in ("tackle", "outOfBounds") and nxt.at and nxt.at.x is not None
+                else None
+            )
+            back = end_x is not None and (end_x - at[0]) * ahead < -PITCH_BACK[1]
             # He runs on with it till his man can be there: never standing with it.
             wait = max(0.0, when(to, at, t) - t)
             far = clamp(wait * speed[holder] * CHAIN_PACE * 0.6, 1.0, 15.0)
-            x = b.at.x if b.at and b.at.x is not None else at[0] + ahead * far
+            x = b.at.x if b.at and b.at.x is not None else at[0] + ahead * (1.0 if back else far)
             x = clamp(x, min(goal - ahead * 2.0, at[0]), max(goal - ahead * 2.0, at[0]))
-            pitch_at = (x, clamp(at[1] + rng.uniform(-2.0, 2.0), lo, hi))
+            across = rng.uniform(-2.0, 2.0)
+            if back:  # across the field while his man drops (a throwback), toward more room
+                across = (1.0 if at[1] < (lo + hi) / 2 else -1.0) * far
+            pitch_at = (x, clamp(at[1] + across, lo, hi))
             run = dist(at, pitch_at)
             l_t = t + max(0.35, run / (speed[holder] * CHAIN_PACE))
             toward = -1.0 if pitch_at[1] > -hash_ else 1.0
@@ -3107,6 +3121,12 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
                 pitch_at[0] - ahead * rng.uniform(*PITCH_BACK),
                 clamp(pitch_at[1] + toward * rng.uniform(*PITCH_ACROSS), lo, hi),
             )
+            if back and end_x is not None:
+                lands = (end_x - ahead * rng.uniform(*PITCH_BACK), lands[1])
+                notes.append(
+                    f"a chain's lateral man ends {abs(end_x - at[0]):.0f} yd back: "
+                    "told as a throwback he runs on from"
+                )
             flight = flight_ticks(PITCH_SPEED, pitch_at, lands) / HZ
             ready = when(to, lands, t)
             l_t = max(l_t, ready - flight)
@@ -3121,6 +3141,13 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
         ahead = 1 if side[holder] == "o" else -1
         goal = goal_o if ahead > 0 else goal_d
         x = b.at.x if b.at and b.at.x is not None else at[0] + ahead * rng.uniform(1.0, 6.0)
+        # A hit the record has behind him (a middle spot, soft): told as a run on, never back.
+        told = not (b.kind == "tackle" and not last and (x - at[0]) * ahead < -1.0)
+        if not told:
+            notes.append(
+                f"a chain's man ran it back {abs(x - at[0]):.0f} yd in the record: told running on"
+            )
+            x = at[0] + ahead * abs(x - at[0])
         if b.kind == "touchdown":
             x = goal + ahead * 1.0
         else:
@@ -3133,7 +3160,7 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
         end: Point = (x, y)
         run = dist(at, end)
         k = t + max(0.4, run / (speed[holder] * CHAIN_PACE))
-        if b.at and b.at.x is not None:
+        if b.at and b.at.x is not None and told:
             facts.append(f"chain.{i}.at.0")
         if b.kind == "tackle":
             by_ = [s_ for w in b.who if (s_ := slot_of.get(w)) and side[s_] != side[holder]]
