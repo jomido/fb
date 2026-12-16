@@ -69,7 +69,10 @@ Polish noted, not done:
   a tackler too far to bend toward the spot; a carrier the record has
   faster than flat out (often bad `end_clock_time`); sacks (`bring`
   doesn't touch them yet).
-- In 3,000 real plays, 3 have someone over 10.5 yd/s and 8 someone idle
+- (2026-12-16: a fresh sample of 3,000 of 2023's downs broke the rules in
+  30; now 19, all marginal: speeds 10.5 to 13.3, idles 2.0 to 2.9 s,
+  linemen in bouts close for 16 to 26 ticks; see the log.) In 3,000 real
+  plays, 3 have someone over 10.5 yd/s and 8 someone idle
   over 2 s (safeties and the QB pinned at a sideline, a rusher on a long
   sack); a record that names the intended receiver as the tackler after an
   interception still has him a long way off.
@@ -1619,3 +1622,16 @@ The 45 left in 2023 (and 19 in 2019's proposed games), in order of work:
   The snap's `DownOut` carries `whistle` (complete.length); the client
   holds that down's play till its drawn whistle, the next snap, or the
   session's end. The game clock still stops at the record's whistle.
+- 2026-12-16: polish, speeds and crowding. A seeded sample of 3,000 of
+  2023's downs, completed and drawn under the contract's rules: 30 broke
+  them. Fixed: a kickoff returner under a short kick drifted at 3 yd/s and
+  then dashed to it at up to 21 yd/s (now as fast as he needs, up to his
+  top speed); a back on a screen worked open toward the middle, across the
+  passer, and broke to the catch through his spot (now to the catch's
+  side, BACK_CLEAR 1.5 yd off the passer's line, and round behind him when
+  he has the time); a pursuer who may not tackle kept 2.5 yd off a slow
+  scrambler, the glued line (now 3). Left, 19, all marginal: a few men at
+  10.5 to 13.3 yd/s (one a receiver completion cannot get to a quick
+  throw, already noted; one a man put off by a feat sliding as he falls),
+  idles of 2.0 to 2.9 s, linemen in bouts close for 16 to 26 ticks, one
+  glued safety, two backs by a blocker or the passer. Client only.

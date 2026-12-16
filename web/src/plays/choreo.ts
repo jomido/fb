@@ -300,6 +300,8 @@ const LEAD_PACE = 0.8;
 const LEAD_LATE = 90;
 /** ...and he drives the man off the carrier's way for this many, and down. */
 const LEAD_DRIVE = 24;
+/** Yards a back keeps off the passer's spot, working open or breaking across to a catch. */
+const BACK_CLEAR = 1.5;
 /** A reach over the goal line: the carrier lunges this many ticks before the touchdown. */
 const REACH_LEAD = 10;
 /** A shoestring tackle: he leaves his feet this many ticks before the tackle (crouch, flight). */
@@ -1084,22 +1086,43 @@ const drawDown = (call: PlayCall): ActionStrip => {
      * A receiver past the end of his route, until `until`: he never stands. A step back toward
      * the quarterback, then across and back about three yards a second, eyes on the passer.
      */
-    const workOpen = (from: Point, t0: number, until: number): Leg[] => {
+    /** To `to` from `from`; across the passer's spot, round behind him (BACK_CLEAR off). */
+    const behindPasser = (from: Point, to: Point): Point[] => {
+      const d = sub(to, from);
+      const n = Math.hypot(d[0], d[1]);
+      if (n < 0.1) return [to];
+      const k = Math.max(
+        0,
+        Math.min(1, ((qbSet[0] - from[0]) * d[0] + (qbSet[1] - from[1]) * d[1]) / (n * n)),
+      );
+      const near = add(from, scale(d, k));
+      if (k <= 0 || k >= 1 || dist(near, qbSet) >= BACK_CLEAR) return [to];
+      return [add(qbSet, [-BACK_CLEAR - 0.3, 0]), to];
+    };
+    const workOpen = (from: Point, t0: number, until: number, side?: number): Leg[] => {
       const legs: Leg[] = [];
       // Eyes on where the passer sets (not on him: he may follow this receiver later).
       const eyes: Face = { toward: () => qbSet };
       let at = from;
       let t = t0;
-      // First toward the middle of the field, then back and forth.
-      let dir = sign(-(from[1] + call.situation.hash) || 1);
+      // First toward the middle of the field, then back and forth; a back in the backfield
+      // toward `side` (the catch), never back across the passer's line (BACK_CLEAR off it).
+      const back = side !== undefined && from[0] < qbSet[0] + 3;
+      let dir = back ? side : sign(-(from[1] + call.situation.hash) || 1);
+      const clear = (y: number): number =>
+        !back
+          ? y
+          : side > 0
+            ? Math.max(y, qbSet[1] + BACK_CLEAR)
+            : Math.min(y, qbSet[1] - BACK_CLEAR);
       for (let i = 0; t < until; i++) {
         const span = 50 + ((i * 7) % 20);
         const end = Math.min(until, t + span);
         const k = (end - t) / span;
-        const back = i === 0 ? 1.5 : 0.3;
+        const deep = i === 0 ? 1.5 : 0.3;
         const next: Point = [
-          Math.max(Math.min(from[0], 1), at[0] - back * k),
-          inField(at[1] + dir * 3 * k),
+          Math.max(Math.min(from[0], 1), at[0] - deep * k),
+          clear(inField(at[1] + dir * 3 * k)),
         ];
         legs.push({ end, to: next, face: eyes });
         at = next;
@@ -1311,7 +1334,7 @@ const drawDown = (call: PlayCall): ActionStrip => {
       const top = topOf(id);
       const now = ref(plan, carrier.id);
       const before = ref(plan, carrier.id, -6);
-      const r = 2.5 + spread;
+      const r = 3 + spread;
       const from = plan.legs.at(-1)?.end ?? 0;
       const phase = (alignOf(id).at[1] * 7) % 6;
       const side = shareOf(id) > (CHASE_SHARE[0] + CHASE_SHARE[1]) / 2 ? 1 : -1;
@@ -1767,10 +1790,17 @@ const drawDown = (call: PlayCall): ActionStrip => {
           arrive! - Math.max(20, Math.round(((dist(routeEnd, at) + 3.5) / pace) * HZ));
         if (breakAt > runEnd + 30) {
           if (route.length) plan.legs.push(...along(a.at, route, s + 4, runEnd));
-          const open = workOpen(routeEnd, runEnd, breakAt);
+          const open = workOpen(routeEnd, runEnd, breakAt, sign(at[1] - routeEnd[1] || 1));
           plan.legs.push(...open);
-          plan.legs.push(...along(open.at(-1)?.to ?? routeEnd, [at], breakAt, arrive!));
-        } else plan.legs.push(...along(a.at, [...route, at], s + 4, arrive!));
+          const from = open.at(-1)?.to ?? routeEnd;
+          plan.legs.push(...along(from, behindPasser(from, at), breakAt, arrive!));
+        } else {
+          // Round behind the passer only if he has the time for it (a quick throw: straight).
+          const round = [...route, ...behindPasser(route.at(-1) ?? a.at, at)];
+          const far = round.reduce((n, p, i) => n + dist(i ? round[i - 1]! : a.at, p), 0);
+          const quick = far / ((arrive! - s - 4) / HZ) > topOf(a.slot) * 0.95;
+          plan.legs.push(...along(a.at, quick ? [...route, at] : round, s + 4, arrive!));
+        }
         // The record's feat picks the catch: up over a man, laid out, one hand, or toes in.
         const how = (call.feats ?? []).find((f) => f.by === a.slot)?.kind;
         const pose =
@@ -2789,10 +2819,12 @@ const drawDown = (call: PlayCall): ActionStrip => {
         const under: At = (t) => shuffle(add(lands, [2.5, 0]), t);
         const kneels = dead?.how === 'touchback' && dead.by === d.slot;
         if (fair || fielded || kneels) {
-          // Under it, and the catch.
+          // Under it, and the catch: in no hurry, but up in time for a short one.
+          const room = Math.max(1, catchAt - 30 - (kick + 10)) / HZ;
+          const pace = Math.min(topOf(d.slot), Math.max(3, (1.15 * dist(d.at, lands)) / room));
           plan.legs.push(
             { end: kick + 10, face: watch },
-            { end: catchAt - 30, follow: { at: under, speed: 3, near: 0 }, face: watch },
+            { end: catchAt - 30, follow: { at: under, speed: pace, near: 0 }, face: watch },
             { end: catchAt, to: lands, face: watch },
             { end: down, face: watch },
           );

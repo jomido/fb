@@ -15,13 +15,13 @@ Amend this body of text so that it accurately represents what the code base does
 Raw football data from:
  - [list sources here]
 
-Build phase. Game specific. We take that and build something (the entire game, play by play, right?) What is the name for this again, and where does it live in the db? A build for a given game can be redone at any time.
+Build phase. Game specific. We take the raw data and build something (the entire game, play by play, right?) What is the name for this again, and where does it live in the db? A build for a given game can be redone at any time.
 
-Action strip phase. For any given play in a build, we construct an action strip. We don't store this, right?
+Action strip phase. For any given play in a build, we construct an action strip. We don't store this, right? It's done on the fly? Is it seeded? Or do subsequent calls change the result? If seeded, can a seed be passed?
 
 A session. An instance of a built game. Action strips are created on-the-fly. A session is tied to a build. A new game build doesn't affect a session that began with an older build of the same game.
 
-Choreographer. I've seen this mentioned several times. Does it take the action strip and "try to make it so?" Not sure what it is. I thought the action strip contained the position and actions for all players throughought the entire timeline of a given play. If so, then what does the choreographer, well, choreograph?
+Choreographer. I've seen this mentioned several times in various sessions. Does it take the action strip and "try to make it so?" Not sure what it is. I thought the action strip contained the position and actions for all players throughought the entire timeline of a given play. If so, then what does the choreographer, well, choreograph?
 
 ---
 
