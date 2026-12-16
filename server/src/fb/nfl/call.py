@@ -142,13 +142,25 @@ Assignment = Annotated[
 ]
 
 
+class Fake(BaseModel):
+    """A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back
+    and moves on at `kept`."""
+
+    t: float
+    to: str
+    at: Point
+    kept: float
+
+
 class Drop(BaseModel):
     """The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to
-    it by the throw, and throws from there (the record's out-of-pocket throw)."""
+    it by the throw, and throws from there (the record's out-of-pocket throw). With `fake`
+    he first fakes a handoff (play action, an RPO thrown)."""
 
     set: Point
     t: float
     out: Point | None = None
+    fake: Fake | None = None
 
 
 class Handoff(BaseModel):

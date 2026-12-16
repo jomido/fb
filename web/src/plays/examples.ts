@@ -17,6 +17,7 @@ import type {
   Evasion,
   Feat,
   DeadHow,
+  Drop,
   KickResult,
   LeadBlock,
   PlayCall,
@@ -59,7 +60,7 @@ const call = (
     jobs: Jobs;
     beats: readonly Beat[];
     feats?: readonly Feat[];
-    qb?: { set: Point; t: number; out?: Point };
+    qb?: Drop;
     facts?: readonly string[];
     hash?: number;
     down?: number;
@@ -675,6 +676,38 @@ export const EXAMPLES: readonly PlayCall[] = [
     ],
     feats: [{ kind: 'leapingCatch', by: 'X' }],
     facts: ['beats.throw.at', 'beats.tackle.at', 'beats.tackle.by'],
+  }),
+  // Play action: the fake to the back, the linebackers step up to it, the dig behind them.
+  call('pass-play-action', 'Play action, the dig behind the linebackers: 19 yards', {
+    formation: 'singleback',
+    front: 'nickel',
+    coverage: 'cover 2 man',
+    concept: 'play action',
+    qb: {
+      set: [-5.4, 0],
+      t: 1.85,
+      fake: { t: 0.95, to: 'RB', at: [-3.6, 0.7], kept: 1.38 },
+    },
+    jobs: {
+      ...PROTECT,
+      ...ROUTES,
+      RB: {
+        kind: 'route',
+        path: [
+          [7.5, 2.2],
+          [9, 7],
+        ],
+      },
+      X: { kind: 'route', path: [[14, 0]] },
+      QB: { kind: 'qb' },
+      ...COVER_2_MAN,
+    },
+    beats: [
+      { kind: 'throw', t: 2.7, to: 'X', flight: 'touch', at: [16, -9] },
+      { kind: 'catch', by: 'X' },
+      { kind: 'tackle', t: 4.6, by: ['FS'], at: [19, -7] },
+    ],
+    facts: ['beats.throw.at', 'beats.tackle.by'],
   }),
   ...(['breakup', 'divingBreakup'] as const).map((kind) => brokenUp(kind)),
   call('pass-toe-tap', 'Out route, toes in at the sideline: 12 yards', {

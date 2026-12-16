@@ -703,8 +703,19 @@
         "type": "object"
       },
       "Drop": {
-        "description": "The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to\nit by the throw, and throws from there (the record's out-of-pocket throw).",
+        "description": "The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to\nit by the throw, and throws from there (the record's out-of-pocket throw). With `fake`\nhe first fakes a handoff (play action, an RPO thrown).",
         "properties": {
+          "fake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fake"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "out": {
             "anyOf": [
               {
@@ -826,6 +837,45 @@
           "by"
         ],
         "title": "FairCatch",
+        "type": "object"
+      },
+      "Fake": {
+        "description": "A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back\nand moves on at `kept`.",
+        "properties": {
+          "at": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "At",
+            "type": "array"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "number"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t",
+          "to",
+          "at",
+          "kept"
+        ],
+        "title": "Fake",
         "type": "object"
       },
       "Fielded": {

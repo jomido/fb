@@ -53,6 +53,7 @@ from fb.nfl.complete import (
     POST,
     SNAP_SCRAMBLE,
     SPEED,
+    Completed,
     Styles,
     complete,
     length,
@@ -1238,3 +1239,31 @@ def test_the_receivers_run_a_pattern_round_the_targets_charted_route() -> None:
         assert abs(z.at[1]) >= 6.0  # tightened, never inside his minimum split
         others = [a.slot for a in call.offense.players if a.pos == "WR" and a.slot != target]
         assert others and all(call.assignments[s].kind == "route" for s in others)
+
+
+def test_play_action_fakes_to_a_back_who_carries_it_on_then_the_passer_sets_and_throws() -> None:
+    def faked(concept: str, t: float, formation: QbLocation = "under center") -> Completed:
+        throw = beat("throw", t=t, who=["z"], at=Spot(x=12, lane="left"))
+        p = PASS.model_copy(update={"concept": concept, "look": Look(formation=formation)})
+        return complete(p.model_copy(update={"beats": [throw, *PASS.beats[1:]]}), Styles(), "a")
+
+    out = faked("play action", 2.6)
+    qb = out.call.qb
+    assert qb is not None and qb.fake is not None and problems(out.call) == []
+    back = out.call.assignments[qb.fake.to]
+    assert back.kind == "route"  # through the line and out, not blocking
+    assert qb.fake.t < qb.fake.kept < qb.t <= 2.6 - 0.35
+    # An RPO rides it a moment and throws quick; play action that quick has no time.
+    rpo = faked("rpo", 1.1, "shotgun")
+    assert rpo.call.qb is not None and rpo.call.qb.fake is not None
+    quick = faked("play action", 0.9)
+    assert quick.call.qb is not None and quick.call.qb.fake is None
+    assert any("no time for the fake" in n for n in quick.notes)
+
+
+def test_a_filled_set_never_empties_a_backfield_the_record_charts() -> None:
+    p = PASS.model_copy(update={"look": Look(formation="under center", backfield=1)})
+    styles = Styles(offense={"off.set|early|pass": {"empty": 10}})
+    for seed in ("a", "b", "c"):
+        call = complete(p, styles, seed).call
+        assert any(a.pos == "RB" for a in call.offense.players)

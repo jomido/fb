@@ -39,3 +39,27 @@ describe('the end of a down', () => {
     expect(speeds.filter((v) => v <= 5).length).toBeGreaterThanOrEqual(5);
   });
 });
+
+describe('play action', () => {
+  const call = EXAMPLES.find((c) => c.id === 'pass-play-action')!;
+  const s = choreograph(call);
+  const poses = (id: string) => s.tracks.find((t) => t.actor.id === id)!.poses;
+  const fake = call.qb!.fake!;
+  const at = Math.round(45 + fake.t * 60);
+
+  it('holds the ball out to the back, who takes the fake, before the passer sets', () => {
+    expect(poses('QB')[at]!.state).toBe('handoff');
+    expect(poses('RB')[at]!.state).toBe('takeHandoff');
+    const set = Math.round(45 + call.qb!.t * 60);
+    expect(poses('QB')[set]!.x).toBeLessThan(poses('QB')[at]!.x - 1);
+  });
+
+  it('draws the linebackers a step downhill at the fake, then they drop to their zones', () => {
+    for (const lb of ['WLB', 'MLB']) {
+      const ps = poses(lb);
+      expect(ps[at]!.x, lb).toBeLessThan(ps[45]!.x);
+      const deepest = Math.max(...ps.slice(at, at + 60).map((p) => p.x));
+      expect(deepest, lb).toBeGreaterThan(ps[at]!.x + 0.5);
+    }
+  });
+});

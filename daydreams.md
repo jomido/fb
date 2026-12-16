@@ -20,17 +20,18 @@ Build phase
 - every down gets a PlayCall
 - build can fail if the data doesn't add up
 
-PlayCall phase (static build, stored)
-- facts and fills
-- builds PartialCall first (all facts)
-- then fills in missing facts (all fills)
-- this creates a complete PlayCall
-- a PlayCall is a plan and an outcome, not the action strip yet
+  PlayCall phase (static build, stored)
+  - facts and fills
+  - builds PartialCall first (all facts)
+  - then fills in missing facts (all fills)
+  - this creates a complete PlayCall
+  - a PlayCall is a plan and an outcome, not the action strip yet (what formation offense and defense chose, etc.)
 
 ActionStrip phase (on the fly, not stored)
 - built by the client!
 - takes the PlayCall to produce an ActionStrip, which is all player movement, ball movement, and so on
 - no seed, deterministic
+- tells a story that fits the PlayCall and the actual outcome
 
 A Session
 - like a tv broadcast, server runs it regardless if anyone is watching; viewers can come and go

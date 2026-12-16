@@ -87,6 +87,17 @@ export type Assignment =
   | { readonly kind: 'return' };
 
 /** What the QB does after the snap, besides the beats. */
+/**
+ * A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back and
+ * moves on at `kept`.
+ */
+export type Fake = {
+  readonly t: number;
+  readonly to: string;
+  readonly at: Point;
+  readonly kept: number;
+};
+
 export type Drop = {
   /** Where he sets, relative to the ball. */
   readonly set: Point;
@@ -94,6 +105,8 @@ export type Drop = {
   readonly t: number;
   /** Out of the pocket: he rolls out to here by the throw, and throws from it. */
   readonly out?: Point | null;
+  /** First a fake handoff (play action, an RPO thrown). */
+  readonly fake?: Fake | null;
 };
 
 export type Beat =

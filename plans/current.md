@@ -17,8 +17,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
    `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
    after each milestone; the baseline is in the log.
-3. Milestone 2 is under way: coverages and pass patterns are done
-   (`calls.py`, see the log). Next: the fake, the RPO's read, the screen's
+3. Milestone 2 is under way: coverages, pass patterns and the fake are done
+   (see the log). Next: the RPO's read when it is handed off, the screen's
    release; then power, counter and draw. Settle the likely events' shape with Jon before building it.
 
 ## What is wrong, and why
@@ -480,6 +480,24 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 2, the fake. A thrown play action or RPO with a
+  back to fake to gets `qb.fake` (`Fake`: to whom, where, its moment, and
+  `kept`, when he has it back and moves on), on both sides. The passer goes
+  to the mesh as on a run and holds the ball out (the handoff pose, held on
+  its last frame with the ball); the back takes the fake with empty hands,
+  carries it through the line and leaks to the flat (a Route, so he no
+  longer stands idle in protection); zone linebackers step 1.2 yd downhill
+  till 10 ticks after it, then drop. Play action sets up to 2 yd behind the
+  mesh, an RPO rides it a moment and throws from about there; both fit the
+  record's throw time, else no fake and a note. A hand-written
+  `pass-play-action` is in the lab. Also fixed: a filled set never empties
+  a backfield FTN charts (the habit could pick "empty" under center and put
+  the back out wide). Sample: R16 428 to 189 (left: 135 deep counts off,
+  46 play action without a fake, 9 man), R5 2,974 to 2,812, notes 93 to
+  105 (11 of them throws too quick for any fake). Play action throws
+  with no fake: 21 to the only back (he would have to fake and then run
+  his route from the mesh), 2 with no back, a few too quick.
 
 - 2026-12-16: milestone 2, pass patterns. `calls.py` now holds the 13
   charted routes as shapes (`SHAPES`) and eight patterns built from them

@@ -44,6 +44,7 @@ from fb.nfl.call import (
     Evasion,
     EvasionKind,
     FairCatch,
+    Fake,
     Feat,
     Fielded,
     FlightKind,
@@ -234,6 +235,15 @@ TAKE_SNAP = 8  # ticks under center from the snap to the ball in his hands (chor
 SNAP_BOUNCE = (1.0, 3.0)  # yards a fumbled snap rolls off him, back from the line
 BOBBLE_DROP = (0.6, 1.4)  # yards a bobbled snap drops from him (a step)
 BOBBLE_GATHER = (0.3, 0.5)  # seconds from it still to it in his hands again
+FAKED = ("play action", "rpo")  # concepts whose throw comes after a fake handoff
+HANDOFF_LEAVE = 22  # ticks into the handoff pose when the ball goes (choreo.ts ballMoment)
+FAKE_HOLD = 26 / 60  # seconds play action holds the fake out past its moment
+RPO_RIDE = 10 / 60  # an RPO's ride: seconds past the moment till he pulls it
+RPO_IN = 8  # ticks at least from the snap in his hands to an RPO's moment (choreo.ts)
+FAKE_SET = 2.0  # yards play action sets behind where he faked, at most
+RPO_SET = 0.5  # an RPO's
+FAKE_BACK = 5.0  # yd/s back to set after the fake
+THROW_SET = 0.35  # seconds at least from set to the throw
 BOBBLE_SET = 0.3  # seconds at least from gathering it to set (choreo.ts drop)
 BOBBLE_PACE = 5.5  # yards a second he drops back at from there (as on any drop)
 SNAP_SCRAMBLE = 3.0  # seconds a scramble for a fumbled snap lasts at most
@@ -793,6 +803,8 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
         offense_set = p.look.set or (
             o_pick("set", "singleback") if alignment == "under center" else None
         )
+        if offense_set == "empty" and not p.look.set and (p.look.backfield or 0) > 0:
+            offense_set = "singleback"  # a fill never empties a backfield the record charts
         strong = -1 if hash_ > 0.1 else 1 if hash_ < -0.1 else rng.choice((1, -1))
         spots_o = offense(backs, ends, receivers, linemen, alignment, offense_set, strong, hash_)
         # A target on the wrong side of his throw's lane: the formation was mirrored.
@@ -1429,6 +1441,41 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
             t = min(t, max(0.3, throw_t - 0.3))
         return Drop(set=set_, t=t)
 
+    def fake(faker: str, drop: Drop, throw_t: float | None) -> Drop | None:
+        """The drop with a fake handoff first: to the mesh as for a run (choreo.ts stands him
+        there, in his handoff pose), the ball held out, kept, then back to set by the
+        throw (`throw_t`, when the record has it). Play action holds it out and sets up to
+        FAKE_SET behind; an RPO rides it a moment and throws from about there. None when
+        the throw comes too soon for it."""
+        a = at_of[faker]
+        gun = alignment != "under center"
+        if alignment == "under center":
+            way = math.copysign(1, a[1]) if abs(a[1]) > 0.3 else -side
+            mesh, t_f = (-3.6, way * 0.7), 0.85
+        elif alignment == "pistol":
+            way = math.copysign(1, a[1]) if abs(a[1]) > 0.3 else -side
+            mesh, t_f = (-5.0, way * 0.6), 0.8
+        else:
+            way = math.copysign(1, a[1] or 1)
+            mesh, t_f = (-4.6, way * 0.8), 0.75
+        took = flight_ticks(SNAP_SPEED, (0.0, 0.0), at_of[qb_slot]) if gun else TAKE_SNAP
+        rpo = concept == "rpo"
+        # In his pose by then, the ball out at its moment: an RPO's ride starts partway in.
+        earliest = (took + (RPO_IN if rpo else HANDOFF_LEAVE)) / HZ
+        t_f = max(earliest if rpo else t_f, earliest, reach(faker, mesh))
+        kept = t_f + (RPO_RIDE if rpo else FAKE_HOLD)
+        latest = (throw_t - THROW_SET) if throw_t is not None else math.inf
+        if latest < kept:
+            return None
+        depth = clamp((latest - kept) * FAKE_BACK, 0.0, RPO_SET if rpo else FAKE_SET)
+        stand = (mesh[0] + 0.3, mesh[1] - 0.9 * way)
+        set_ = (stand[0] - depth, 0.0)
+        set_t = kept + dist(stand, set_) / FAKE_BACK
+        if set_t > latest:  # across to the middle too: he throws from where he stood
+            set_, set_t = stand, kept
+        fk = Fake(t=round(t_f, 2), to=faker, at=r2(mesh), kept=round(kept, 2))
+        return Drop(set=r2(set_), t=round(set_t, 2), fake=fk)
+
     def bobbled(to: Point) -> float | None:
         """The record's bobble, if it has one: the snap off his hands as it reaches him, a
         step away; he bends and has it. Its beat, and when he can be at `to` with it."""
@@ -1665,6 +1712,19 @@ def complete(p: PartialCall, styles: Styles, seed: str, spot: float | None = Non
                 throw_t = max(drop.t + 0.35, rng.uniform(*window))
             elif throw_t_known:
                 facts.append("beats.throw.t")
+            faker = next((b for b in backs_o if b != target), None)
+            if concept in FAKED and faker and back is None and not invented:
+                faked = fake(faker, drop, throw_t if throw_t_known else None)
+                if faked is None or faked.fake is None:
+                    notes.append(f"no time for the fake: the record throws at {throw_t:.1f}s")
+                else:
+                    drop = faked
+                    throw_t = max(throw_t, drop.t + THROW_SET)
+                    # The faker carries it on through the line, then out to the flat.
+                    a, mesh = at_of[faker], faked.fake.at
+                    way = math.copysign(1, mesh[1])
+                    flat = [(1.0, mesh[1] + way * 1.5), (2.5, way * 7.0)]
+                    jobs[faker] = Route(path=[r2((x - a[0], y - a[1])) for x, y in flat])
             if p.out_of_pocket and not invented:
                 # Out of the pocket (FTN): he rolls out toward the throw's side, as far as he
                 # can by the time he winds up to throw.

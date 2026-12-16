@@ -94,6 +94,9 @@ const ZONE_LEASH = 5;
  * receiver; an underneath zone's man goes no deeper than UNDER_MAX after one.
  */
 const DEEP_ZONE = 12;
+/** On a fake a zone linebacker steps this far downhill, till this many ticks after it. */
+const BITE_STEP = 1.2;
+const BITE = 10;
 const DEEP_GIVE = 2;
 const UNDER_MAX = 10.5;
 /** A spare zone defender on a receiver already marked keeps this far off him, yards. */
@@ -160,6 +163,14 @@ export const ballMoment = (state: StateName, build: BuildName, appears: boolean)
   }
   throw new Error(`${state} never ${appears ? 'takes' : 'lets go of'} the ball`);
 };
+
+/** The index of a state's frame running `tick` ticks into it. */
+const frameOf = (state: StateName, build: BuildName, tick: number): number =>
+  frameAt(
+    framesOf(state, build).map((f) => f.ticks),
+    tick,
+    false,
+  );
 
 /** The tackle's hit: the end of its first frame. */
 const contactOf = (build: BuildName): number => framesOf('tackle', build)[0]!.ticks;
@@ -1660,8 +1671,27 @@ const drawDown = (call: PlayCall): ActionStrip => {
       } else if (throwing && release !== null) {
         const set = call.qb ? tickOf(call.qb.t) : after + 30;
         const wind = release - ballMoment('throw', b, false);
+        const fake = call.qb?.fake;
+        let dropFrom = after;
+        if (fake) {
+          // The fake: to the mesh as on a run, the ball held out to the back and kept.
+          // (An RPO's quick ride starts the pose partway in, as soon as he has the snap.)
+          const leave = ballMoment('handoff', b, false);
+          const f = tickOf(fake.t) - leave;
+          const start = Math.max(f, after);
+          const side = sign(fake.at[1] || 1);
+          const stand = add(fake.at, [0.3, -0.9 * side]);
+          plan.legs.push({ end: Math.max(start, after + 4), to: stand, face: 'travel' });
+          if (start > after) plan.acts.push({ from: after, to: start, state: 'drop' });
+          dropFrom = Math.max(f + leave, tickOf(fake.kept));
+          plan.legs.push({ end: dropFrom, face: { toward: ref(plan, fake.to) } });
+          // Held out at its moment, kept: never the frames that give it up.
+          plan.acts.push({ from: start, to: f + leave, state: 'handoff', since: f });
+          const held = frameOf('handoff', b, leave - 1);
+          plan.acts.push({ from: f + leave, to: dropFrom, state: 'handoff', frame: held });
+        }
         plan.legs.push({ end: set, to: qbSet, face: 'E' });
-        plan.acts.push({ from: after, to: set, state: 'drop' });
+        plan.acts.push({ from: dropFrom, to: set, state: 'drop' });
         const out = call.qb?.out;
         if (out && escapeTick !== null) {
           // Set, the rusher on him: he cuts away from the lunge and runs it out.
@@ -1775,6 +1805,27 @@ const drawDown = (call: PlayCall): ActionStrip => {
         }
         const there = route.at(-1) ?? (opener ? add(a.at, [-1.2, 0]) : a.at);
         takeLateral(plan, a.build, there, route.length ? routeEnd : null);
+        continue;
+      }
+
+      const fake = call.qb?.fake;
+      if (fake && a.slot === fake.to && job.kind === 'route') {
+        // The faker: to the mesh, takes the fake as if it were his, carries it on, then out.
+        const f = tickOf(fake.t);
+        const take = f - ballMoment('takeHandoff', a.build, true);
+        const took = Math.max(f, take + durationOf('takeHandoff', a.build));
+        plan.legs.push({ end: f, to: fake.at });
+        // Reaching for it, and never with it: the frames up to where it would be his, held.
+        const reach = f - take;
+        plan.acts.push({ from: take, to: f, state: 'takeHandoff', since: take });
+        const empty = frameOf('takeHandoff', a.build, reach - 1);
+        plan.acts.push({ from: f, to: took, state: 'takeHandoff', frame: empty });
+        const route = job.path.map((p) => add(a.at, p));
+        const length = route.reduce((n, p, i) => n + dist(i ? route[i - 1]! : fake.at, p), 0);
+        const runEnd = took + Math.round((length / (top * 0.85)) * HZ);
+        plan.legs.push(...along(fake.at, route, took, runEnd));
+        plan.legs.push(...workOpen(route.at(-1) ?? fake.at, runEnd, Math.max(runEnd, whistle)));
+        plan.legs.push({ end: ticks });
         continue;
       }
 
@@ -2212,9 +2263,14 @@ const drawDown = (call: PlayCall): ActionStrip => {
         const spot = job.at;
         const qbAt = qb ? ref(plan, qb.slot) : () => null;
         const face: Face = running ? 'travel' : { toward: qbAt };
+        // On a fake a linebacker bites: a step downhill at the mesh, then he drops.
+        const fake = call.qb?.fake;
+        const bite = fake && a.pos === 'LB' ? Math.min(jobEnd, tickOf(fake.t) + BITE) : s;
+        const from = bite > s ? add(a.at, [-BITE_STEP, 0]) : a.at;
+        if (bite > s) plan.legs.push({ end: bite, to: from, face });
         const dropped = Math.min(
           jobEnd,
-          s + Math.round((dist(a.at, spot) / (top * 0.75)) * HZ) + 6,
+          bite + Math.round((dist(from, spot) / (top * 0.75)) * HZ) + 6,
         );
         plan.legs.push({
           end: dropped,

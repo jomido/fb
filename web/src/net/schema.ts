@@ -460,9 +460,12 @@ export interface components {
         /**
          * Drop
          * @description The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to
-         *     it by the throw, and throws from there (the record's out-of-pocket throw).
+         *     it by the throw, and throws from there (the record's out-of-pocket throw). With `fake`
+         *     he first fakes a handoff (play action, an RPO thrown).
          */
         Drop: {
+            /** @default null */
+            fake: components["schemas"]["Fake"] | null;
             /**
              * Out
              * @default null
@@ -522,6 +525,24 @@ export interface components {
              * @enum {string}
              */
             kind: "fairCatch";
+        };
+        /**
+         * Fake
+         * @description A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back
+         *     and moves on at `kept`.
+         */
+        Fake: {
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** Kept */
+            kept: number;
+            /** T */
+            t: number;
+            /** To */
+            to: string;
         };
         /**
          * Fielded
