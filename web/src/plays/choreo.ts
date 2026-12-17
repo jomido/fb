@@ -425,7 +425,12 @@ export type Leg = {
   /** Arrive here exactly at `end`. */
   readonly to?: Point;
   /** Or follow this, at `speed` yards a second, stopping `near` yards short. */
-  readonly follow?: { readonly at: At; readonly speed: number; readonly near: number };
+  /** Toward `at` (given where he is), at `speed`, stopping `near` it. */
+  readonly follow?: {
+    readonly at: (t: number, me: Point) => Point | null;
+    readonly speed: number;
+    readonly near: number;
+  };
   readonly face?: Face;
   /** Carrying the ball (the run gait draws `carry`). */
   readonly ball?: boolean;
@@ -633,6 +638,13 @@ const PILE_UP = 75;
 const TACKLER_UP = 15;
 /** On a throw, this many defenders break on the ball; the rest drift at DRIFT of top speed. */
 const ON_THE_BALL = 3;
+/**
+ * A tackler coming in a long way keeps this far off the carrier, yards, closing to the spot
+ * where he meets him over SHADOW_CLOSE ticks at his own pace, then in for the hit over SHADOW_IN.
+ */
+const SHADOW_OFF = 4;
+const SHADOW_CLOSE = 30;
+const SHADOW_IN = 16;
 /** The record's tackler in a zone, cast on a catch, is this far short of meeting him, yards, */
 const CAST_OFF = 3;
 /** this many ticks before he does. */
@@ -774,7 +786,7 @@ export const simulate = (plan: Plan, ticks: number): Pose<string>[] => {
       pos = lerp(legFrom, l.to, Math.min(1, (t - legStart) / span));
     } else if (l?.follow) {
       // Not on the leg's first tick: arriving at the last leg's end was this tick's step.
-      const target = t > legStart ? l.follow.at(t) : null;
+      const target = t > legStart ? l.follow.at(t, pos) : null;
       if (target) {
         const d = dist(pos, target);
         const step = Math.min(l.follow.speed / HZ, Math.max(0, d - l.follow.near));
@@ -1631,15 +1643,24 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
           face: 'travel',
         });
       } else if (carrier && until - from > 90) {
-        // At the carrier at first, then more and more at the spot where he meets him.
+        // At the carrier at first, then more and more at the spot where he meets him, kept
+        // SHADOW_OFF off him, less and less, on his own side; then in for the hit, quick.
         const at = ref(plan, carrier.id, 15);
-        const close = until - 35;
+        const now = ref(plan, carrier.id);
+        const close = until - SHADOW_IN;
         plan.legs.push({
           end: close,
           follow: {
-            at: (t) => {
+            at: (t, me) => {
               const p = at(t);
-              return p ? lerp(p, hit, Math.min(1, (t - from) / (close - from))) : hit;
+              const q = p ? lerp(p, hit, Math.min(1, (t - from) / (close - from))) : hit;
+              const c = now(t);
+              const keep = SHADOW_OFF * Math.min(1, Math.max(0, (close - t) / SHADOW_CLOSE));
+              if (!c || dist(q, c) >= keep) return q;
+              const off = dist(me, c) > 0.05 ? sub(me, c) : sub(q, c);
+              const kept = add(c, scale(unit(off), keep));
+              // Only while he can still be at the spot in time from there.
+              return dist(kept, hit) <= (top * 0.8 * (until - t)) / HZ ? kept : q;
             },
             speed: top,
             near: 0.5,

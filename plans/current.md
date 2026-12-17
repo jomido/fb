@@ -32,14 +32,17 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
    the lab). All three are in. R17 is in and counted. The stumble, the
-   down arrow, the cast on catches and the juggled catch are in (log).
-   **Next: more blocks** for downs with many early arrivals, then `shade`
-   and `bring` to the client.
+   down arrow, the cast on catches and the juggled catch are in, and the
+   record's tacklers no longer shadow the carrier (log). **Next: more
+   blocks** for the unnamed men who reach the carrier (R4: about 300 on
+   runs, 300 on catches, 110 on scrambles), and the first tackler met
+   early (213 on catches, 125 on runs, mostly a lineman who won his bout
+   into the backfield), then `shade` and `bring` to the client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 73):
-   R1 258, R2 1, R3 632, R4 1030, R5 1973, R6 44, R7 1, R8 23, R9 3821,
-   R10 593, R11 330, R12 25, R13 24, R14 11, R15 0, R16 34, R17 80.
+   R1 258, R2 1, R3 563, R4 876, R5 1973, R6 44, R7 1, R8 27, R9 3821,
+   R10 507, R11 275, R12 25, R13 24, R14 11, R15 0, R16 34, R17 83.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -567,6 +570,24 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, tacklers stop shadowing. R4 broken down by
+  who: of 1,577 stretches, 687 were the record's own tacklers, at the
+  carrier early and hanging on him till their tick (262 of them the other
+  tacklers on runs). `chaseThenHit`'s long approach (over 90 ticks)
+  followed the carrier to 0.5 yd. Now (`choreo.ts`) its target is kept
+  SHADOW_OFF (4 yd) off the carrier on the tackler's own side, less and
+  less over SHADOW_CLOSE (30) ticks to the spot where he meets him, but
+  only while he can still be at that spot at 0.8 of his top; then in
+  over SHADOW_IN (16). A follow leg's target now sees where the man is.
+  Tried: 2 to 5 yd (4 best); a fixed 30 ticks in without the taper
+  (speeds over 10.5 in the contract). Sample: R4 1,030 to 876 (the other
+  tacklers on runs 262 to 37), R3 632 to 563, R10 593 to 507, R11 330 to
+  275; worse R8 23 to 27 (kick returns' slow medians, mostly there
+  before) and R17 80 to 83. Tacklers standing within 6 yd of the carrier
+  for a second: 303 to 299 (a slow punt return's G2 stands 3.5 yd off
+  instead of on him: the record's pace, not this). Client only: no
+  VERSION change.
 
 - 2026-12-17: milestone 4, the juggled catch. `Juggle` (kind, by, t,
   end) beside `Stumble` in `Failure`, a discriminated union on both
