@@ -12,16 +12,34 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 
 ## Start here (next session)
 
-1. Read this file, then the docstrings of `web/src/plays/choreo.ts`,
-   `chain.ts`, `strip.ts` and `server/src/fb/nfl/complete.py`.
-2. Milestone 1 is done: the rules are `web/src/plays/rules.ts`, measured by
-   `fb sample` and `web/scripts/sweep.ts` (README). Run the sweep before and
-   after each milestone; the baseline is in the log.
-3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
-   the hold-up, the pile, forward progress, runs with no pile and the
-   held-up pose; R7 holds on runs and catches. Milestone 3 is done; next:
-   milestone 4, with catches built in from the start (Jon). `open.ts` is
-   started: blocks and pursuit; next the events that explain early arrivals.
+1. Read this file, then the docstrings of `web/src/plays/open.ts`,
+   `choreo.ts`, `chain.ts`, `strip.ts` and `server/src/fb/nfl/complete.py`.
+2. Milestones 1 to 3 are done. The contract enforces R16 everywhere and R7
+   on every call with no chain (`contract.test.ts` ENFORCED, ENFORCED_ON).
+3. **Milestone 4 is under way, with catches in it from the start (Jon).**
+   `open.ts` redraws everyone not pinned on a run or a catch, after the
+   runner has it: blocks taken and held, defenders leading the carrier. See
+   the first log entry. The first item is not ticked: it has no up-front
+   cast (method step 3) and no events (step 5) yet.
+4. **Next: the events item**, starting with what explains an early arrival.
+   Today a defender who would reach the carrier first, with no block on him,
+   *trails* him 3.2 yd behind (`trails` in `open.ts`, the stand-in). That is
+   why the carrier still runs out in front of a crowd on Jon's long screen
+   (`2023 throw catch outOfBounds foul`, lab seed 1, tick 584), and why R4
+   rose (1165 to 1344). Replace trailing with misses, arm tackles and bad
+   angles (`Failure`, the down arrow; new poses drawn as each is built, Jon
+   looks at each in the lab). Then R6 (4 to 15): blockers left with nobody.
+5. Measure before and after: `uv run fb sample --season 2023 --games 24
+   --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
+   <file> [--rule Rn]` (web). Baseline with `open.ts`, completion VERSION 68:
+   R1 218, R2 1, R3 783, R4 1344, R5 2803, R6 15, R7 1, R8 23, R9 3821,
+   R10 656, R11 314, R12 24, R13 24, R14 13, R16 35; draw median 23 ms.
+   Draw cost budget: median under 30 ms, worst under 100 ms warm.
+6. Habits that worked: trace one bad down tick by tick (a scratch script
+   that imports `scripts/sweep.ts`, then `choreograph`, printing x, y, speed,
+   state per man), and break a rule's count down by state and by whether the
+   man was pinned before changing anything. Hand off to a new session after
+   a compaction or two: long sessions get slow (Jon, 2026-12-16).
 
 ## What is wrong, and why
 
