@@ -495,6 +495,8 @@ const along = (
 const DRAG_PACE = 1.5;
 /** A stumble he keeps his feet in: he goes on this many yards a second (complete.py STUMBLE_PACE). */
 const STUMBLE_PACE = 2;
+/** A juggled catch: he goes on this many yards a second (complete.py JUGGLE_PACE). */
+const JUGGLE_PACE = 3;
 
 /**
  * A run along `points` from `from`, `t0` to `t1`, at an even pace but for its stops (the
@@ -937,11 +939,24 @@ const SLIP = 30;
 /** The tick of a time in seconds after the snap. */
 const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 
-/** The stumbles a call's carriers keep their feet in (a chain's, who goes down, is chain.ts's). */
-const staggers = (call: PlayCall): { by: string; from: number; to: number; secs: number }[] =>
+/**
+ * The stumbles a call's carriers keep their feet in (a chain's, who goes down, is chain.ts's),
+ * and juggled catches: each slows him, and decides the down.
+ */
+const staggers = (
+  call: PlayCall,
+): { kind: 'stumble' | 'juggle'; by: string; from: number; to: number; yards: number }[] =>
   (call.failures ?? []).flatMap((f) =>
-    f.kind === 'stumble' && f.end != null
-      ? [{ by: f.by, from: tickOf(f.t), to: tickOf(f.end), secs: f.end - f.t }]
+    f.end != null
+      ? [
+          {
+            kind: f.kind,
+            by: f.by,
+            from: tickOf(f.t),
+            to: tickOf(f.end),
+            yards: (f.end - f.t) * (f.kind === 'juggle' ? JUGGLE_PACE : STUMBLE_PACE),
+          },
+        ]
       : [],
   );
 
@@ -1793,7 +1808,7 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
       const waits = wait
         ? [{ at: dist(carrier.at, via[0] ?? end.at), ticks: Math.round(wait * HZ) }]
         : [];
-      // ...and stumbling, off balance and slowed, for a chaser to close.
+      // ...and stumbling, off balance, or juggling the catch, slowed, for a chaser to close.
       const drags = [
         ...(call.feats ?? []).flatMap((f) =>
           f.kind === 'brokenTackle' && f.by === carrier.id && f.drag
@@ -1802,7 +1817,7 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
         ),
         ...staggers(call)
           .filter((s) => s.by === carrier.id)
-          .map((s) => ({ tick: s.from, ticks: s.to - s.from, yards: s.secs * STUMBLE_PACE })),
+          .map((s) => ({ tick: s.from, ticks: s.to - s.from, yards: s.yards })),
       ];
       const run =
         waits.length || drags.length
@@ -1829,7 +1844,7 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
       (call.feats ?? []).some((f) => f.kind === 'reach' && f.by === id);
     const finish = (plan: Plan, build: BuildName): void => {
       for (const s of staggers(call).filter((x) => x.by === plan.actor.id))
-        plan.acts.push({ from: s.from, to: s.to, state: 'stumble', since: s.from });
+        plan.acts.push({ from: s.from, to: s.to, state: s.kind, since: s.from });
       if (!end || endTick === null || !('at' in end)) return;
       if (end.kind === 'tackle' && hitTick !== null && hitTick < endTick) {
         // Held up: on his feet, the ball covered, wrapped up and driven.
@@ -4676,10 +4691,10 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
         ? []
         : [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, from: at, to: at }];
     }),
-    // A stumble he keeps his feet in decides the down: the chaser closes on him.
+    // A stumble he keeps his feet in, or a juggled catch, decides the down: the chaser closes.
     failures: staggers(call).map((s): FailureSpan => ({
-      kind: 'stumble',
-      label: FAILURE_LABEL.stumble,
+      kind: s.kind,
+      label: FAILURE_LABEL[s.kind],
       by: s.by,
       from: s.from,
       to: s.to,

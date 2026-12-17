@@ -1096,6 +1096,30 @@ const SECOND = {
       ];
     },
   },
+  juggle: {
+    title: 'juggling a catch, running',
+    loop: false,
+    frames: (b) => {
+      // It comes off his hands as he catches it: up off the right hand, out to the right, the
+      // left hand bats it back across, both hands trap it, and he pulls it in to his carry.
+      const hands = (phase: number, right: Point, left: Point, ball: Point): Figure => ({
+        ...runFigure(b, phase),
+        right: { elbow: [right[0] / 2, Math.max(3, right[1] / 2 + 2)], hand: right, high: true },
+        left: { elbow: [left[0] / 2, Math.min(-3, left[1] / 2 - 2)], hand: left, high: true },
+        ball,
+        ballHigh: true,
+      });
+      return [
+        { figure: hands(0, [9.5, 2], [9.5, -1.5], [12, 2.5]), ticks: 5 },
+        { figure: { ...hands(1, [8.5, 5], [8, -1], [9, 6.5]), twist: 0.3 }, ticks: 5 },
+        { figure: hands(2, [8, 2.5], [10.5, 0], [11, -1]), ticks: 5 },
+        { figure: hands(3, [8, 1.6], [8, -1.6], [9.5, 0]), ticks: 5 },
+        { figure: hands(4, [5.5, 1.5], [5.5, -1.5], [6.5, 0]), ticks: 5 },
+        // Away, slowed, his stride going on to the end of it.
+        ...[0, 1, 2, 3, 4].map((phase) => ({ figure: carryFigure(b, phase), ticks: 5 })),
+      ];
+    },
+  },
   cut: {
     title: 'cut (to the right)',
     loop: false,

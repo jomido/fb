@@ -745,6 +745,25 @@ export interface components {
             type: "join";
         };
         /**
+         * Juggle
+         * @description A failure: the catch's target `by` has it off his hands as he catches it at `t`,
+         *     bobbles it and has it at `end`, going on slowed (JUGGLE_PACE) meanwhile, and a chaser
+         *     closes.
+         */
+        Juggle: {
+            /** By */
+            by: string;
+            /** End */
+            end: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "juggle";
+            /** T */
+            t: number;
+        };
+        /**
          * Kick
          * @description The kicker: a place kick off the hold, or the punter (the beats say which).
          */
@@ -1181,7 +1200,7 @@ export interface components {
              * Failures
              * @default []
              */
-            failures: components["schemas"]["Stumble"][];
+            failures: (components["schemas"]["Stumble"] | components["schemas"]["Juggle"])[];
             /**
              * Feats
              * @default []
@@ -1644,9 +1663,8 @@ export interface components {
              */
             end: number | null;
             /**
-             * Kind
-             * @default stumble
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "stumble";
             /** T */

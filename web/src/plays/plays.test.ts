@@ -247,6 +247,26 @@ describe('the beats are where and when the record says', () => {
     }
   });
 
+  it('a juggled catch is drawn as he catches it, slowed, and called out', () => {
+    const c = EXAMPLES.find((x) => x.id === 'pass-short')!;
+    const plain = stripOf(c.id);
+    const arrive = plain.events.find((e) => e.kind === 'catch')!.tick;
+    const t = (arrive - SET) / 60;
+    const s = choreograph({ ...c, failures: [{ kind: 'juggle', by: 'SL', t, end: t + 0.5 }] });
+    const [from, to] = [tickOf(t), tickOf(t + 0.5)];
+    const me = trackOf(s, 'SL').poses;
+    expect(me.slice(from, to).every((p) => p.state === 'juggle')).toBe(true);
+    expect(s.ball[from]!.holder).toBe('SL');
+    expect(s.failures).toContainEqual(
+      expect.objectContaining({ kind: 'juggle', label: 'JUGGLE', by: 'SL', called: true }),
+    );
+    // Slowed while he has it off his hands: about 3 yards a second, under his pace without it.
+    const gone = (poses: typeof me) =>
+      Math.hypot(poses[to]!.x - poses[from]!.x, poses[to]!.y - poses[from]!.y);
+    expect(gone(me)).toBeCloseTo(1.5, 0);
+    expect(gone(me)).toBeLessThan(gone(trackOf(plain, 'SL').poses));
+  });
+
   it('a sack puts the QB down where it happened', () => {
     const c = EXAMPLES.find((x) => x.id === 'sack')!;
     const sack = beatOf(c, 'sack')!;

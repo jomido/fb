@@ -21,6 +21,7 @@ from fb.nfl.call import (
     Fumble,
     Handoff,
     Interception,
+    Juggle,
     Kickoff,
     Knockdown,
     Lane,
@@ -853,21 +854,30 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)
 
 
-def test_a_carrier_in_the_open_with_time_to_spare_stumbles_before_he_weaves() -> None:
+def test_a_carrier_in_the_open_with_time_to_spare_stumbles_or_juggles_before_he_weaves() -> None:
     # A long catch, tackled ten yards on in a slow record by a linebacker, far off even cast
-    # on the throw: he stumbles (a failure, keeping his feet) in the middle of his run.
+    # on the throw: he stumbles (a failure, keeping his feet) in the middle of his run, or
+    # juggles the catch as he makes it.
     deep = partial(
         beat("throw", t=2.0, who=["z"], at=Spot(x=30, lane="left")),
         beat("catch", who=["z"]),
         beat("tackle", who=["mlb"], at=Spot(x=40, lane="left")),
         players=ALL_22, dropback=True, length=12.0,
     )  # fmt: skip
-    call = done(deep)
-    tackle = next(b for b in call.beats if isinstance(b, Tackle))
-    (trip,) = call.failures
-    assert trip.kind == "stumble" and trip.by == tackle_carrier(call)
-    assert trip.end is not None and 0.5 <= trip.end - trip.t <= 1.0 + 1e-6
-    assert trip.end < (tackle.contact if tackle.contact is not None else tackle.t)
+    kinds = set()
+    for seed in "abcdefgh":
+        call = done(deep, seed)
+        tackle = next(b for b in call.beats if isinstance(b, Tackle))
+        met = tackle.contact if tackle.contact is not None else tackle.t
+        for f in call.failures:
+            kinds.add(f.kind)
+            assert f.by == tackle_carrier(call) and f.end is not None and f.end < met
+            if isinstance(f, Juggle):
+                assert 0.4 <= f.end - f.t <= 0.8 + 1e-6
+                assert f.t < next(b for b in call.beats if isinstance(b, Throw)).t + 3.0
+            else:
+                assert 0.5 <= f.end - f.t <= 1.0 + 1e-6
+    assert kinds == {"stumble", "juggle"}
     # In traffic (a run tackled six yards on by a linebacker) the time is a weave, not a fall.
     slow = partial(
         beat("handoff", who=["rb"]),

@@ -32,14 +32,14 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
    the lab). All three are in. R17 is in and counted. The stumble, the
-   down arrow and the cast on catches are in (log). **Next: the juggled
-   catch** (`juggle` in `failures`), then more blocks for downs with many
-   early arrivals, then `shade` and `bring` to the client.
+   down arrow, the cast on catches and the juggled catch are in (log).
+   **Next: more blocks** for downs with many early arrivals, then `shade`
+   and `bring` to the client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 72):
-   R1 258, R2 1, R3 632, R4 1029, R5 1973, R6 44, R7 1, R8 23, R9 3821,
-   R10 594, R11 330, R12 24, R13 24, R14 11, R15 0, R16 34, R17 81.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 73):
+   R1 258, R2 1, R3 632, R4 1030, R5 1973, R6 44, R7 1, R8 23, R9 3821,
+   R10 593, R11 330, R12 25, R13 24, R14 11, R15 0, R16 34, R17 80.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -497,7 +497,7 @@ blocking anyone.
       caught` at seed=1, open to the end zone from tick 385
 - [x] `failures` on the PlayCall beside `feats` (`call.py`, `call.ts`):
       the server's failures; the chain's `Stumble` moved there (Jon,
-      2026-12-17). `stumble` is in; `juggle` is not yet
+      2026-12-17). `stumble` and `juggle` are in
 - [x] The cast on the client (`choreo.ts`, on catches): the record's
       tackler in a zone takes a route from the throw that meets the
       carrier at the contact time. The server keeps only a bound (log).
@@ -567,6 +567,21 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the juggled catch. `Juggle` (kind, by, t,
+  end) beside `Stumble` in `Failure`, a discriminated union on both
+  sides. Server (`complete.finish` `woven`): where the time would go to a
+  stumble and the carrier caught it, half the time (JUGGLE_SHARE) it goes
+  to a juggle instead, 0.4 to 0.8 s at the catch, going on at
+  JUGGLE_PACE (3 yd/s), a stop at yard 0 of his run. The draw is made
+  only there, so no other down's draws move (drawn up front, it moved a
+  completed call's tackle 0.3 s and crowded its linemen). Client: a
+  `juggle` act over its span, the run slowed through `profiled`, a called
+  failure JUGGLE with the down arrow. New pose `juggle` (Jon to look):
+  off the right hand, out to the right, batted back across by the left,
+  trapped, pulled in, then the carry's stride to the end. 10 juggles and
+  14 stumbles in the sample; every rule flat. Jon's example juggles at
+  seed 2. VERSION 73.
 
 - 2026-12-17: milestone 4, the cast on catches. Client (`choreo.ts`): the
   record's tackler in a zone, on a completed throw, no longer holds his

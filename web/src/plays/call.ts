@@ -373,8 +373,19 @@ export type Stumble = {
   readonly end?: number | null;
 };
 
+/**
+ * A failure: the catch's target `by` has it off his hands as he catches it at `t`, bobbles it
+ * and has it at `end`, going on slowed (choreo.ts JUGGLE_PACE) meanwhile, and a chaser closes.
+ */
+export type Juggle = {
+  readonly kind: 'juggle';
+  readonly by: string;
+  readonly t: number;
+  readonly end: number;
+};
+
 /** The opposite of a feat: one that decided the down is called out, the rest happen unlabelled. */
-export type Failure = Stumble;
+export type Failure = Stumble | Juggle;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {

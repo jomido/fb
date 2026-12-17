@@ -55,6 +55,7 @@ from fb.nfl.call import (
     Hold,
     Incomplete,
     Interception,
+    Juggle,
     Kick,
     Kickoff,
     Kneel,
@@ -205,6 +206,9 @@ STUMBLE_PACE = 2.0  # ...going on this many yards a second meanwhile (choreo.ts 
 STUMBLE_RUN = 5.0  # ...on a run to a tackle this long at least...
 STUMBLE_ALONG = (0.3, 0.6)  # ...somewhere in this share of it, for a chaser to close after...
 STUMBLE_LATE = 0.3  # ...when nobody can be at the spot within this of his own time there
+JUGGLE_SHARE = 0.5  # on a catch, the time would go to a juggle as he catches it this often...
+JUGGLE_MIN, JUGGLE_MAX = 0.4, 0.8  # ...for this many seconds...
+JUGGLE_PACE = 3.0  # ...going on this many yards a second meanwhile (choreo.ts JUGGLE_PACE)
 WEAVE_PACE = 0.75  # a carrier with time to spare runs at this share of his carrying speed...
 WEAVE_SPARE = (0.75, 0.03)  # ...once the yards to spare pass these (least, share of the run)
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
@@ -1282,25 +1286,33 @@ def complete(
         else:
             t *= rng.uniform(1.0, 1.12)
 
-        trip = [0.0]  # seconds of the last weave's time spent stumbling (`woven`)
+        trip = [0.0]  # seconds of the last weave's time spent stumbling or juggling (`woven`)
+        juggles: list[bool | None] = [None]  # ...juggling the catch, not stumbling (drawn once)
 
         def woven(t_: float, trips: bool = True) -> list[Point]:
             """Time to spare (the record's length, or a tackler still coming): he cuts and
             weaves at a runner's pace, woven into his last stretch, and never crawls; but
             a sneak is a push into the pile, slow as it takes. On a whole down's run to a
             tackle in the open (`open_lane`), time he would weave goes first to a stumble, up
-            to STUMBLE_MAX (`trip`; not with `trips` off, when the time is a broken tackle's
-            drag)."""
+            to STUMBLE_MAX, or on a catch maybe a juggle (`juggles`), up to JUGGLE_MAX (`trip`;
+            not with `trips` off, when the time is a broken tackle's drag)."""
             pace = speed_of[carrier] * CARRY * WEAVE_PACE
             spare = (t_ - start_t) * pace - run
             trip[0] = 0.0
             weaves = spare > max(WEAVE_SPARE[0], run * WEAVE_SPARE[1]) and concept != "sneak"
             if trips and holds and weaves and run >= STUMBLE_RUN and open_lane:
-                # The time that would weave, stumbling instead: he goes on at STUMBLE_PACE.
-                secs = min(STUMBLE_MAX, spare / (pace - STUMBLE_PACE))
-                if secs >= STUMBLE_MIN:
+                if juggles[0] is None:  # drawn only here, so no other down's draws move
+                    juggles[0] = caught and rng.random() < JUGGLE_SHARE
+                # The time that would weave, stumbling (or juggling) instead: he goes on slowed.
+                lo_, hi_, slow = (
+                    (JUGGLE_MIN, JUGGLE_MAX, JUGGLE_PACE)
+                    if juggles[0]
+                    else (STUMBLE_MIN, STUMBLE_MAX, STUMBLE_PACE)
+                )
+                secs = min(hi_, spare / (pace - slow))
+                if secs >= lo_:
                     trip[0] = secs
-                    spare -= secs * (pace - STUMBLE_PACE)
+                    spare -= secs * (pace - slow)
             if spare > max(WEAVE_SPARE[0], run * WEAVE_SPARE[1]) and concept != "sneak":
                 lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
                 last = via[-1] if via else start
@@ -1328,6 +1340,7 @@ def complete(
         # in the open looks like waiting, so he stumbles first (`woven`).
         natural_t = start_t + run / (speed_of[carrier] * CARRY)
         open_lane = all(ready(s) > natural_t + STUMBLE_LATE for s in defenders)
+        caught = any(isinstance(b, Catch) and b.by == carrier for b in beats)
         plain = woven(t)
         # The record's tackler in a zone breaking on the throw meets him and holds him up: the
         # time to spare is the hit and the pile (and a stumble), not a chase-down's run.
@@ -1377,7 +1390,12 @@ def complete(
                     via = woven(t - wait)
                 else:
                     stops = got[1]
-        if trip[0]:
+        if trip[0] and juggles[0]:
+            # The juggle: as he catches it, before he is away.
+            stops = sorted([*stops, (0.0, trip[0], trip[0] * JUGGLE_PACE)])
+            t0 = round(start_t, 2)
+            failures.append(Juggle(by=carrier, t=t0, end=round(t0 + trip[0], 2)))
+        elif trip[0]:
             # The stumble: somewhere along the middle of his run, before the chaser closes.
             path = [start, *via, at]
             gone = max(

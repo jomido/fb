@@ -87,7 +87,7 @@ export type FeatSpan = {
  * with no label.
  */
 export type FailureSpan = {
-  readonly kind: 'missedTackle' | 'armTackle' | 'badAngle' | 'stumble';
+  readonly kind: 'missedTackle' | 'armTackle' | 'badAngle' | 'stumble' | 'juggle';
   readonly label: string;
   readonly by: string;
   readonly from: number;
@@ -101,6 +101,7 @@ export const FAILURE_LABEL: Readonly<Record<FailureSpan['kind'], string>> = {
   armTackle: 'ARM TACKLE',
   badAngle: 'BAD ANGLE',
   stumble: 'STUMBLE',
+  juggle: 'JUGGLE',
 };
 
 export type StripEvent = { readonly tick: number; readonly kind: string; readonly text: string };
@@ -155,6 +156,7 @@ const BUSY = new Set([
   'throw',
   'offBalance',
   'stumble',
+  'juggle',
   'grab',
   'snap',
   'kneel',

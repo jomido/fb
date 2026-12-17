@@ -160,7 +160,16 @@ const FALL = set('tackled', 'down', 'getUp', 'diveTackle', 'diveCatch', 'diveBat
 /** The struggle: a blocking pose, either side's. */
 const BOUT = set('block', 'passSet', 'drive', 'anchor', 'rushMove', 'grab');
 /** A hit or a move under way. */
-const EVENT = set('tackle', 'heldUp', 'offBalance', 'stumble', 'shed', 'stiffArm', 'hurdle');
+const EVENT = set(
+  'tackle',
+  'heldUp',
+  'offBalance',
+  'stumble',
+  'juggle',
+  'shed',
+  'stiffArm',
+  'hurdle',
+);
 /** A carrier in these is running (or should be): R7 judges him only then. */
 const CARRYING = set('carry', 'run', 'idle', 'walk', 'cut', 'backpedal', 'shuffle');
 /** R17 judges him in these: running, or still making the catch on the move. */

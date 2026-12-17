@@ -1279,6 +1279,36 @@
         "title": "Join",
         "type": "object"
       },
+      "Juggle": {
+        "description": "A failure: the catch's target `by` has it off his hands as he catches it at `t`,\nbobbles it and has it at `end`, going on slowed (JUGGLE_PACE) meanwhile, and a chaser\ncloses.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "kind": {
+            "const": "juggle",
+            "default": "juggle",
+            "title": "Kind",
+            "type": "string"
+          },
+          "t": {
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "t",
+          "end"
+        ],
+        "title": "Juggle",
+        "type": "object"
+      },
       "Kick": {
         "description": "The kicker: a place kick off the hold, or the punter (the beats say which).",
         "properties": {
@@ -2704,7 +2734,21 @@
           "failures": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/Stumble"
+              "discriminator": {
+                "mapping": {
+                  "juggle": "#/components/schemas/Juggle",
+                  "stumble": "#/components/schemas/Stumble"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Stumble"
+                },
+                {
+                  "$ref": "#/components/schemas/Juggle"
+                }
+              ]
             },
             "title": "Failures",
             "type": "array"

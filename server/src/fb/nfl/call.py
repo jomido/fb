@@ -495,8 +495,19 @@ class Stumble(BaseModel):
     end: float | None = None
 
 
+class Juggle(BaseModel):
+    """A failure: the catch's target `by` has it off his hands as he catches it at `t`,
+    bobbles it and has it at `end`, going on slowed (JUGGLE_PACE) meanwhile, and a chaser
+    closes."""
+
+    kind: Literal["juggle"] = "juggle"
+    by: str
+    t: float
+    end: float
+
+
 # The opposite of a feat: one that decided the down is called out, the rest happen unlabelled.
-Failure = Stumble
+Failure = Annotated[Stumble | Juggle, Field(discriminator="kind")]
 
 
 class Situation(BaseModel):
