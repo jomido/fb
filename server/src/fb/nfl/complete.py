@@ -444,6 +444,101 @@ def caught_at(call: PlayCall) -> int:
     return ticks(kicked.t) + flight_ticks(speed, spot, kicked.at)
 
 
+# Shading: a zone man who would get to the carrier before the hit lines up and drops
+# further off (`shade`).
+SHADE_READ = 0.2  # seconds after he has it before a zone man goes for him (open.ts REACT)
+SHADE_PACE = 0.95  # ...at this share of his top speed (open.ts PURSUE)
+SHADE_LATE = 0.25  # seconds before the hit he may get there, at the earliest
+SHADE_STEP = 0.5  # yards moved at a time...
+SHADE_MAX = 5.0  # ...and at most
+SHADE_UNDER = 9.5  # an underneath man stays shallower than this, yards (its spot and set)
+SHADE_DEEP = 12.0  # a spot this deep is a deep zone (rules.ts DEEP_LINE): no depth limit
+SHADE_SIDE = 2.0  # yards inside the sideline, at most
+OPEN_STOPS = ("fumble", "interception", "lateral", "scramble", "punt", "kickoff", "muff")
+
+
+def shade(call: PlayCall) -> PlayCall:
+    """The call with each zone defender who would reach the carrier too soon set further
+    off: on a run or a catch drawn in the open field (open.ts `opening`), a zone man the
+    record does not name who, going for him at SHADE_PACE from his spot once he has it,
+    would meet him before the hit (less SHADE_LATE) has his spot and where he lines up
+    moved away from where he would meet him (never shallower), SHADE_STEP at a time up to
+    SHADE_MAX, till he no longer does. A deep zone may go deeper; an underneath man stays
+    under SHADE_UNDER; nobody past SHADE_SIDE from the sideline. Blocks are not counted: a
+    man a block would hold is shaded anyway, so this only ever takes him further off."""
+    kinds = {b.kind for b in call.beats}
+    if call.chain or kinds & set(OPEN_STOPS) or not kinds & {"handoff", "catch"}:
+        return call
+    end = next((b for b in call.beats if isinstance(b, Tackle | OutOfBounds | Touchdown)), None)
+    if end is None:
+        return call
+    handoff = next((b for b in call.beats if isinstance(b, Handoff)), None)
+    throw = next((b for b in call.beats if isinstance(b, Throw)), None)
+    if handoff is not None:
+        start, t0 = handoff.at, handoff.t
+    elif throw is not None:
+        start, t0 = throw.at, arrives(call, throw) / HZ
+    else:
+        return call
+    t1 = end.contact if isinstance(end, Tackle) and end.contact is not None else end.t
+    path = [start, *(end.via or []), end.at]
+    far = path_length(path)
+
+    def carrier(u: float) -> Point:
+        k = clamp((u - t0) / max(1e-6, t1 - t0), 0.0, 1.0)
+        return point_along(path, far * k)
+
+    def meets(at: Point, pace: float) -> tuple[float, Point] | None:
+        """When and where a man at `at` going `pace` first meets him before the hit, if he does."""
+        u = t0 + SHADE_READ
+        while u < t1 - SHADE_LATE:
+            c = carrier(u)
+            if dist(at, c) <= pace * (u - t0 - SHADE_READ) + 0.5:
+                return u, c
+            u += 1 / 30
+        return None
+
+    named = set(end.by) if isinstance(end, Tackle) else set()
+    for f in call.feats:
+        named |= {v for k in ("by", "on") if isinstance(v := getattr(f, k, None), str)}
+    edge = HALF_WIDTH - SHADE_SIDE - call.situation.hash
+    jobs = dict(call.assignments)
+    players = []
+    for a in call.defense.players:
+        job = jobs.get(a.slot)
+        if not isinstance(job, Zone) or a.slot in named:
+            players.append(a)
+            continue
+        deep = job.at[0] >= SHADE_DEEP or a.at[0] >= SHADE_UNDER
+        pace = (a.speed or SPEED.get(a.pos, 7.0)) * SHADE_PACE
+        spot, set_ = job.at, a.at
+        moved = 0.0
+        while moved < SHADE_MAX and (m := meets(spot, pace)) is not None:
+            away = (spot[0] - m[1][0], spot[1] - m[1][1])
+            n = math.hypot(*away) or 1.0
+            # Never shallower than he was: away from the line, or across.
+            step = (max(0.0, away[0] / n * SHADE_STEP), away[1] / n * SHADE_STEP)
+            if not deep:  # under the deep men: no deeper than SHADE_UNDER
+                room_x = SHADE_UNDER - max(spot[0], set_[0])
+                step = (min(step[0], max(0.0, room_x)), step[1])
+            room_y = edge if step[1] > 0 else -HALF_WIDTH + SHADE_SIDE - call.situation.hash
+            if (step[1] > 0 and spot[1] + step[1] > room_y) or (
+                step[1] < 0 and spot[1] + step[1] < room_y
+            ):
+                step = (step[0], 0.0)
+            if math.hypot(*step) < 0.05:
+                break  # nowhere left to go
+            spot = (spot[0] + step[0], spot[1] + step[1])
+            set_ = (set_[0] + step[0], set_[1] + step[1])
+            moved += SHADE_STEP
+        if moved > 0:
+            jobs[a.slot] = Zone(at=r2(spot))
+            a = a.model_copy(update={"at": r2(set_)})
+        players.append(a)
+    defense = call.defense.model_copy(update={"players": players})
+    return call.model_copy(update={"defense": defense, "assignments": jobs})
+
+
 def rng_for(seed: str) -> random.Random:
     return random.Random(int.from_bytes(hashlib.sha256(seed.encode()).digest()[:8], "big"))
 
@@ -2210,7 +2305,8 @@ def complete(
             )
         ],
     )
-    return Completed(call=call, people=people, notes=notes)
+    # (A down rebuilt after the hit, `hold_up` off, is shaded as a whole or not at all.)
+    return Completed(call=shade(call) if hold_up else call, people=people, notes=notes)
 
 
 def special_teams(

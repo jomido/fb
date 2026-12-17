@@ -45,12 +45,15 @@ from fb.nfl.call import (
     Tackle,
     Throw,
     Touchdown,
+    Zone,
     problems,
 )
 from fb.nfl.complete import (
     HASH,
     KICK_SCRAMBLE,
     POST,
+    SHADE_MAX,
+    SHADE_UNDER,
     SNAP_SCRAMBLE,
     SPEED,
     Completed,
@@ -61,6 +64,7 @@ from fb.nfl.complete import (
     pair_up,
     path_length,
     run_clock,
+    shade,
     title,
     top_speed,
     weave,
@@ -1419,3 +1423,40 @@ def test_play_action_to_the_only_back_fakes_to_him_and_he_goes_out_from_the_mesh
     qb = out.call.qb
     assert qb is not None and qb.fake is not None and qb.fake.to == rb
     assert problems(out.call) == [] and not any("reach" in n for n in out.notes)
+
+
+def test_a_zone_man_who_would_meet_the_runner_too_soon_lines_up_and_drops_further_off() -> None:
+    call = done(partial(
+        beat("handoff", who=["rb"]), beat("tackle", who=["mlb"], at=Spot(x=14, lane="right")),
+        players=ALL_22, dropback=False, gap="tackle", length=6.0,
+    ))  # fmt: skip
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    zone = [s for s, j in call.assignments.items() if isinstance(j, Zone) and s not in tackle.by]
+    corner = next(s for s in zone if s.startswith("CB"))
+    # Put a corner on the runner's way, 7 yd deep, as if lined up there: far too soon.
+    there = (7.0, tackle.at[1] * 0.5)
+    players = [
+        a.model_copy(update={"at": (6.0, there[1])}) if a.slot == corner else a
+        for a in call.defense.players
+    ]
+    put = call.model_copy(
+        update={
+            "assignments": call.assignments | {corner: Zone(at=there)},
+            "defense": call.defense.model_copy(update={"players": players}),
+        }
+    )
+    out = shade(put)
+    spot = out.assignments[corner]
+    assert isinstance(spot, Zone)
+    moved = (spot.at[0] - there[0], spot.at[1] - there[1])
+    assert 0 < math.hypot(*moved) <= SHADE_MAX + 1e-6
+    assert spot.at[0] >= there[0]  # never shallower...
+    assert spot.at[0] <= SHADE_UNDER  # ...and an underneath man stays under the deep men
+    set_ = next(a for a in out.defense.players if a.slot == corner).at
+    assert set_ == pytest.approx((6.0 + moved[0], there[1] + moved[1]), abs=0.02)  # lines up so
+    # The record's tackler is never moved.
+    assert out.assignments[tackle.by[0]] == call.assignments[tackle.by[0]]
+    # A down whose ball comes loose is left alone (the open field does not draw it).
+    loose = Fumble(t=tackle.t + 1, lands=tackle.at)
+    fumbled = put.model_copy(update={"beats": [*put.beats, loose]})
+    assert shade(fumbled) == fumbled

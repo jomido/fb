@@ -241,6 +241,12 @@ const RING_STEP = 0.6;
 const SPREAD = 1.2;
 /** He wraps on this far from the carrier, from his own side, yards. */
 const WRAP_ON = 0.9;
+/** A defender being blocked this near him as he is met may shed it to wrap him up, yards. */
+const SHED_NEAR = 3;
+const BLOCKED: ReadonlySet<string> = new Set(['block', 'drive', 'anchor']);
+/** Whether a man posed `p` sheds his block to wrap up a carrier met at `spot`. */
+const sheds = (p: Pose<string>, spot: Point): boolean =>
+  BLOCKED.has(p.state) && Math.hypot(p.x - spot[0], p.y - spot[1]) < SHED_NEAR;
 /** Poses of a man not free to go to it: blocking or being blocked, or on the ground. */
 const NOT_FREE: ReadonlySet<string> = new Set([
   'block',
@@ -273,7 +279,8 @@ type Gather = ReadonlyMap<
  * Who goes to a carrier held up, read from the down as first drawn: the free men near
  * enough, nearest first. A few defenders who can get there before he goes down wrap him up
  * too and go down in the pile; the nearest of each side who can get there before the
- * whistle come round it, clear of the tacklers and of men still busy nearby.
+ * whistle come round it, clear of the tacklers and of men still busy nearby. A defender
+ * blocked right beside him as he is met may shed it to wrap him up, never to stand round.
  */
 const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
   const out = new Map<string, { wrap: boolean; from: Point; at: Point; arrive: number }>();
@@ -291,22 +298,16 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
       const id = t.actor.id;
       const p = t.poses[go];
       if (t.actor.kind !== 'player' || id === carrier || end.by.includes(id)) return [];
-      if (!p || NOT_FREE.has(p.state)) return [];
+      const mine = t.actor.team === carrierTeam.team;
+      if (!p) return [];
+      const shed = !mine && sheds(p, spot);
+      if (NOT_FREE.has(p.state) && !shed) return [];
       const a = players.find((x) => x.slot === id)!;
       const from: Point = [p.x, p.y];
       const off = sub(from, spot);
       const d = Math.hypot(off[0], off[1]);
       const way: Point = d > 0.1 ? scale(off, 1 / d) : [1, 0];
-      return [
-        {
-          id,
-          mine: t.actor.team === carrierTeam.team,
-          from,
-          d,
-          way,
-          top: a.speed ?? speedOf(a.pos),
-        },
-      ];
+      return [{ id, mine, shed, from, d, way, top: a.speed ?? speedOf(a.pos) }];
     })
     .sort((x, y) => x.d - y.d);
   // Round him, each from his own side but never where another is: angles kept apart.
@@ -327,20 +328,23 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
       });
   }
   taken.push({ a: Math.atan2(-0.6, -1), r: 0 }); // the carrier's own way in, roughly
-  // Men not coming (busy as it goes: a block, the ground) where they are as he goes down.
+  // Men not coming (busy as it goes: a block, the ground) where they are as he goes down:
+  // nobody stands round the pile on them.
+  const busy: { a: number; r: number }[] = [];
   for (const t of strip.tracks) {
     const id = t.actor.id;
     if (t.actor.kind !== 'player' || id === carrier || end.by.includes(id)) continue;
     const [p, q] = [t.poses[go], t.poses[down]];
     if (!p || !q || !NOT_FREE.has(p.state)) continue;
+    if (t.actor.team !== carrierTeam.team && sheds(p, spot)) continue; // may shed it to wrap
     const r = Math.hypot(q.x - spot[0], q.y - spot[1]);
     if (r < RING_NEAR + 2 * RING_STEP + 1)
-      taken.push({ a: Math.atan2(q.y - spot[1], q.x - spot[0]), r });
+      busy.push({ a: Math.atan2(q.y - spot[1], q.x - spot[0]), r });
   }
   const spread = (way: Point, r: number): Point | null => {
     const base = Math.atan2(way[1], way[0]);
     const apart = (a: number) =>
-      taken.every((t) => {
+      [...taken, ...(r >= RING_NEAR ? busy : [])].every((t) => {
         const d = Math.abs(Math.atan2(Math.sin(a - t.a), Math.cos(a - t.a)));
         return Math.abs(t.r - r) > 0.9 || d >= SPREAD / Math.max(1, r);
       });
@@ -375,6 +379,7 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
       continue;
     }
     if (wrapWay) taken.pop(); // not there in time: his place round him is free again
+    if (m.shed) continue; // he sheds his block only to take hold of him
     const side = m.mine ? 'mine' : 'theirs';
     if (rings[side] >= GATHER_RING) continue;
     const r = RING_NEAR + (rings[side] % 3) * RING_STEP;

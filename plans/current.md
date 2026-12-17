@@ -21,23 +21,26 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    runner has it: blocks taken and held, defenders leading the carrier. See
    the first log entry. The first item is not ticked: it has no up-front
    cast (method step 3) and no events (step 5) yet.
-4. **Linemen now hold their man in the open** (second log entry). **Next:
-   the events item, after a question for Jon** (the log entry's last
-   paragraph): too many defenders still arrive early for three failures a
-   down to explain. A defender who would reach the carrier first, with no
-   block on him, still *trails* him 3.2 yd behind (`trails` in `open.ts`,
-   the stand-in). Replace trailing with misses, arm tackles and bad angles
-   (`Failure`, the down arrow; existing poses `diveTackle`, `tackle` then
-   `tackled`, `cut`; Jon looks at each in the lab).
+4. **Next: the events item.** Jon chose (a) and (b) of the last log
+   entry's options (2026-12-17); both are in, with modest gains (third log
+   entry). Early arrivals left, 0.25 s or more before the hit: 1,364 on
+   runs, 1,960 on catches. On catches most are zone men within a few yards
+   of the catch when the ball is thrown: choreo's three nearest break on it
+   flat out to 2 to 3.6 yd off (`ON_THE_BALL`). A defender who would reach
+   the carrier first, with no block on him, still *trails* him 3.2 yd
+   behind (`trails` in `open.ts`, the stand-in). Replace trailing with
+   misses, arm tackles and bad angles (`Failure`, the down arrow; existing
+   poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
+   the lab).
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 68):
-   R1 222, R2 1, R3 718, R4 1213, R5 1971, R6 38, R7 1, R8 23, R9 3821,
-   R10 652, R11 320, R12 24, R13 24, R14 13, R16 35. Draw cost budget:
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 69):
+   R1 226, R2 1, R3 694, R4 1170, R5 1973, R6 48, R7 1, R8 23, R9 3821,
+   R10 653, R11 327, R12 24, R13 24, R14 13, R16 34. Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
-   once first, then time it): median 24 ms, worst 155 ms. The worst downs
-   are the longest (up to 1,150 ticks) and as slow before this work (193
-   ms), mostly in `crowd.ts` `separate`: over budget, and not new.
+   once first, then time it): median 22 ms. The worst downs are the longest
+   (up to 1,150 ticks), about 150 to 200 ms before this work too, mostly in
+   `crowd.ts` `separate`: over budget, and not new.
 6. Habits that worked: trace one bad down tick by tick (a scratch script
    that imports `scripts/sweep.ts`, then `choreograph`, printing x, y, speed,
    state per man), and break a rule's count down by state and by whether the
@@ -524,6 +527,31 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, early arrivals: Jon chose (a) and (b).
+  - (a) `complete.shade` (server): on a run or a catch the open field
+    draws, a zone man the record does not name who would meet the carrier
+    over 0.25 s before the hit (from his spot once the carrier has it, at
+    0.95 of top) lines up and drops further off, half a yard at a time up
+    to 5 yd, never shallower; underneath men stay under 9.5 yd (R16's
+    shell), nobody within 2 yd of the sideline. Whole downs only (not the
+    base of a fumble, lateral, muff or chain). VERSION 69, completed.json
+    regenerated: live games need `fb build --all`.
+  - (b) `open.ts`: a trailer who comes from behind the carrier runs out of
+    steam: no faster than 0.9 of the carrier once he is KEEP_OFF away.
+  - Tried and taken out: on a catch, stopping the defenders who break on
+    the ball short of an early meeting (choreo). Small gain, and on Jon's
+    long screen it left the safety stuck beside the carrier at the
+    sideline, in the trailing stand-in.
+  - Shading cost the one contract down whose pile had a wrapper not named
+    (`2023 handoff tackle`: the safety, half a yard deeper, is now blocked
+    when the carrier is met). `gathering` now lets a defender blocked
+    within 3 yd of the spot shed it to wrap him (never to stand round), and
+    men still busy keep standers off, not wrappers. Back to one down with
+    a wrapper among the contract's held-up downs, as before.
+  Sample (new completion, same 24 games): early arrivals of 0.25 s or more
+  on runs 1,673 to 1,364, on catches 2,021 to 1,960; R3 718 to 694, R4
+  1,213 to 1,170; worse R6 38 to 48, R11 320 to 327, R1 222 to 226.
 
 - 2026-12-17: milestone 4, the line holds in the open. Counting the
   trailers first: before this, 6+ unblocked early arrivals on 653 of

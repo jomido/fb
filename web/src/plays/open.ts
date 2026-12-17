@@ -15,7 +15,8 @@
  *      into the carrier as he goes by), each facing the other, till the carrier is past them
  *      or down (a block taken in the open also lets go after its own seeded while);
  *   2. a defender runs to the point on the carrier's way where he can meet him, at his own
- *      pace; one who would get to him first and has nobody on him keeps off (KEEP_OFF);
+ *      pace; one who would get to him first and has nobody on him keeps off (KEEP_OFF), and
+ *      one who comes from behind him runs out of steam (STEAM);
  *   3. a teammate free before his drawn block goes to his own man; else he takes the most
  *      dangerous defender he can reach before that man reaches the carrier, and meets him on
  *      his side of the carrier; with nobody to take, he goes after the nearest defender
@@ -79,6 +80,8 @@ const JOG = 0.55;
 const WITH = 5;
 /** A defender who is not the tackler keeps this far from the carrier, yards, unblocked. */
 const KEEP_OFF = 3.2;
+/** A chaser from behind who would catch him too soon tires: no faster than this share of him. */
+const STEAM = 0.9;
 /** ...trailing him at this angle off straight behind, radians, if he would get there this soon. */
 const TRAIL_ANGLE = 0.6;
 const SOON = 45;
@@ -171,22 +174,30 @@ const rotate = (v: Point, a: number): Point => [
 type EndBeat = Extract<Beat, { kind: 'tackle' | 'outOfBounds' | 'touchdown' }>;
 
 /**
- * The down's runner and when he has it, if the open field draws it: a run or a catch ended
- * by a tackle, out of bounds or a touchdown, the ball never loose, pitched or picked off.
+ * The end of a down the open field draws, by its kind alone: a run or a catch ended by a
+ * tackle, out of bounds or a touchdown, the ball never loose, pitched or picked off.
  */
-export const opening = (
-  call: PlayCall,
-  strip: ActionStrip,
-  set: number,
-): { carrier: string; from: number; end: EndBeat } | null => {
+const openEnd = (call: PlayCall): EndBeat | null => {
   const kinds = new Set(call.beats.map((b) => b.kind));
   if (call.chain?.length) return null;
   for (const k of ['fumble', 'interception', 'lateral', 'scramble', 'punt', 'kickoff', 'muff'])
     if (kinds.has(k as Beat['kind'])) return null;
   if (!kinds.has('handoff') && !kinds.has('catch')) return null;
-  const end = call.beats.find(
-    (b): b is EndBeat => b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown',
+  return (
+    call.beats.find(
+      (b): b is EndBeat =>
+        b.kind === 'tackle' || b.kind === 'outOfBounds' || b.kind === 'touchdown',
+    ) ?? null
   );
+};
+
+/** The down's runner and when he has it, if the open field draws it (`openEnd`). */
+export const opening = (
+  call: PlayCall,
+  strip: ActionStrip,
+  set: number,
+): { carrier: string; from: number; end: EndBeat } | null => {
+  const end = openEnd(call);
   if (!end) return null;
   const endTick = set + Math.round(end.t * HZ);
   const carrier = strip.ball[endTick - 1]?.holder;
@@ -393,6 +404,8 @@ export const openField = (
   };
   /** Defenders trailing the carrier: there first, with nothing to stop them yet. */
   const trails = new Set<string>();
+  /** Trailers who came from behind him: out of steam, slower than he is. */
+  const spent = new Set<string>();
   const meets = new Map<string, { t: number; m: { at: Point; tick: number } }>();
   /** A blocker and a man he has let go of: he never takes him again. */
   const parted = new Set<string>();
@@ -540,14 +553,22 @@ export const openField = (
         const there =
           (m.tick < hitTick - IN_TIME && m.tick - t < SOON) || dist(here, c) < KEEP_OFF + 1;
         if (trails.has(id) || (there && t < hitTick)) {
-          trails.add(id);
           const way = unit(sub(him(t + 15), him(t - 15)));
+          // Coming from behind him: he runs out of steam (no label: it is no one's fault).
+          const off = sub(here, c);
+          if (!trails.has(id) && off[0] * way[0] + off[1] * way[1] < -0.5 * len(off)) spent.add(id);
+          trails.add(id);
           const side = seedOf(`${call.id}|${id}|side`) % 2 ? 1 : -1;
           const back = rotate(scale(way, -KEEP_OFF), side * TRAIL_ANGLE);
           aim = add(c, back);
           // With him, closing on the spot behind him as far off it as he is: never past it.
           const with_ = add(scale(sub(him(t + 1), c), HZ), scale(sub(aim, here), 2));
-          trail = len(with_) > top * PURSUE ? scale(unit(with_), top * PURSUE) : with_;
+          // (Never so slow that he cannot give him room: only once he is KEEP_OFF away.)
+          const most =
+            spent.has(id) && dist(here, c) >= KEEP_OFF
+              ? Math.min(top * PURSUE, len(scale(sub(him(t + 1), c), HZ)) * STEAM)
+              : top * PURSUE;
+          trail = len(with_) > most ? scale(unit(with_), most) : with_;
           if (t >= hitTick) trails.delete(id);
         }
       } else {
