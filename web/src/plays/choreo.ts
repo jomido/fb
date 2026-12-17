@@ -918,7 +918,12 @@ const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
-  const kit: OpenKit = { set: SET, simulate: simulate as OpenKit['simulate'], speedOf };
+  const kit: OpenKit = {
+    set: SET,
+    simulate: simulate as OpenKit['simulate'],
+    speedOf,
+    durationOf,
+  };
   const memo: OpenMemo = {};
   const opens = (strip: ActionStrip, pins?: ReadonlyMap<string, number>): ActionStrip =>
     openField(call, strip, kit, pins, memo);
@@ -4611,6 +4616,7 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
         ? []
         : [{ kind: f.kind, label: featLabel(f.kind, false), by: f.by, from: at, to: at }];
     }),
+    failures: [],
     events: events.sort((a, b) => a.tick - b.tick),
   };
 };

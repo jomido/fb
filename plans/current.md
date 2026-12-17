@@ -31,7 +31,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    behind (`trails` in `open.ts`, the stand-in). Replace trailing with
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
-   the lab).
+   the lab). The missed tackle is in (first log entry); waiting on Jon's
+   look before the arm tackle and the bad angle.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 69):
@@ -527,6 +528,27 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the first event: a missed tackle. Trailers
+  first (sample at VERSION 70): 3 a down at the median, 6 at the 90th
+  percentile, 11 at most; on runs 1,731 come from in front, 782 from the
+  side, 275 from behind. Counting only those from in front or the side
+  more than 0.5 s before the hit, more than three on 16% of runs and 11%
+  of catches: failures alone (R15: three at most, never the same twice)
+  can't explain them all, so blocks are still needed.
+  The strip has `failures` (`FailureSpan`: kind, label, by, from, to,
+  called); rules treat a failure's span as an event, and R15 counts them.
+  In `open.ts`, a defender who would get there too soon from in front or
+  the side, with over MISS_SPARE ticks to the hit, charges and dives past
+  the carrier: behind him and wide, to a spot nobody is near
+  (CLEAR_LANDING; else he keeps going in, giving up after SOON ticks to
+  trail), down DOWN_FOR ticks, up, and after him again. Once a down,
+  unlabelled. Misses on 287 of 1,107 runs and 503 of 1,106 catches.
+  Sweep: R4 1,170 to 1,046, R3 694 to 669, the rest level (R6 47, R10
+  653, R11 326, R14 13, R15 0). Draw median 21.5 ms.
+  For Jon's look: `2023 handoff tackle foul` (CB1), `2023 handoff
+  outOfBounds` (FS), `2019 handoff tackle` (NT), `long touchdown` (FS).
+  Next, after his look: the arm tackle and the bad angle.
 
 - 2026-12-17: milestone 4, early arrivals: Jon chose (a) and (b).
   - (a) `complete.shade` (server): on a run or a catch the open field

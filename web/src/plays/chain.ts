@@ -520,6 +520,7 @@ export const chainOn = (call: PlayCall, strip: ActionStrip, kit: ChainKit): Acti
     ball,
     // The down's feats to its hit, and those it lands as men go down in it (a sack).
     feats: [...strip.feats.filter((f) => f.from <= t0 + HZ), ...feats],
+    failures: strip.failures.filter((f) => f.from <= t0),
     events: [...before, ...events].sort((a, b) => a.tick - b.tick),
   };
 };

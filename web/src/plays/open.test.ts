@@ -3,6 +3,7 @@ import type { PlayCall } from './call';
 import { SET, choreograph } from './choreo';
 import COMPLETED from './completed.json';
 import { opening } from './open';
+import { r4, r14, r15 } from './rules';
 
 const real = (id: string): PlayCall =>
   (COMPLETED as unknown as { call: PlayCall }[]).find((c) => c.call.id === id)!.call;
@@ -100,5 +101,41 @@ describe('the open field on a run', () => {
         expect(alone, `${b.actor.id} at ${t}`).toBeLessThan(30);
       }
     }
+  });
+});
+
+describe('a missed tackle', () => {
+  // A run tackled 7 yd on: a corner gets there first, from the side, with time to spare.
+  const call = real('2023 handoff tackle foul');
+  const s = choreograph(call);
+  const [miss] = s.failures;
+  const track = s.tracks.find((t) => t.actor.id === miss?.by)!;
+
+  it('is one a down, with no label', () => {
+    expect(s.failures).toHaveLength(1);
+    expect(miss).toMatchObject({ kind: 'missedTackle', called: false });
+  });
+
+  it('dives, lies there, gets up and goes after him again', () => {
+    const states: string[] = track.poses.slice(miss!.from, miss!.to).map((p) => p.state);
+    const runs = (st: string): number => states.indexOf(st);
+    expect(states[0]).toBe('diveTackle');
+    expect(runs('diveTackle')).toBeLessThan(runs('down'));
+    expect(runs('down')).toBeLessThan(runs('getUp'));
+    const [a, b] = [track.poses[miss!.to]!, track.poses[miss!.to + 30]!];
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThan(1);
+  });
+
+  it('lands where nobody else is, and is a cause for his fall', () => {
+    const down = track.poses.findIndex((p, t) => t > miss!.from && p.state === 'down');
+    const p = track.poses[down]!;
+    for (const o of s.tracks)
+      if (o !== track && o.actor.kind === 'player')
+        expect(
+          Math.hypot(o.poses[down]!.x - p.x, o.poses[down]!.y - p.y),
+          o.actor.id,
+        ).toBeGreaterThan(1);
+    const who = (b: { who: string }) => b.who === miss!.by;
+    expect([...r4(s, call), ...r14(s, call), ...r15(s, call)].filter(who)).toEqual([]);
   });
 });

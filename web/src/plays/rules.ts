@@ -14,7 +14,7 @@
  *   - in a block: a pose of the struggle (block, pass set, drive, anchor,
  *     rush move, grab);
  *   - in an event: a hit or a feat under way (tackling, off balance, shed,
- *     stiff arm, hurdle, a feat's span, the man a feat is on);
+ *     stiff arm, hurdle, a feat's or a failure's span, the man a feat is on);
  *   - free: on his feet, not in a block and not in an event;
  *   - speeds are over the last SMOOTH ticks, so a single tick's jitter (the
  *     struggle, spacing) does not count.
@@ -269,7 +269,7 @@ const viewOf = (strip: ActionStrip, call: PlayCall): View | null => {
     if (track.actor.kind !== 'player') continue;
     const a = align.get(track.actor.id);
     const feat = new Uint8Array(strip.ticks);
-    for (const f of strip.feats)
+    for (const f of [...strip.feats, ...strip.failures])
       if (f.by === track.actor.id) feat.fill(1, Math.max(0, f.from), Math.max(0, f.to + 1));
     for (const f of call.feats ?? [])
       if ('on' in f && f.on === track.actor.id && 't' in f) {
@@ -673,9 +673,17 @@ export const r14: Rule = rule((v) =>
 export const failuresOf = (
   strip: ActionStrip,
 ): { kind: string; by: string; from: number; called: boolean }[] =>
-  strip.feats
-    .filter((f) => f.kind === 'stumble')
-    .map((f) => ({ kind: f.kind, by: f.by, from: f.from, called: true }));
+  [
+    ...strip.feats
+      .filter((f) => f.kind === 'stumble')
+      .map((f) => ({ kind: f.kind as string, by: f.by, from: f.from, called: true })),
+    ...strip.failures.map((f) => ({
+      kind: f.kind as string,
+      by: f.by,
+      from: f.from,
+      called: f.called,
+    })),
+  ].sort((a, b) => a.from - b.from);
 
 /** R15: a few failures on a down at most, fewer called out, never the same one twice. */
 export const r15: Rule = rule((v) => {

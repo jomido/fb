@@ -88,6 +88,7 @@ const make = (d: Down): { strip: ActionStrip; call: PlayCall } => {
     ball,
     flags: [],
     feats: d.feats ?? [],
+    failures: [],
     events: [],
   };
   const align = (m: Man) => ({

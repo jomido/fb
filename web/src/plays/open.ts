@@ -15,8 +15,10 @@
  *      into the carrier as he goes by), each facing the other, till the carrier is past them
  *      or down (a block taken in the open also lets go after its own seeded while);
  *   2. a defender runs to the point on the carrier's way where he can meet him, at his own
- *      pace; one who would get to him first and has nobody on him keeps off (KEEP_OFF), and
- *      one who comes from behind him runs out of steam (STEAM);
+ *      pace; one who would get to him first and has nobody on him, from in front or the
+ *      side, goes in and misses (a dive past him to a clear spot, down, up and after him
+ *      again: a failure on the strip, once a down); else he keeps off (KEEP_OFF), and one
+ *      who comes from behind him runs out of steam (STEAM);
  *   3. a teammate free before his drawn block goes to his own man; else he takes the most
  *      dangerous defender he can reach before that man reaches the carrier, and meets him on
  *      his side of the carrier; with nobody to take, he goes after the nearest defender
@@ -29,11 +31,12 @@
  */
 
 import type { Facing } from '../players/body';
-import type { BuildName } from '../players/poses';
+import type { BuildName, StateName } from '../players/poses';
 import type { Beat, PlayCall, Point } from './call';
 import { seedOf } from './line';
 import {
   type ActionStrip,
+  type FailureSpan,
   HZ,
   type OfficialActor,
   type PlayerActor,
@@ -46,6 +49,7 @@ export type OpenKit = {
   readonly set: number;
   readonly simulate: (plan: OpenPlan, ticks: number) => Pose<string>[];
   readonly speedOf: (pos: string) => number;
+  readonly durationOf: (state: StateName, build: BuildName) => number;
 };
 
 type At = (t: number) => Point | null;
@@ -85,6 +89,21 @@ const STEAM = 0.9;
 /** ...trailing him at this angle off straight behind, radians, if he would get there this soon. */
 const TRAIL_ANGLE = 0.6;
 const SOON = 45;
+/**
+ * A defender there too soon, from in front or to the side, with this many ticks to spare
+ * before the hit, goes in and misses: he leaves his feet DIVE_LEAD ticks out (as near as
+ * DIVE_NEAR yards; a charge that has not got there in SOON ticks is given up), past the carrier's side by MISS_WIDE yards, and lies there DOWN_FOR ticks
+ * before he gets up. Once a down (rules.ts R15: never the same failure twice).
+ */
+const MISS_SPARE = 30;
+const DIVE_LEAD = 8;
+const DIVE_NEAR = 2.2;
+const MISS_WIDE = 0.9;
+const DOWN_FOR = 18;
+/** The slide of a dive, ticks: from where he leaves his feet to where he lands. */
+const SLIDE = 14;
+/** Nobody else this near where he lands, yards. */
+const CLEAR_LANDING = 1.5;
 /** Between a blocker and his man, yards (choreo.ts GAP); they engage this much further out. */
 const GAP = 1.4;
 const ENGAGE = 0.35;
@@ -375,7 +394,7 @@ export const openField = (
   const blockedBy = new Map<string, string>();
   /** Who each blocker is going to (not yet engaged). */
   const going = new Map<string, string>();
-  const acts = new Map<string, { from: number; to: number; state: string }[]>();
+  const acts = new Map<string, { from: number; to: number; state: string; since?: number }[]>();
   const faces = new Map<string, Map<number, string>>();
   const act = (id: string, t: number, state: string): void => {
     const list = acts.get(id) ?? [];
@@ -406,6 +425,57 @@ export const openField = (
   const trails = new Set<string>();
   /** Trailers who came from behind him: out of steam, slower than he is. */
   const spent = new Set<string>();
+  /** A defender going in to miss: he dives once he is near enough. */
+  const charging = new Map<string, number>();
+  /** A defender down from a miss: where he slid from and to, when he dove and gets up. */
+  const falls = new Map<string, { from: Point; lands: Point; dive: number; up: number }>();
+  const failures: FailureSpan[] = [];
+  /** Where a man down from a miss is at tick `t`: sliding from where he dove to where he lands. */
+  const fallAt = (f: { from: Point; lands: Point; dive: number }, t: number): Point => {
+    const k = Math.min(1, (t - f.dive + 1) / SLIDE);
+    return add(f.from, scale(sub(f.lands, f.from), 1 - (1 - k) * (1 - k)));
+  };
+  /**
+   * Where `id`, at `here`, lands if he leaves his feet at tick `t` and goes past the carrier,
+   * at `c`: behind him and wide on his own side (the carrier is gone by the time he lands),
+   * else on the other; null when both are taken (nobody lands on a man).
+   */
+  const landing = (id: string, here: Point, t: number, c: Point): Point | null => {
+    const way = unit(sub(him(t + 1), c));
+    const across: Point = [-way[1], way[0]];
+    const off = sub(here, c);
+    const own = off[0] * across[0] + off[1] * across[1] >= 0 ? 1 : -1;
+    const lateOf = (o: string): Point =>
+      o === carrier ? him(t + SLIDE) : pinnedAt(o, t) ? drawn(o, t + SLIDE) : at(o, t - 1);
+    for (const side of [own, -own]) {
+      const lands = add(add(c, scale(across, side * MISS_WIDE)), scale(unit(sub(c, here)), 0.6));
+      if (ids.every((o) => o === id || dist(lateOf(o), lands) > CLEAR_LANDING)) return lands;
+    }
+    return null;
+  };
+  /** `id`, at `here`, leaves his feet at tick `t`, to land at `lands`. */
+  const dive = (id: string, here: Point, t: number, lands: Point): void => {
+    charging.delete(id);
+    const build = alignOf(id).build;
+    const flat = t + kit.durationOf('diveTackle', build);
+    const up = flat + DOWN_FOR + kit.durationOf('getUp', build);
+    falls.set(id, { from: here, lands, dive: t, up });
+    const list = acts.get(id) ?? [];
+    list.push(
+      { from: t, to: flat, state: 'diveTackle', since: t },
+      { from: flat, to: flat + DOWN_FOR, state: 'down' },
+      { from: flat + DOWN_FOR, to: up, state: 'getUp' },
+    );
+    acts.set(id, list);
+    failures.push({
+      kind: 'missedTackle',
+      label: 'MISSED TACKLE',
+      by: id,
+      from: t,
+      to: up,
+      called: false,
+    });
+  };
   const meets = new Map<string, { t: number; m: { at: Point; tick: number } }>();
   /** A blocker and a man he has let go of: he never takes him again. */
   const parted = new Set<string>();
@@ -462,10 +532,12 @@ export const openField = (
       }
     }
     for (const [b, m] of going)
-      if (!isFree.has(b) || !isFree.has(m) || blockedBy.has(m) || !live) going.delete(b);
+      if (!isFree.has(b) || !isFree.has(m) || blockedBy.has(m) || falls.has(m) || !live)
+        going.delete(b);
+    for (const [id] of charging) if (!isFree.has(id) || blockedBy.has(id)) charging.delete(id);
 
     // ---- who goes to whom: the most dangerous first ----
-    const defenders = freeNow.filter((id) => teamOf(id) !== teamOf(carrier));
+    const defenders = freeNow.filter((id) => teamOf(id) !== teamOf(carrier) && !falls.has(id));
     const blockers = freeNow.filter((id) => teamOf(id) === teamOf(carrier));
     const danger = new Map(
       defenders.map((d) => {
@@ -531,6 +603,15 @@ export const openField = (
       const top = topOf(id);
       const pair = pairs.get(id);
       if (pair || blockedBy.has(id)) continue; // a pair moves as one, below
+      const fall = falls.get(id);
+      if (fall) {
+        // Down from his miss: the slide, then the ground, then up and after him again.
+        want.set(id, fallAt(fall, t));
+        vel.set(id, [0, 0]);
+        moving.add(id);
+        if (t + 1 >= fall.up) falls.delete(id);
+        continue;
+      }
       let aim: Point;
       let pace: number;
       let look: string | null = null;
@@ -548,15 +629,44 @@ export const openField = (
         const m = danger.get(id)!;
         aim = m.at;
         pace = top * PURSUE;
-        // Unblocked and there before the tackle, with nothing yet to explain it: he takes the
-        // angle behind him and trails, at about his pace, KEEP_OFF back.
+        // Unblocked and there before the tackle, with nothing yet to explain it: from in
+        // front or the side, with time to spare, he goes in and misses (once a down); else he
+        // takes the angle behind him and trails, at about his pace, KEEP_OFF back.
         const there =
           (m.tick < hitTick - IN_TIME && m.tick - t < SOON) || dist(here, c) < KEEP_OFF + 1;
-        if (trails.has(id) || (there && t < hitTick)) {
-          const way = unit(sub(him(t + 15), him(t - 15)));
+        const way = unit(sub(him(t + 15), him(t - 15)));
+        const off = sub(here, c);
+        const behind = off[0] * way[0] + off[1] * way[1] < -0.5 * len(off);
+        if (
+          there &&
+          !behind &&
+          !trails.has(id) &&
+          !pins.has(id) &&
+          charging.size === 0 &&
+          hitTick - t > MISS_SPARE &&
+          !failures.some((f) => f.kind === 'missedTackle')
+        )
+          charging.set(id, t);
+        if (charging.has(id)) {
+          // Going in, flat out, at where he will be; he leaves his feet as he gets near.
+          const reach = Math.max(DIVE_NEAR, (len(vel.get(id)!) * DIVE_LEAD) / HZ);
+          if (t >= hitTick - DIVE_LEAD || t - charging.get(id)! > SOON) {
+            charging.delete(id);
+            trails.add(id); // too late, or he cannot get there: he trails instead
+          } else if (dist(here, c) <= reach && landing(id, here, t, c)) {
+            dive(id, here, t, landing(id, here, t, c)!);
+            want.set(id, fallAt(falls.get(id)!, t));
+            vel.set(id, [0, 0]);
+            moving.add(id);
+            continue;
+          } else {
+            aim = him(t + DIVE_LEAD);
+            pace = top * PURSUE;
+          }
+        }
+        if (!charging.has(id) && (trails.has(id) || (there && t < hitTick))) {
           // Coming from behind him: he runs out of steam (no label: it is no one's fault).
-          const off = sub(here, c);
-          if (!trails.has(id) && off[0] * way[0] + off[1] * way[1] < -0.5 * len(off)) spent.add(id);
+          if (!trails.has(id) && behind) spent.add(id);
           trails.add(id);
           const side = seedOf(`${call.id}|${id}|side`) % 2 ? 1 : -1;
           const back = rotate(scale(way, -KEEP_OFF), side * TRAIL_ANGLE);
@@ -588,6 +698,7 @@ export const openField = (
                 !blockedBy.has(d) &&
                 !parted.has(`${id}|${d}`) &&
                 ![...going.values()].includes(d) &&
+                !falls.has(d) &&
                 (isFree.has(d) || !STRUGGLE.has(tracks.get(d)!.poses[t - 1]!.state)),
             )
             .sort((a, b) => dist(here, at(a, t - 1)) - dist(here, at(b, t - 1)))[0];
@@ -669,6 +780,7 @@ export const openField = (
     // Who could crowd whom this tick (the passes move nobody far): found once.
     const near = new Map<string, string[]>();
     for (const a of moving) {
+      if (falls.has(a)) continue; // down where he lands: others keep off him
       const pa = spot(a);
       const mate = partner(a);
       const list = ids.filter((o) => {
@@ -694,7 +806,8 @@ export const openField = (
           const across =
             o === carrier ? scale(perp, off[0] * perp[0] + off[1] * perp[1] >= 0 ? 1 : -1) : null;
           const u = across ?? (d < 1e-6 ? ([0, 1] as Point) : unit(off));
-          const share = moving.has(o) && !pairs.has(o) && !blockedBy.has(o) ? 0.5 : 1;
+          const share =
+            moving.has(o) && !pairs.has(o) && !blockedBy.has(o) && !falls.has(o) ? 0.5 : 1;
           if (paired) shove(a, scale(u, (room - d) * share));
           else want.set(a, add(pa, scale(u, (room - d) * share)));
           if (share < 1) want.set(o, sub(po, scale(u, (room - d) * share)));
@@ -763,5 +876,5 @@ export const openField = (
     memo.pos = pos;
     memo.tracks = new Map(out.map((t) => [t.actor.id, t]));
   }
-  return { ...strip, tracks: out };
+  return { ...strip, tracks: out, failures: [...strip.failures, ...failures] };
 };

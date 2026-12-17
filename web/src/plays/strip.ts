@@ -81,6 +81,20 @@ export type FeatSpan = {
   readonly to: number;
 };
 
+/**
+ * A failure under way from `from` to `to` (ticks): the opposite of a feat, no star. Only the
+ * one that decided the down is `called` out, with its name (the down arrow); the rest happen
+ * with no label.
+ */
+export type FailureSpan = {
+  readonly kind: 'missedTackle';
+  readonly label: string;
+  readonly by: string;
+  readonly from: number;
+  readonly to: number;
+  readonly called: boolean;
+};
+
 export type StripEvent = { readonly tick: number; readonly kind: string; readonly text: string };
 
 export type ActionStrip = {
@@ -92,6 +106,7 @@ export type ActionStrip = {
   readonly ball: readonly BallPose[];
   readonly flags: readonly FlagThrow[];
   readonly feats: readonly FeatSpan[];
+  readonly failures: readonly FailureSpan[];
   readonly events: readonly StripEvent[];
 };
 
