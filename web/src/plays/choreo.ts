@@ -269,11 +269,19 @@ const NOT_FREE: ReadonlySet<string> = new Set([
   'downBall',
 ]);
 
-/** Where each man who goes to a hold-up starts (`from`, at the tick he goes), gets to and when. */
-type Gather = ReadonlyMap<
-  string,
-  { readonly wrap: boolean; readonly from: Point; readonly at: Point; readonly arrive: number }
->;
+/**
+ * One man a hold-up draws in: where he starts (`from`, at the tick he goes), whether he
+ * wraps the carrier, where he gets to and when.
+ */
+type Goer = {
+  readonly wrap: boolean;
+  readonly from: Point;
+  readonly at: Point;
+  readonly arrive: number;
+  /** Where he was each tick up to going, as first drawn. */
+  readonly path: readonly Point[];
+};
+type Gather = ReadonlyMap<string, Goer>;
 
 /**
  * Who goes to a carrier held up, read from the down as first drawn: the free men near
@@ -283,7 +291,7 @@ type Gather = ReadonlyMap<
  * blocked right beside him as he is met may shed it to wrap him up, never to stand round.
  */
 const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
-  const out = new Map<string, { wrap: boolean; from: Point; at: Point; arrive: number }>();
+  const out = new Map<string, Goer>();
   const end = call.beats.find((b) => b.kind === 'tackle');
   if (end?.kind !== 'tackle' || end.contact == null || call.chain?.length) return out;
   const go = tickOf(end.contact) + GATHER_REACT;
@@ -307,7 +315,8 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
       const off = sub(from, spot);
       const d = Math.hypot(off[0], off[1]);
       const way: Point = d > 0.1 ? scale(off, 1 / d) : [1, 0];
-      return [{ id, mine, shed, from, d, way, top: a.speed ?? speedOf(a.pos) }];
+      const path = t.poses.slice(0, go + 1).map((q): Point => [q.x, q.y]);
+      return [{ id, mine, shed, from, d, way, path, top: a.speed ?? speedOf(a.pos) }];
     })
     .sort((x, y) => x.d - y.d);
   // Round him, each from his own side but never where another is: angles kept apart.
@@ -375,7 +384,7 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
     if (wrapWay && wrapAt !== null) {
       wraps++;
       const at = add(spot, scale(wrapWay, WRAP_ON));
-      out.set(m.id, { wrap: true, from: m.from, at, arrive: wrapAt });
+      out.set(m.id, { wrap: true, from: m.from, at, arrive: wrapAt, path: m.path });
       continue;
     }
     if (wrapWay) taken.pop(); // not there in time: his place round him is free again
@@ -388,7 +397,13 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
     if (!ringWay) continue;
     rings[side]++;
     const at = add(spot, scale(ringWay, r));
-    out.set(m.id, { wrap: false, from: m.from, at, arrive: go + Math.max(4, ringAt) });
+    out.set(m.id, {
+      wrap: false,
+      from: m.from,
+      at,
+      arrive: go + Math.max(4, ringAt),
+      path: m.path,
+    });
   }
   return out;
 };
@@ -3996,12 +4011,20 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
     const top = topOf(id);
     const i = plan.legs.findIndex((l) => l.end > go);
     const leg = plan.legs[i];
-    const cut: Leg = opened
-      ? { end: go, to: g.from }
-      : leg?.to
+    // Drawn again after the open field: where the open field had him, tick by tick, so he
+    // goes on from where he was, not from where his first plan had got to.
+    if (opened)
+      plan.legs.splice(
+        0,
+        plan.legs.length,
+        ...g.path.slice(1).map((to, t) => ({ end: t + 1, to })),
+      );
+    else {
+      const cut: Leg = leg?.to
         ? { end: go, follow: { at: () => g.from, speed: top, near: 0 } }
         : { ...leg, end: go };
-    plan.legs.splice(i < 0 ? plan.legs.length : i, plan.legs.length, cut);
+      plan.legs.splice(i < 0 ? plan.legs.length : i, plan.legs.length, cut);
+    }
     const acts = plan.acts
       .filter((a) => a.from < go)
       .map((a) => ({ ...a, to: Math.min(a.to, go) }));

@@ -111,9 +111,11 @@ describe('a missed tackle', () => {
   const [miss] = s.failures;
   const track = s.tracks.find((t) => t.actor.id === miss?.by)!;
 
-  it('is one a down, with no label', () => {
-    expect(s.failures).toHaveLength(1);
-    expect(miss).toMatchObject({ kind: 'missedTackle', called: false });
+  it('is two a down at most, by different men, with no label', () => {
+    expect(s.failures.length).toBeGreaterThan(0);
+    expect(s.failures.length).toBeLessThanOrEqual(2);
+    expect(new Set(s.failures.map((f) => f.by)).size).toBe(s.failures.length);
+    for (const f of s.failures) expect(f).toMatchObject({ kind: 'missedTackle', called: false });
   });
 
   it('dives, lies there, gets up and goes after him again', () => {

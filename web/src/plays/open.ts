@@ -17,7 +17,7 @@
  *   2. a defender runs to the point on the carrier's way where he can meet him, at his own
  *      pace; one who would get to him first and has nobody on him, from in front or the
  *      side, goes in and misses (a dive past him to a clear spot, down, up and after him
- *      again: a failure on the strip, once a down); else he keeps off (KEEP_OFF), and one
+ *      again: a failure on the strip, two a down at most); else he keeps off (KEEP_OFF), and one
  *      who comes from behind him runs out of steam (STEAM);
  *   3. a teammate free before his drawn block goes to his own man; else he takes the most
  *      dangerous defender he can reach before that man reaches the carrier, and meets him on
@@ -86,6 +86,10 @@ const WITH = 5;
 const KEEP_OFF = 3.2;
 /** A chaser from behind who would catch him too soon tires: no faster than this share of him. */
 const STEAM = 0.9;
+/** A trailer inside KEEP_OFF backs off the carrier this fast for each yard inside, yd/s. */
+const BACK_OFF = 4;
+/** ...but never faster than this, yd/s: easing off him, not running away (rules.ts R3). */
+const BACK_OFF_MOST = 0.9;
 /** ...trailing him at this angle off straight behind, radians, if he would get there this soon. */
 const TRAIL_ANGLE = 0.6;
 const SOON = 45;
@@ -93,9 +97,12 @@ const SOON = 45;
  * A defender there too soon, from in front or to the side, with this many ticks to spare
  * before the hit, goes in and misses: he leaves his feet DIVE_LEAD ticks out (as near as
  * DIVE_NEAR yards; a charge that has not got there in SOON ticks is given up), past the carrier's side by MISS_WIDE yards, and lies there DOWN_FOR ticks
- * before he gets up. Once a down (rules.ts R15: never the same failure twice).
+ * before he gets up. At most MISSES a down, by different men (rules.ts R15).
  */
 const MISS_SPARE = 30;
+const MISSES = 2;
+/** ...the second at least this many ticks after the first. */
+const MISS_APART = 30;
 const DIVE_LEAD = 8;
 const DIVE_NEAR = 2.2;
 const MISS_WIDE = 0.9;
@@ -446,7 +453,9 @@ export const openField = (
     const off = sub(here, c);
     const own = off[0] * across[0] + off[1] * across[1] >= 0 ? 1 : -1;
     const lateOf = (o: string): Point =>
-      o === carrier ? him(t + SLIDE) : pinnedAt(o, t) ? drawn(o, t + SLIDE) : at(o, t - 1);
+      o === carrier
+        ? him(t + SLIDE)
+        : (falls.get(o)?.lands ?? (pinnedAt(o, t) ? drawn(o, t + SLIDE) : at(o, t - 1)));
     for (const side of [own, -own]) {
       const lands = add(add(c, scale(across, side * MISS_WIDE)), scale(unit(sub(c, here)), 0.6));
       if (ids.every((o) => o === id || dist(lateOf(o), lands) > CLEAR_LANDING)) return lands;
@@ -644,7 +653,8 @@ export const openField = (
           !pins.has(id) &&
           charging.size === 0 &&
           hitTick - t > MISS_SPARE &&
-          !failures.some((f) => f.kind === 'missedTackle')
+          failures.filter((f) => f.kind === 'missedTackle').length < MISSES &&
+          !failures.some((f) => f.by === id || t - f.from < MISS_APART)
         )
           charging.set(id, t);
         if (charging.has(id)) {
@@ -672,7 +682,12 @@ export const openField = (
           const back = rotate(scale(way, -KEEP_OFF), side * TRAIL_ANGLE);
           aim = add(c, back);
           // With him, closing on the spot behind him as far off it as he is: never past it.
-          const with_ = add(scale(sub(him(t + 1), c), HZ), scale(sub(aim, here), 2));
+          // Inside KEEP_OFF (a weave cut back at him), he backs off him first.
+          const inside = Math.max(0, KEEP_OFF - dist(here, c));
+          const with_ = add(
+            add(scale(sub(him(t + 1), c), HZ), scale(sub(aim, here), 2)),
+            scale(unit(sub(here, c)), Math.min(BACK_OFF_MOST, inside * BACK_OFF)),
+          );
           // (Never so slow that he cannot give him room: only once he is KEEP_OFF away.)
           const most =
             spent.has(id) && dist(here, c) >= KEEP_OFF

@@ -131,6 +131,11 @@ and 7.
   wider path stays as via points. Both sides time the run from these.
   Spent in that order: patience (or the fake out), a broken tackle where a
   man can meet him, a wider path, then even pace.
+- **Simulate honestly, then pop in an event** (Jon, 2026-12-17, after
+  seeing the missed tackle in the lab): let every man play as he really
+  would, and where one would arrive where the facts say he can't, drop in
+  a failure or feat that stops him (a missed tackle, or any other that
+  does the same). Chosen as it is about to happen, carried on from there.
 - **Plan backward, so nothing has to give.** Jon's point: the outcome is fixed
   and everything else is ours to write, so a rule should never lose to the
   clock. The sample agrees. On 365 of 381 runs out of bounds, a free defender
@@ -291,7 +296,7 @@ record changes in the log.
 | R12 | Teammates help | no teammate within 8 yd of a long run (15 yd or more) makes or seeks a block |
 | R13 | A loose ball draws a crowd | fewer than two from each side go for it, when they are within 8 yd |
 | R14 | Every fall has a cause | a man goes down with no hit, dive or event |
-| R15 | Not too much | over three failures in a down, over two called out, or the same one twice |
+| R15 | Not too much | over three failures in a down, over two called out, or the same one twice (but two missed tackles by two men: Jon, 2026-12-17) |
 | R16 | Both sides play their call | play action with no fake; the wrong number of defenders deep for the coverage; a man defender who leaves his receiver before the throw with no event |
 
 The contract test's rules stay: top speed, idling, crowding, the ball where
@@ -529,6 +534,23 @@ blocking anyone.
 
 ## Progress log
 
+- 2026-12-17: milestone 4, two missed tackles a down (Jon). R15 lets
+  `missedTackle` come twice by two men (TIMES); `open.ts` MISSES 2, the
+  second at least MISS_APART ticks after the first, and a dive's landing
+  is checked against where men already falling land (two had dived onto
+  each other in `run-inside`). Two fixes it shook out:
+  - A trailer a weave cuts back at, inside KEEP_OFF, eases off him
+    (BACK_OFF, at most 0.9 yd/s: a full back-off broke R3 70 more times).
+  - Gathering's second drawing started a pile-goer from his first plan's
+    path, not where the open field had him, so he came from the wrong
+    side (FS on `2019 handoff tackle`). It now follows the first
+    drawing tick by tick to the tick he goes (`Goer.path`).
+  Sweep against one miss: R4 1,046 to 1,035, R3 669 to 670, R1 253 to
+  263, R11 326 to 332, R14 13 to 12. Two misses on 18 runs and 60
+  catches. Lab at seed=1: `2019 throw catch outOfBounds foul` (CB2, SS),
+  `2023 throw catch outOfBounds foul` (NB, CB1), `2023 screen to the
+  back, across behind the passer` (DT1, MLB).
+
 - 2026-12-17: milestone 4, the first event: a missed tackle. Trailers
   first (sample at VERSION 70): 3 a down at the median, 6 at the 90th
   percentile, 11 at most; on runs 1,731 come from in front, 782 from the
@@ -546,8 +568,10 @@ blocking anyone.
   unlabelled. Misses on 287 of 1,107 runs and 503 of 1,106 catches.
   Sweep: R4 1,170 to 1,046, R3 694 to 669, the rest level (R6 47, R10
   653, R11 326, R14 13, R15 0). Draw median 21.5 ms.
-  For Jon's look: `2023 handoff tackle foul` (CB1), `2023 handoff
-  outOfBounds` (FS), `2019 handoff tackle` (NT), `long touchdown` (FS).
+  For Jon's look (the lab completes with seed `lab:N`, not the contract's,
+  so check misses under that seed): at seed=1, `2019 handoff tackle` (NT),
+  `2019 handoff outOfBounds` (CB2), `2012 handoff touchdown foul` (CB2),
+  `2023 throw catch touchdown` (SS), `2023 throw catch outOfBounds` (CB2).
   Next, after his look: the arm tackle and the bad angle.
 
 - 2026-12-17: milestone 4, early arrivals: Jon chose (a) and (b).

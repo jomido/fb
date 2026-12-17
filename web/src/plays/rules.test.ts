@@ -4,7 +4,15 @@ import type { BuildName } from '../players/poses';
 import type { Assignment, Beat, Feat, PlayCall, Point } from './call';
 import { SET } from './choreo';
 import { CHECKS, type RuleId, broken, playKind } from './rules';
-import type { ActionStrip, BallPose, FeatSpan, PlayerActor, Pose, Track } from './strip';
+import type {
+  ActionStrip,
+  BallPose,
+  FailureSpan,
+  FeatSpan,
+  PlayerActor,
+  Pose,
+  Track,
+} from './strip';
 
 // A down made by hand: a few men, each a path and a pose by tick. The rules never ask for 22.
 type Man = {
@@ -26,6 +34,7 @@ type Down = {
   readonly ticks?: number;
   readonly whistle?: number;
   readonly feats?: readonly FeatSpan[];
+  readonly failures?: readonly FailureSpan[];
   readonly callFeats?: readonly Feat[];
   readonly concept?: string;
   readonly coverage?: string;
@@ -88,7 +97,7 @@ const make = (d: Down): { strip: ActionStrip; call: PlayCall } => {
     ball,
     flags: [],
     feats: d.feats ?? [],
-    failures: [],
+    failures: d.failures ?? [],
     events: [],
   };
   const align = (m: Man) => ({
@@ -396,6 +405,21 @@ describe('the rules', () => {
     ];
     expect(check('R15', run([rb], { feats: many })).length).toBeGreaterThan(0);
     expect(check('R15', run([rb], { feats: many.slice(0, 1) }))).toEqual([]);
+    // Two missed tackles by two men is football; a third, or one man twice, is too much.
+    const miss = (by: string, from: number): FailureSpan => ({
+      kind: 'missedTackle',
+      label: 'MISSED TACKLE',
+      by,
+      from,
+      to: from + 60,
+      called: false,
+    });
+    const two = [miss('LB', at(1)), miss('S', at(2))];
+    expect(check('R15', run([rb], { failures: two }))).toEqual([]);
+    expect(check('R15', run([rb], { failures: [...two, miss('CB', at(3))] })).length).toBe(1);
+    expect(
+      check('R15', run([rb], { failures: [miss('LB', at(1)), miss('LB', at(3))] })).length,
+    ).toBe(1);
   });
 
   it('R16: play action fakes the handoff', () => {

@@ -125,6 +125,8 @@ const CAUSE_TICKS = 10;
 /** R15: at most this many failures on a down, this many called out. */
 const MAX_FAILURES = 3;
 const MAX_CALLED = 2;
+/** R15: a failure may come this often on a down (by different men); any other, once. */
+const TIMES: Readonly<Record<string, number>> = { missedTackle: 2 };
 /**
  * R16: a deep defender is this far past the line, yards, at the throw (or 2 s in); a run is
  * judged by the shell where it lines up: the safeties DEEP_SET or deeper (HIGH_MEN).
@@ -685,7 +687,10 @@ export const failuresOf = (
     })),
   ].sort((a, b) => a.from - b.from);
 
-/** R15: a few failures on a down at most, fewer called out, never the same one twice. */
+/**
+ * R15: a few failures on a down at most, fewer called out, never the same one twice (up to
+ * TIMES for some, by different men).
+ */
 export const r15: Rule = rule((v) => {
   const all = failuresOf(v.strip);
   const out: Broken[] = [];
@@ -693,9 +698,11 @@ export const r15: Rule = rule((v) => {
   if (all.length > MAX_FAILURES) out.push({ rule: 'R15', who: 'down', ...span });
   if (all.filter((f) => f.called).length > MAX_CALLED)
     out.push({ rule: 'R15', who: 'down', ...span });
-  const kinds = all.map((f) => f.kind);
-  for (const [i, f] of all.entries())
-    if (kinds.indexOf(f.kind) !== i) out.push({ rule: 'R15', who: f.by, from: f.from, to: f.from });
+  for (const [i, f] of all.entries()) {
+    const before = all.slice(0, i).filter((g) => g.kind === f.kind);
+    if (before.length >= (TIMES[f.kind] ?? 1) || before.some((g) => g.by === f.by))
+      out.push({ rule: 'R15', who: f.by, from: f.from, to: f.from });
+  }
   return out;
 });
 
