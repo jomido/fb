@@ -87,7 +87,7 @@ export type FeatSpan = {
  * with no label.
  */
 export type FailureSpan = {
-  readonly kind: 'missedTackle';
+  readonly kind: 'missedTackle' | 'armTackle' | 'badAngle';
   readonly label: string;
   readonly by: string;
   readonly from: number;

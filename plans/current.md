@@ -31,8 +31,11 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    behind (`trails` in `open.ts`, the stand-in). Replace trailing with
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
-   the lab). The missed tackle is in (first log entry); waiting on Jon's
-   look before the arm tackle and the bad angle.
+   the lab). All three are in (first log entries). Next (Jon,
+   2026-12-17): R17, a carrier heads for the goal, counted first; then
+   the stumble fix for weaves with an open lane (both items in milestone
+   4). After that: more blocks for downs with more early men than
+   failures can explain, then the down arrow.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 69):
@@ -298,6 +301,7 @@ record changes in the log.
 | R14 | Every fall has a cause | a man goes down with no hit, dive or event |
 | R15 | Not too much | over three failures in a down, over two called out, or the same one twice (but two missed tackles by two men: Jon, 2026-12-17) |
 | R16 | Both sides play their call | play action with no fake; the wrong number of defenders deep for the coverage; a man defender who leaves his receiver before the throw with no event |
+| R17 | A carrier heads for the goal | he moves across or back for over 0.5 s while he could reach the goal line before any defender could reach him (Jon, 2026-12-17) |
 
 The contract test's rules stay: top speed, idling, crowding, the ball where
 the beats say. Its "glued" rule becomes R4.
@@ -470,7 +474,17 @@ blocking anyone.
 - [ ] The down arrow: cold blue from `palette.ts`, drops into place, its name
       in the same font; Jon's look in the lab. Add it to `ui/help.ts` if feats
       are explained there
-- [ ] R3 to R6, R8 to R10, R14 and R15 hold on runs and catches
+- [ ] R17 in `rules.ts` (with a test that breaks it and one that keeps
+      it) and in the sweep; count it before changing anything
+- [ ] A carrier who would otherwise weave with an open lane to the goal
+      spends the time on a failure instead: a stumble that keeps his feet
+      (`offBalance`), or a juggled catch. The server times it
+      (`complete.py`, it changes when he gets where), the client draws it
+      and lists it among the strip's failures; the chaser then catches
+      him honestly. The weave stays where nothing better explains the time
+      (R7 must still hold). Jon's example: `2023 snap bobbled, then
+      caught` at seed=1, open to the end zone from tick 385
+- [ ] R3 to R6, R8 to R10, R14, R15 and R17 hold on runs and catches
 
 ### 5. Scrambles, picks and the sideline
 
@@ -533,6 +547,29 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the arm tackle and the bad angle. A charge now
+  picks, seeded, one of the failures the down still has room for (R15):
+  - Missed tackle, as before.
+  - Arm tackle: within ARM_NEAR he takes hold (`tackle`), is dragged
+    ARM_HOLD ticks while the carrier shows `shed` (his pose only; his
+    way is pinned), then slides off to his own side or behind
+    (`tackled`, `down`, `getUp`). Only on a carrier in `carry` or `cut`
+    the whole while; with nowhere clear to fall, or not at him in half
+    the charge, he dives instead.
+  - Bad angle, from the side only: he goes for a spot ANGLE_BEHIND
+    behind the carrier, crosses behind him, runs on OVERRUN ticks, plants
+    (`cut`) and chases again.
+  A man going in is no longer kept ROOM_THEM off the carrier (he could
+  never reach ARM_NEAR). Few arm tackles come off (62 in the sample): the
+  carrier is often still catching it, or nothing near enough is clear.
+  Sample: misses 675, arm tackles 62, bad angles 90; downs with one, two
+  or three failures 663, 70, 8. Sweep against two misses: R1 263 to 258,
+  R3 670 to 688 (3 of them the failing men), R4 1,035 to 1,039, R11 332
+  to 334. Draw median 22.5 ms. Lab at seed=1: arm tackle on `2023 throw
+  catch outOfBounds foul` (FS), bad angle on `2023 snap bobbled, then
+  caught` (FS); hand-written: `run-reach` (arm, DT2), `run-juke`,
+  `run-broken`, `pass-hit` (bad angle, NB).
 
 - 2026-12-17: milestone 4, two missed tackles a down (Jon). R15 lets
   `missedTackle` come twice by two men (TIMES); `open.ts` MISSES 2, the
