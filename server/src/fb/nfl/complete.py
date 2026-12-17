@@ -95,6 +95,7 @@ from fb.nfl.call import (
 )
 from fb.nfl.call import Spot as call_spot
 from fb.nfl.formations import (
+    END_ROOM,
     HALF_WIDTH,
     KICK_SPOT,
     ONSIDE_DEEP,
@@ -463,9 +464,10 @@ def shade(call: PlayCall) -> PlayCall:
     record does not name who, going for him at SHADE_PACE from his spot once he has it,
     would meet him before the hit (less SHADE_LATE) has his spot and where he lines up
     moved away from where he would meet him (never shallower), SHADE_STEP at a time up to
-    SHADE_MAX, till he no longer does. A deep zone may go deeper; an underneath man stays
-    under SHADE_UNDER; nobody past SHADE_SIDE from the sideline. Blocks are not counted: a
-    man a block would hold is shaded anyway, so this only ever takes him further off."""
+    SHADE_MAX, till he no longer does. A deep zone may go deeper, short of the end line
+    (END_ROOM); an underneath man stays under SHADE_UNDER; nobody past SHADE_SIDE from the
+    sideline. Blocks are not counted: a man a block would hold is shaded anyway, so this
+    only ever takes him further off."""
     kinds = {b.kind for b in call.beats}
     if call.chain or kinds & set(OPEN_STOPS) or not kinds & {"handoff", "catch"}:
         return call
@@ -502,6 +504,7 @@ def shade(call: PlayCall) -> PlayCall:
     for f in call.feats:
         named |= {v for k in ("by", "on") if isinstance(v := getattr(f, k, None), str)}
     edge = HALF_WIDTH - SHADE_SIDE - call.situation.hash
+    deepest = 110.0 - call.situation.yardline - END_ROOM
     jobs = dict(call.assignments)
     players = []
     for a in call.defense.players:
@@ -518,9 +521,9 @@ def shade(call: PlayCall) -> PlayCall:
             n = math.hypot(*away) or 1.0
             # Never shallower than he was: away from the line, or across.
             step = (max(0.0, away[0] / n * SHADE_STEP), away[1] / n * SHADE_STEP)
-            if not deep:  # under the deep men: no deeper than SHADE_UNDER
-                room_x = SHADE_UNDER - max(spot[0], set_[0])
-                step = (min(step[0], max(0.0, room_x)), step[1])
+            # Under the deep men: no deeper than SHADE_UNDER; nobody past the end line.
+            room_x = (SHADE_UNDER if not deep else deepest) - max(spot[0], set_[0])
+            step = (min(step[0], max(0.0, room_x)), step[1])
             room_y = edge if step[1] > 0 else -HALF_WIDTH + SHADE_SIDE - call.situation.hash
             if (step[1] > 0 and spot[1] + step[1] > room_y) or (
                 step[1] < 0 and spot[1] + step[1] < room_y
@@ -1018,7 +1021,8 @@ def complete(
         result = "other" if invented else calls.outcome(p)
         coverage_label = p.look.coverage or calls.choose(rng, habit, result) or "cover 3"
     shell = calls.shell(coverage_label)
-    spots_d = defense(dl, lb, db, spots_o, strong, shell.high, shell.corners)
+    deepest = 110.0 - yardline - END_ROOM  # nobody lines up or drops past the end line
+    spots_d = defense(dl, lb, db, spots_o, strong, shell.high, shell.corners, deepest)
     people_o = place(spots_o, [(x.person, x.pos) for x in off_people], wants_o)
     if throw and p.route in calls.SHAPES and not invented:
         spots_o = split_for(spots_o, people_o, throw.who, p.route, lane_band(lane, hash_))
@@ -1714,9 +1718,9 @@ def complete(
             if passing:
                 way = {"strong": strong, "weak": -strong, "middle": 0}[d.side]
                 y = clamp(-hash_ + way * d.across, -edge - hash_, edge - hash_)
-                jobs[who] = Zone(at=r2((d.depth, y)))
+                jobs[who] = Zone(at=r2((min(d.depth, deepest), y)))
             else:
-                jobs[who] = Zone(at=r2((at_of[who][0] + 1.0, at_of[who][1])))
+                jobs[who] = Zone(at=r2((min(at_of[who][0] + 1.0, deepest), at_of[who][1])))
 
         targets = sorted(receivers_o + backs_o, key=lambda r: -abs(at_of[r][1]))
         robber = label == "cover 1"
@@ -2613,7 +2617,7 @@ def complete_punt(p: PartialCall, seed: str, spot: float | None) -> Completed:
     deep = clamp(lands[0] + rng.uniform(1.0, 4.0), 10.0, to_goal + 8.0)
     back = (deep, clamp(lands[1] + rng.uniform(-3.0, 3.0), lo, hi))
 
-    spots_o = punt(hash_)
+    spots_o = punt(hash_, situation.yardline)
     spots_d = punt_return(spots_o, back)
     punter = kicked.who[0] if kicked and kicked.who else None
     caught = fair or fielded

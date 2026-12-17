@@ -639,6 +639,16 @@ ENDS = (
 )  # fmt: skip
 
 
+FIELD_HALF_WIDTH = 160 / 6  # yards from the middle of the field to a sideline
+
+
+def inside(s: Situation, at: Point) -> bool:
+    """Whether a spot is in the field of play, end zones included: short of both end
+    lines and both sidelines."""
+    x, y = at
+    return -(s.yardline + 10) < x < 110 - s.yardline and abs(y + s.hash) < FIELD_HALF_WIDTH
+
+
 def problems(call: PlayCall) -> list[str]:
     """Every reason a call can't be drawn; empty when it can. The same rules,
     in the same words, as call.ts `problems`."""
@@ -654,6 +664,7 @@ def problems(call: PlayCall) -> list[str]:
         out.append("the defense is not 11")
     out += [f"{a.slot} lines up offside" for a in call.offense.players if a.at[0] >= 0]
     out += [f"{a.slot} lines up offside" for a in call.defense.players if a.at[0] <= 0]
+    out += [f"{a.slot} lines up out of bounds" for a in players if not inside(call.situation, a.at)]
     for slot, job in call.assignments.items():
         if slot not in known:
             out.append(f"assignment for unknown {slot}")

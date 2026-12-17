@@ -19,6 +19,20 @@ describe('the hand-written calls', () => {
     expect(problems(c)).toEqual([]);
   });
 
+  it('may not line anyone up past an end line or a sideline', () => {
+    const c = EXAMPLES.find((e) => e.id === 'run-dive')!;
+    const fs = c.defense.players.find((p) => p.slot === 'FS')!;
+    for (const at of [
+      [110 - c.situation.yardline, 0],
+      [fs.at[0], 30],
+    ] as const) {
+      const players = c.defense.players.map((p) => (p === fs ? { ...p, at } : p));
+      expect(problems({ ...c, defense: { ...c.defense, players } })).toContain(
+        'FS lines up out of bounds',
+      );
+    }
+  });
+
   it('cover every outcome of a snap', () => {
     const kinds = new Set(EXAMPLES.flatMap((c) => c.beats.map((b) => b.kind)));
     for (const k of [

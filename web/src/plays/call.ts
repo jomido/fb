@@ -420,6 +420,14 @@ export const beatOf = <K extends BeatKind>(
   call.beats.find((b): b is Extract<Beat, { kind: K }> => b.kind === kind);
 
 /** Every reason a call can't be drawn; empty when it can. */
+/** Yards from the middle of the field to a sideline. */
+export const FIELD_HALF_WIDTH = 160 / 6;
+
+/** Whether a spot is in the field of play, end zones included: short of both end lines and
+ * both sidelines. */
+export const inside = (s: PlayCall['situation'], [x, y]: Point): boolean =>
+  -(s.yardline + 10) < x && x < 110 - s.yardline && Math.abs(y + s.hash) < FIELD_HALF_WIDTH;
+
 export const problems = (call: PlayCall): string[] => {
   const out: string[] = [];
   const slots = [...call.offense.players, ...call.defense.players].map((p) => p.slot);
@@ -429,6 +437,8 @@ export const problems = (call: PlayCall): string[] => {
   if (call.defense.players.length !== 11) out.push('the defense is not 11');
   for (const p of call.offense.players) if (p.at[0] >= 0) out.push(`${p.slot} lines up offside`);
   for (const p of call.defense.players) if (p.at[0] <= 0) out.push(`${p.slot} lines up offside`);
+  for (const p of [...call.offense.players, ...call.defense.players])
+    if (!inside(call.situation, p.at)) out.push(`${p.slot} lines up out of bounds`);
   for (const [slot, a] of Object.entries(call.assignments)) {
     if (!known.has(slot)) out.push(`assignment for unknown ${slot}`);
     if ('on' in a && a.on && !known.has(a.on)) out.push(`${slot} is assigned unknown ${a.on}`);

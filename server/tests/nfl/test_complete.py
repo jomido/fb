@@ -1460,3 +1460,19 @@ def test_a_zone_man_who_would_meet_the_runner_too_soon_lines_up_and_drops_furthe
     loose = Fumble(t=tackle.t + 1, lands=tackle.at)
     fumbled = put.model_copy(update={"beats": [*put.beats, loose]})
     assert shade(fumbled) == fumbled
+
+
+def test_nobody_lines_up_out_of_bounds_by_either_goal_line() -> None:
+    goal = partial(beat("handoff", who=["rb"]), beat("touchdown", who=["rb"]), players=ALL_22,
+                   dropback=False, gap="guard", yardline=99, distance=1)  # fmt: skip
+    for call in (done(goal), done(punted(beat("fairCatch", who=["pr"]), yardline=4))):
+        ahead, behind = 110 - call.situation.yardline, -(call.situation.yardline + 10)
+        for a in [*call.offense.players, *call.defense.players]:
+            assert behind < a.at[0] < ahead, (call.id, a.slot, a.at)
+    # A man past an end line or a sideline is a call that can't be drawn.
+    run = done(RUN)
+    fs = next(a for a in run.defense.players if a.slot == "FS")
+    for at in ((110.0 - run.situation.yardline, 0.0), (fs.at[0], 30.0)):
+        moved = [a.model_copy(update={"at": at}) if a is fs else a for a in run.defense.players]
+        bad = run.model_copy(update={"defense": run.defense.model_copy(update={"players": moved})})
+        assert "FS lines up out of bounds" in problems(bad)

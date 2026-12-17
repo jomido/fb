@@ -70,7 +70,11 @@ const call = (
 ): PlayCall => {
   const formed = OFFENSE[o.formation]();
   const offense = formed.map(own);
-  const defense = (o.front === 'nickel' ? DEFENSE.nickel(formed) : DEFENSE.base()).map(own);
+  // By the goal line the end line is the back of the field: nobody lines up past a yard short of it.
+  const deepest = 110 - (o.yardline ?? 35) - 1;
+  const defense = (o.front === 'nickel' ? DEFENSE.nickel(formed) : DEFENSE.base())
+    .map(own)
+    .map((p) => (p.at[0] > deepest ? { ...p, at: [deepest, p.at[1]] as const } : p));
   return {
     id,
     title,

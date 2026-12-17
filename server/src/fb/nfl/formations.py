@@ -125,12 +125,13 @@ def wide_front(linemen: int) -> list[tuple[str, str, float]]:
 
 def defense(
     linemen: int, backers: int, dbs: int, against: list[Spot], strong: int,
-    high: int = 2, corners: float = 6.0,
+    high: int = 2, corners: float = 6.0, deepest: float = 99.0,
 ) -> list[Spot]:  # fmt: skip
     """Eleven spots against the offense they see: corners over the widest
     receivers, `corners` yards off; nickel backs over the slots; the safeties
     as the coverage's shell shows (calls.py): `high` of them 10 yd or deeper,
-    two apart, one in the middle, or none, the rest rolled down into the box."""
+    two apart, one in the middle, or none, the rest rolled down into the box. Nobody
+    lines up deeper than `deepest`: by the goal line the end line is the back of the field."""
     s = strong
     fronts = {
         1: [("NT", "NT", 0.0)],
@@ -167,9 +168,9 @@ def defense(
         depth = corners if i < 2 else 5.0
         out.append(Spot(names[i], "CB", "DB", (depth, y), "stance2"))
     # Deep: apart over the hashes (two high) or in the middle (one); down: in the box.
-    far = 15.0 if corners >= 10 else 13.0  # prevent plays off
+    far = min(15.0 if corners >= 10 else 13.0, deepest)  # prevent plays off
     fs: Point = (far, -s * 6.0) if high >= 2 else (far, 0.0) if high == 1 else (8.0, -s * 3.5)
-    ss: Point = (far - 1.0, s * 6.5) if high >= 2 else (7.5, s * 4.5)
+    ss: Point = (min(far - 1.0, deepest), s * 6.5) if high >= 2 else (min(7.5, deepest), s * 4.5)
     if safeties == 2:
         out.append(Spot("FS", "S", "DB", fs, "idle"))
         out.append(Spot("SS", "S", "DB", ss, "idle"))
@@ -222,9 +223,10 @@ def field_goal_block(deep: float) -> list[Spot]:
 
 PUNT_SPOT = (-13.0, 0.0)  # where the punter's foot meets the ball (formations.ts)
 PUNTER_AT = (-14.5, 0.0)  # where he takes the long snap
+END_ROOM = 1.0  # how far inside an end line the deepest man lines up
 
 
-def punt(hash_: float) -> list[Spot]:
+def punt(hash_: float, yardline: int = 35) -> list[Spot]:
     """The spread punt: five on the line, a wing outside each tackle, the personal
     protector behind the center, a gunner wide on each side and the punter deep
     (formations.ts `punt`). Around the long snapper the line is linebackers: a punt unit
@@ -243,7 +245,7 @@ def punt(hash_: float) -> list[Spot]:
         Spot("PP", "S", "DB", (-5.5, 0.6), "stance2"),
         Spot("G", "CB", "DB", (-0.9, gunner_y(1, hash_)), "stance2"),
         Spot("G2", "CB", "DB", (-0.9, gunner_y(-1, hash_)), "stance2"),
-        Spot("P", "P", "P", PUNTER_AT, "shotgun"),
+        Spot("P", "P", "P", (max(PUNTER_AT[0], END_ROOM / 2 - yardline - 10), 0.0), "shotgun"),
     ]
 
 

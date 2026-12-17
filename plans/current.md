@@ -552,6 +552,14 @@ blocking anyone.
   Sample (new completion, same 24 games): early arrivals of 0.25 s or more
   on runs 1,673 to 1,364, on catches 2,021 to 1,960; R3 718 to 694, R4
   1,213 to 1,170; worse R6 38 to 48, R11 320 to 327, R1 222 to 226.
+  Jon found FS lined up past the end line (2023 handoff touchdown, from the
+  2). A new rule in both `problems`: "{slot} lines up out of bounds" (past
+  an end line or a sideline). In the old sample it caught 110 safeties by
+  the goal line and 4 punters backed up at their own 4. Now nobody lines
+  up or drops deeper than a yard inside the end line (`defense(deepest)`,
+  deep zones, `shade`), and a backed-up punter stands half a yard inside
+  his. The hand-written examples keep the same yard. The new sample has none.
+  VERSION 70.
 
 - 2026-12-17: milestone 4, the line holds in the open. Counting the
   trailers first: before this, 6+ unblocked early arrivals on 653 of
