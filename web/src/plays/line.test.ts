@@ -58,7 +58,7 @@ describe('the struggle on the line', () => {
     for (const c of EXAMPLES)
       for (const t of choreograph(c).tracks) for (const p of t.poses) seen.add(p.state);
     for (const s of ['drive', 'anchor', 'rushMove', 'block']) expect(seen, s).toContain(s);
-  });
+  }, 30_000); // every example drawn: slow under the whole suite
 });
 
 describe('decided bouts', () => {

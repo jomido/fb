@@ -18,7 +18,9 @@
  * through `via` and is at the tackle spot on the tackle's tick; the target
  * is at the catch point when the ball arrives; the tackler's hit frame
  * lands on that tick. Everyone else does their assignment until the ball
- * changes hands, then pursues (or escorts) whoever has it.
+ * changes hands, then pursues (or escorts) whoever has it; on a run or a
+ * catch, the open field (open.ts) then draws again everyone not pinned to
+ * the outcome, all together: blocks taken and held, defenders after him.
  *
  * Simulated per 60 Hz tick in dependency order: players (a cover man after
  * his receiver, pursuers after the carrier), then the ball (from who holds
@@ -70,6 +72,7 @@ import {
   type Track,
 } from './strip';
 import { type ChainKit, chainOn } from './chain';
+import { type OpenKit, openField, opening } from './open';
 import { separate } from './crowd';
 import { KICK_SPOT, KICKER_BACK, PUNTER_AT, PUNT_SPOT, TEE } from './formations';
 import { featLabel } from './feats';
@@ -900,10 +903,15 @@ const tickOf = (seconds: number): number => SET + Math.round(seconds * HZ);
 export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
-  const first = drawDown(call, new Map());
+  const kit: OpenKit = { set: SET, simulate: simulate as OpenKit['simulate'], speedOf };
+  const opens = (strip: ActionStrip, pins?: ReadonlyMap<string, number>): ActionStrip =>
+    openField(call, strip, kit, pins);
+  const first = opens(drawDown(call, new Map()));
   // A carrier held up draws the rest to him: drawn again, those who go sent there.
   const gather = gathering(call, first);
-  const strip = gather.size ? drawDown(call, gather) : first;
+  const strip = gather.size
+    ? opens(drawDown(call, gather, opening(call, first, SET) !== null), goTicks(call, gather))
+    : first;
   return call.chain?.length
     ? chainOn(call, strip, {
         set: SET,
@@ -916,7 +924,19 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     : strip;
 };
 
-const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
+/** When each man a hold-up draws in goes to it: kept as drawn from then (open.ts `pins`). */
+const goTicks = (call: PlayCall, gather: Gather): Map<string, number> => {
+  const end = call.beats.find((b) => b.kind === 'tackle');
+  if (end?.kind !== 'tackle') return new Map();
+  const go = tickOf(end.contact ?? end.t) + GATHER_REACT;
+  return new Map([...gather.keys()].map((id) => [id, go]));
+};
+
+/**
+ * The down drawn whole. `gather`: those a hold-up draws in. `opened`: the open field draws
+ * them up to when they go (open.ts), so each is where it put him then, exactly.
+ */
+const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip => {
   const players = [...call.offense.players, ...call.defense.players];
   const burstOf = (id: string): Burst | undefined =>
     (call.feats ?? []).find((f): f is Burst => f.kind === 'burst' && f.by === id);
@@ -3955,9 +3975,11 @@ const drawDown = (call: PlayCall, gather: Gather): ActionStrip => {
     const top = topOf(id);
     const i = plan.legs.findIndex((l) => l.end > go);
     const leg = plan.legs[i];
-    const cut: Leg = leg?.to
-      ? { end: go, follow: { at: () => g.from, speed: top, near: 0 } }
-      : { ...leg, end: go };
+    const cut: Leg = opened
+      ? { end: go, to: g.from }
+      : leg?.to
+        ? { end: go, follow: { at: () => g.from, speed: top, near: 0 } }
+        : { ...leg, end: go };
     plan.legs.splice(i < 0 ? plan.legs.length : i, plan.legs.length, cut);
     const acts = plan.acts
       .filter((a) => a.from < go)

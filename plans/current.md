@@ -20,7 +20,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 3. Milestones 1 and 2 are done; the contract enforces R16. Milestone 3 has
    the hold-up, the pile, forward progress, runs with no pile and the
    held-up pose; R7 holds on runs and catches. Milestone 3 is done; next:
-   milestone 4.
+   milestone 4, with catches built in from the start (Jon). `open.ts` is
+   started: blocks and pursuit; next the events that explain early arrivals.
 
 ## What is wrong, and why
 
@@ -418,7 +419,12 @@ Before the movement work, because each man's job comes from it.
 - [x] New pose: held up and driven (first pass; Jon to look at it in the lab)
 - [x] R7 holds on runs and catches (the contract enforces it on every call with no chain)
 
-### 4. The shared simulation, on runs
+### 4. The shared simulation, on runs and catches
+
+Catches come in with runs from the start (Jon, 2026-12-16): a long catch with
+time to spare drew the two teams as two packs, the defense trailing behind
+(`pursue`) and the offense running ahead of him (`convoy`), and nobody
+blocking anyone.
 
 - [ ] A new module for everything after the ball changes hands: the cast, the
       priorities, events, spacing. It takes positions and speeds in and gives
@@ -434,14 +440,14 @@ Before the movement work, because each man's job comes from it.
 - [ ] The down arrow: cold blue from `palette.ts`, drops into place, its name
       in the same font; Jon's look in the lab. Add it to `ui/help.ts` if feats
       are explained there
-- [ ] R3 to R6, R8 to R10, R14 and R15 hold on runs
+- [ ] R3 to R6, R8 to R10, R14 and R15 hold on runs and catches
 
-### 5. Catches, scrambles, picks and the sideline
+### 5. Scrambles, picks and the sideline
 
-- [ ] These move onto the shared simulation
+- [ ] These move onto the shared simulation (catches came with milestone 4)
 - [ ] Someone is cast to force every run out of bounds; R1 holds everywhere
 - [ ] Evasions and lead blocks move from `complete.py` to the client
-- [ ] R3 to R10 and R12 hold on them
+- [ ] R3 to R10 and R12 hold on them, and R7, R8 and R12 on catches
 
 ### 6. Kick returns
 
@@ -497,6 +503,30 @@ Before the movement work, because each man's job comes from it.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-16: milestone 4 started: `web/src/plays/open.ts`, the open field.
+  On a run or a catch (no fumble, chain, pick, lateral, scramble or kick),
+  after the runner has it, everyone not pinned is worked out together tick by
+  tick, as the chain is, and drawn by `simulate`. Pinned: the carrier, the
+  passer, the record's tacklers, anyone a feat names, anyone in a line bout
+  or on the ground until he leaves it, and the men a hold-up draws in (from
+  their go tick; `drawDown(opened)` puts each exactly where the open field
+  had him then). Free men see it 6 to 18 ticks after he has it. Defenders
+  lead the carrier (his way smoothed, up to 0.8 s); each teammate takes the
+  most dangerous defender he can reach in time and meets him on his side of
+  the carrier; pairs hold 1.5 to 3.5 s (seeded) or till the carrier is 7 yd
+  off, the heavier build driving; a blocker never retakes a man he let go.
+  Spacing moves a pair as one; from the carrier only sideways. Avoidance bends
+  a man round anyone within 2 yd ahead. Speed changes no faster than 10.
+  An early arrival nothing explains yet (meeting him within 45 ticks, or
+  within 4.2 yd of him) trails him, 3.2 yd behind at his pace, closing on
+  that spot no faster than he is off it: the placeholder for the events item.
+  Sample against the same calls without it: R1 308 to 218, R3 849 to 783,
+  R11 334 to 314, R8 26 to 23, R12 28 to 24, R5 2820 to 2803; worse: R4 1165
+  to 1344 (trailers within 1.5 yd of him) and R6 4 to 15. Draw median 23 ms,
+  worst warm 68 ms. The hoard play no longer splits into two packs
+  (open.test.ts); its unblocked defenders still trail the carrier, which the
+  events item is for.
 
 - 2026-12-16: milestone 3 done: R7 holds on runs and catches. Three causes,
   none of them the rule:
