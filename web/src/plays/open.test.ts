@@ -58,3 +58,47 @@ describe('the open field', () => {
     expect(choreograph(call)).toEqual(s);
   });
 });
+
+describe('the open field on a run', () => {
+  // A handoff held up and tackled: the line lets its men go 50 ticks after the handoff, as
+  // first drawn.
+  const call = real('2023 handoff tackle');
+  const s = choreograph(call);
+  const open = opening(call, s, SET)!;
+  const end = SET + Math.round(open.end.t * 60);
+  const team = (id: string) =>
+    s.tracks.find((t) => t.actor.id === id)!.actor.kind === 'player'
+      ? (s.tracks.find((t) => t.actor.id === id)!.actor as { team: string }).team
+      : '';
+  const players = s.tracks.filter((t) => t.actor.kind === 'player');
+  const mine = players.filter((p) => team(p.actor.id) === team(open.carrier));
+  const theirs = players.filter((p) => team(p.actor.id) !== team(open.carrier));
+
+  it('keeps the line on its men past their drawn release, while the play is there', () => {
+    const from = open.from + 55;
+    let held = 0;
+    for (const b of mine)
+      for (const d of theirs) {
+        const together = b.poses.slice(from, end).filter((pb, i) => {
+          const pd = d.poses[from + i]!;
+          return (
+            BOUT.has(pb.state) && BOUT.has(pd.state) && Math.hypot(pb.x - pd.x, pb.y - pd.y) < 1.6
+          );
+        }).length;
+        if (together >= 20) held++;
+      }
+    expect(held).toBeGreaterThanOrEqual(2);
+  });
+
+  it('leaves nobody in a blocking pose with nobody to block', () => {
+    for (const b of mine) {
+      let alone = 0;
+      for (let t = open.from + 30; t < end; t++) {
+        const p = b.poses[t]!;
+        const near = theirs.some((d) => Math.hypot(d.poses[t]!.x - p.x, d.poses[t]!.y - p.y) < 2.6);
+        alone = BOUT.has(p.state) && !near ? alone + 1 : 0;
+        expect(alone, `${b.actor.id} at ${t}`).toBeLessThan(30);
+      }
+    }
+  });
+});

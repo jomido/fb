@@ -6,16 +6,23 @@
  *
  * Pinned (kept as first drawn): the man with the ball, the passer, the record's tacklers,
  * anyone a feat names, anyone in a struggle on the line or on the ground, and the men a
- * hold-up draws in (`pins`, from the tick they go). Everyone else, a few ticks after he sees
+ * hold-up draws in (`pins`, from the tick they go). A blocking pose with nobody in reach pins
+ * nobody. A man let go of on the line while a blocker is still on him is not let go: the two
+ * come free together and the bout carries on, held while the play is there (unless the
+ * carrier is going through it: that stays as drawn). Everyone else, a few ticks after he sees
  * who has it, does the first of these that applies:
- *   1. holds his block: an engaged pair moves as one, the stronger build driving, each
- *      facing the other, till the carrier is past them or down;
+ *   1. holds his block: an engaged pair moves as one, the stronger build driving (never back
+ *      into the carrier as he goes by), each facing the other, till the carrier is past them
+ *      or down (a block taken in the open also lets go after its own seeded while);
  *   2. a defender runs to the point on the carrier's way where he can meet him, at his own
  *      pace; one who would get to him first and has nobody on him keeps off (KEEP_OFF);
- *   3. a teammate takes the most dangerous defender he can reach before that man reaches
- *      the carrier, and meets him on his side of the carrier; with nobody to take, he goes
- *      after the nearest defender nobody has, at a jog;
- *   4. once the play is over, he eases to a stop round the ball.
+ *   3. a teammate free before his drawn block goes to his own man; else he takes the most
+ *      dangerous defender he can reach before that man reaches the carrier, and meets him on
+ *      his side of the carrier; with nobody to take, he goes after the nearest defender
+ *      nobody has and nobody is blocking, at a jog, or with nobody at all on ahead of the
+ *      carrier;
+ *   4. once the play is over, he eases to a stop round the ball, walking out to his place
+ *      if he is in among the pile.
  * Teammates and opponents keep apart, but for a blocker and his man. Speeds change no
  * faster than ACCEL.
  */
@@ -24,7 +31,14 @@ import type { Facing } from '../players/body';
 import type { BuildName } from '../players/poses';
 import type { Beat, PlayCall, Point } from './call';
 import { seedOf } from './line';
-import { type ActionStrip, HZ, type OfficialActor, type PlayerActor, type Pose } from './strip';
+import {
+  type ActionStrip,
+  HZ,
+  type OfficialActor,
+  type PlayerActor,
+  type Pose,
+  type Track,
+} from './strip';
 
 /** What the open field borrows from choreo.ts (passed in: choreo draws it). */
 export type OpenKit = {
@@ -61,6 +75,8 @@ const PURSUE = 0.95;
 /** A blocker goes to his man at this share; with nobody to take, he jogs at this one. */
 const BLOCK_PACE = 0.9;
 const JOG = 0.55;
+/** With nobody left to block, he goes on this far ahead of the carrier, yards. */
+const WITH = 5;
 /** A defender who is not the tackler keeps this far from the carrier, yards, unblocked. */
 const KEEP_OFF = 3.2;
 /** ...trailing him at this angle off straight behind, radians, if he would get there this soon. */
@@ -73,6 +89,8 @@ const ENGAGE = 0.35;
 const PAIR_TURN = 0.04;
 /** The stronger side of a pair drives the other this fast, yd/s. */
 const DRIVE = 0.8;
+/** ...but not toward the carrier while he is this near the pair, yards. */
+const CLEAR = 3;
 /** A block lets go once the carrier is this far off the pair, yards, and getting further... */
 const AWAY = 7;
 /** ...or after its own time, seconds, between these (seeded): the man gets off it. */
@@ -89,12 +107,24 @@ const LOOK = 2;
 /** Teammates keep this far apart, opponents (not engaged) this far, yards. */
 const ROOM = 0.9;
 const ROOM_THEM = 1.1;
+/** Passes at most to make room, each tick: a man squeezed between two needs several. */
+const PASSES = 4;
 /** After the play, round the ball at least this far, yards, a step further for every fifth. */
 const RING = 4;
 const RING_STEP = 1.5;
+/** A man still well inside his ring walks out to it at least this fast, yd/s. */
+const WALK_OUT = 2;
 /** The fastest anyone moves, yd/s. */
 const TOP = 10;
 const STRENGTH: Readonly<Record<BuildName, number>> = { heavy: 1, normal: 0.75, light: 0.5 };
+/** A bout on the line carries on in the open if the two are this much past GAP apart, yards. */
+const CARRY_NEAR = 1.2;
+/** ...and the carrier is no nearer than this, yards. */
+const CARRY_CLEAR = 2;
+/** Blocking poses, as drawn on the line. */
+const BOUT: ReadonlySet<string> = new Set(['block', 'passSet', 'drive', 'anchor']);
+/** ...and a blocker losing his, still on his man: either may carry on in the open. */
+const STRUGGLE: ReadonlySet<string> = new Set([...BOUT, 'offBalance']);
 
 /** States a man is kept in as first drawn: a struggle, a hit, the ground. */
 const PINNED: ReadonlySet<string> = new Set([
@@ -167,14 +197,29 @@ export const opening = (
 };
 
 /**
+ * Who comes free when, and which bouts carry on, as worked out the first time a down is
+ * drawn. They read where everyone is as drawn, which a pile changes once men go to it, so a
+ * down drawn again (`pins`) takes them from the first time: the same up to the pile.
+ */
+export type OpenMemo = {
+  loose?: Map<string, number>;
+  carried?: Map<string, string>;
+  /** The first time's spots and tracks. */
+  pos?: Map<string, Point[]>;
+  tracks?: Map<string, Track>;
+};
+
+/**
  * The down `strip` (drawn whole) drawn again from the runner having it, everyone not pinned
  * worked out together. `pins`: men kept as drawn from a tick on (those going to a pile).
+ * `memo`: shared by the drawings of one down (OpenMemo).
  */
 export const openField = (
   call: PlayCall,
   strip: ActionStrip,
   kit: OpenKit,
   pins: ReadonlyMap<string, number> = new Map(),
+  memo: OpenMemo = {},
 ): ActionStrip => {
   const open = opening(call, strip, kit.set);
   if (!open) return strip;
@@ -210,15 +255,68 @@ export const openField = (
   const sees = new Map(
     ids.map((id) => [id, had + REACT + (seedOf(`${call.id}|${id}|sees`) % (REACT_SPREAD + 1))]),
   );
-  /** Free from this tick: once he sees it and is out of what he was doing as drawn. */
-  const loose = new Map(
-    ids.map((id) => {
-      const poses = tracks.get(id)!.poses;
-      let t = sees.get(id)!;
-      while (t < ticks && PINNED.has(poses[t]!.state)) t++;
-      return [id, t];
-    }),
-  );
+  /** In a blocking pose as drawn at `t` with no opponent in reach: blocking nobody. */
+  const alone = (id: string, t: number): boolean => {
+    const p = tracks.get(id)!.poses[t]!;
+    if (!BOUT.has(p.state)) return false;
+    return ids.every((o) => {
+      if (teamOf(o) === teamOf(id)) return true;
+      const q = tracks.get(o)!.poses[t]!;
+      return Math.hypot(p.x - q.x, p.y - q.y) > GAP + CARRY_NEAR;
+    });
+  };
+  /**
+   * Free from this tick: once he sees it and is out of what he was doing as drawn (a blocking
+   * pose with nobody to block holds nobody: as drawn here, and as the open field moves them,
+   * below).
+   */
+  const firstTime = !memo.loose;
+  const loose = memo.loose
+    ? new Map(memo.loose)
+    : new Map(
+        ids.map((id) => {
+          const poses = tracks.get(id)!.poses;
+          let t = sees.get(id)!;
+          while (t < ticks && PINNED.has(poses[t]!.state) && !alone(id, t)) t++;
+          return [id, t];
+        }),
+      );
+  /**
+   * Bouts that carry on: a man let go of as first drawn while a blocker is still on him (his
+   * own, else the nearest in a blocking pose). The blocker is free from the same tick, and the
+   * two go on as a pair. A blocker free before his drawn bout starts still goes to his man.
+   */
+  const carried = new Map<string, string>(memo.carried);
+  const assigned = new Map<string, string>();
+  for (const [b, job] of Object.entries(call.assignments)) {
+    const man = (job.kind === 'block' || job.kind === 'protect') && job.on;
+    if (man && !named.has(b) && !named.has(man) && loose.has(man)) assigned.set(b, man);
+  }
+  const mine = (id: string): boolean => teamOf(id) === teamOf(carrier);
+  const byTick = ids.filter((id) => !mine(id) && !named.has(id) && loose.get(id)! < ticks);
+  byTick.sort((a, b) => loose.get(a)! - loose.get(b)!);
+  for (const man of firstTime ? byTick : []) {
+    const t = loose.get(man)!;
+    const mp = tracks.get(man)!.poses[t - 1]!;
+    // Not one the carrier is going through: that stays as drawn.
+    if (dist([mp.x, mp.y], drawn(carrier, t - 1)) < CARRY_CLEAR) continue;
+    const reach = (b: string): number => {
+      const bp = tracks.get(b)!.poses[t - 1]!;
+      return STRUGGLE.has(bp.state) ? Math.hypot(bp.x - mp.x, bp.y - mp.y) : Infinity;
+    };
+    const near = ids
+      .filter((b) => mine(b) && !named.has(b) && !carried.has(b) && reach(b) <= GAP + CARRY_NEAR)
+      .sort(
+        (a, b) =>
+          (assigned.get(a) === man ? -1 : 0) - (assigned.get(b) === man ? -1 : 0) ||
+          reach(a) - reach(b),
+      );
+    const b = near[0];
+    if (!b) continue;
+    loose.set(b, Math.min(loose.get(b)!, t));
+    carried.set(b, man);
+  }
+  if (firstTime) memo.carried = new Map(carried);
   const pinnedAt = (id: string, t: number): boolean =>
     named.has(id) || t < loose.get(id)! || t >= (pins.get(id) ?? Infinity);
   const free = ids.filter((id) => !named.has(id));
@@ -245,12 +343,15 @@ export const openField = (
   };
 
   // ---- everyone's spot, tick by tick ----
+  // Drawn again for a pile: each man who goes to it is where he was the first time till then.
+  const before = (id: string, t: number): Point =>
+    memo.pos && t < (pins.get(id) ?? -1) ? memo.pos.get(id)![t]! : drawn(id, t);
   const pos = new Map<string, Point[]>();
   const vel = new Map<string, Point>();
   for (const id of ids) {
     pos.set(
       id,
-      Array.from({ length: ticks }, (_, t) => drawn(id, t)),
+      Array.from({ length: ticks }, (_, t) => before(id, t)),
     );
     vel.set(id, [0, 0]);
   }
@@ -272,6 +373,24 @@ export const openField = (
     else list.push({ from: t, to: t + 1, state });
     acts.set(id, list);
   };
+  /**
+   * `b` takes hold of `man` at tick `t`: the two from here on move as one (the pairs, below),
+   * for a seeded while, or (`held`, a bout carried on from the line) while the play is there.
+   */
+  const engage = (b: string, man: string, bp: Point, mp: Point, t: number, held = false): void => {
+    const roll = (seedOf(`${call.id}|${b}|${man}`) % 1000) / 1000;
+    const lean = (roll - 0.5) * 0.4;
+    pairs.set(b, {
+      man,
+      c: scale(add(bp, mp), 0.5),
+      axis: unit(sub(bp, mp)),
+      from: t,
+      until: held ? Infinity : t + Math.round((HOLD[0] + (HOLD[1] - HOLD[0]) * roll) * HZ),
+      drives: Math.sign(STRENGTH[alignOf(b).build] - STRENGTH[alignOf(man).build] + lean),
+    });
+    blockedBy.set(man, b);
+    going.delete(b);
+  };
   /** Defenders trailing the carrier: there first, with nothing to stop them yet. */
   const trails = new Set<string>();
   const meets = new Map<string, { t: number; m: { at: Point; tick: number } }>();
@@ -285,6 +404,13 @@ export const openField = (
     const want = new Map<string, Point>();
     const moving = new Set<string>();
     const c = him(t);
+    // Still posed blocking, with nobody in reach as the open field has them: free now.
+    for (const id of free)
+      if (t >= sees.get(id)! && t < loose.get(id)! && BOUT.has(tracks.get(id)!.poses[t]!.state)) {
+        const p = at(id, t - 1);
+        if (ids.every((o) => mine(o) === mine(id) || dist(p, at(o, t - 1)) > GAP + CARRY_NEAR))
+          loose.set(id, t);
+      }
     const freeNow = free.filter((id) => !pinnedAt(id, t));
     for (const id of freeNow) {
       if (!firstFree.has(id)) {
@@ -295,6 +421,24 @@ export const openField = (
       }
     }
     const isFree = new Set(freeNow);
+    // Free before his drawn bout: he still goes to his own man, if nobody has him.
+    for (const id of freeNow)
+      if (firstFree.get(id) === t && !carried.has(id) && live) {
+        const man = assigned.get(id);
+        if (man && isFree.has(man) && !blockedBy.has(man) && ![...going.values()].includes(man))
+          going.set(id, man);
+      }
+    // A bout on the line carries on, from where the two of them are.
+    for (const [b, man] of carried)
+      if (
+        t === loose.get(man) &&
+        live &&
+        isFree.has(b) &&
+        isFree.has(man) &&
+        !blockedBy.has(man) &&
+        !pairs.has(b)
+      )
+        engage(b, man, at(b, t - 1), at(man, t - 1), t, true);
     // A pair whose man or blocker is pinned again, or the play over, lets go.
     for (const [b, p] of pairs) {
       const away = dist(c, p.c) > AWAY && dist(c, p.c) > dist(him(t - 6), p.c);
@@ -382,8 +526,11 @@ export const openField = (
         // Over: round the ball, easing to a stop.
         const spot = him(endTick);
         const r = ringOf.get(id)!;
-        aim = dist(here, spot) > r ? add(spot, scale(unit(sub(here, spot)), r)) : here;
-        pace = Math.max(0, Math.min(top * JOG, 6 - ((t - endTick) / HZ) * 3));
+        // Still well inside his ring (in among the pile's men), he walks on out to it.
+        const inside = dist(here, spot) < r - 0.5;
+        aim = dist(here, spot) > r || inside ? add(spot, scale(unit(sub(here, spot)), r)) : here;
+        const easing = Math.max(0, Math.min(top * JOG, 6 - ((t - endTick) / HZ) * 3));
+        pace = inside ? Math.max(easing, WALK_OUT) : easing;
       } else if (teamOf(id) !== teamOf(carrier)) {
         const m = danger.get(id)!;
         aim = m.at;
@@ -411,14 +558,20 @@ export const openField = (
           pace = top * BLOCK_PACE;
           look = man;
         } else {
-          // Nobody to take: after the nearest man nobody has, at a jog, never on the carrier.
-          const left = defenders
+          // Nobody to take: after the nearest man nobody has (free or not, but not in a
+          // struggle), at a jog, never on the carrier; with nobody at all, on with the play.
+          const left = ids
             .filter(
               (d) =>
-                !blockedBy.has(d) && !parted.has(`${id}|${d}`) && ![...going.values()].includes(d),
+                !mine(d) &&
+                !blockedBy.has(d) &&
+                !parted.has(`${id}|${d}`) &&
+                ![...going.values()].includes(d) &&
+                (isFree.has(d) || !STRUGGLE.has(tracks.get(d)!.poses[t - 1]!.state)),
             )
             .sort((a, b) => dist(here, at(a, t - 1)) - dist(here, at(b, t - 1)))[0];
-          aim = left ? add(at(left, t - 1), scale(unit(sub(c, at(left, t - 1))), GAP)) : here;
+          const ahead = add(c, scale(unit(sub(him(t + 30), c)), WITH));
+          aim = left ? add(at(left, t - 1), scale(unit(sub(c, at(left, t - 1))), GAP)) : ahead;
           pace = top * JOG;
           if (dist(aim, c) < 2.5) aim = add(c, scale(unit(sub(here, c)), 2.5));
         }
@@ -441,24 +594,8 @@ export const openField = (
       if (look) faces.set(id, (faces.get(id) ?? new Map()).set(t, look));
       // Engaged: close enough to his man, on his way.
       const man = going.get(id);
-      if (man && live && dist(want.get(id)!, at(man, t - 1)) <= GAP + ENGAGE) {
-        const mp = at(man, t - 1);
-        const axis = unit(sub(want.get(id)!, mp));
-        const sb = STRENGTH[alignOf(id).build];
-        const sm = STRENGTH[alignOf(man).build];
-        const roll = (seedOf(`${call.id}|${id}|${man}`) % 1000) / 1000;
-        const lean = (roll - 0.5) * 0.4;
-        pairs.set(id, {
-          man,
-          c: scale(add(want.get(id)!, mp), 0.5),
-          axis,
-          from: t,
-          until: t + Math.round((HOLD[0] + (HOLD[1] - HOLD[0]) * roll) * HZ),
-          drives: Math.sign(sb - sm + lean),
-        });
-        blockedBy.set(man, id);
-        going.delete(id);
-      }
+      if (man && live && dist(want.get(id)!, at(man, t - 1)) <= GAP + ENGAGE)
+        engage(id, man, want.get(id)!, at(man, t - 1), t);
     }
     // ---- the pairs ----
     for (const [b, p] of pairs) {
@@ -471,7 +608,9 @@ export const openField = (
       );
       const axis = unit(rotate(p.axis, Math.max(-PAIR_TURN, Math.min(PAIR_TURN, turn))));
       // The stronger drives: the blocker his man back from the carrier, or the man him on.
-      const c2 = add(p.c, scale(axis, (-p.drives * DRIVE) / HZ));
+      // Never driven back into the carrier as he goes by.
+      const into = p.drives < 0 && dist(c, p.c) < CLEAR;
+      const c2 = into ? p.c : add(p.c, scale(axis, (-p.drives * DRIVE) / HZ));
       p.axis = axis;
       p.c = c2;
       want.set(b, add(c2, scale(axis, GAP / 2)));
@@ -506,12 +645,23 @@ export const openField = (
       const p = pairs.get(a) ?? pairs.get(mate)!;
       p.c = add(p.c, by);
     };
-    for (let pass = 0; pass < 2; pass++)
-      for (const a of moving) {
+    // Who could crowd whom this tick (the passes move nobody far): found once.
+    const near = new Map<string, string[]>();
+    for (const a of moving) {
+      const pa = spot(a);
+      const mate = partner(a);
+      const list = ids.filter((o) => {
+        if (o === a || o === mate) return false;
+        const po = spot(o);
+        return Math.abs(pa[0] - po[0]) < ROOM_THEM + 1 && Math.abs(pa[1] - po[1]) < ROOM_THEM + 1;
+      });
+      if (list.length) near.set(a, list);
+    }
+    for (let pass = 0, pushed = true; pass < PASSES && pushed; pass++) {
+      pushed = false;
+      for (const [a, list] of near) {
         const paired = pairs.has(a) || blockedBy.has(a);
-        const mate = partner(a);
-        for (const o of ids) {
-          if (o === a || mate === o) continue;
+        for (const o of list) {
           const [pa, po] = [spot(a), spot(o)];
           if (Math.abs(pa[0] - po[0]) >= ROOM_THEM || Math.abs(pa[1] - po[1]) >= ROOM_THEM)
             continue;
@@ -527,8 +677,10 @@ export const openField = (
           if (paired) shove(a, scale(u, (room - d) * share));
           else want.set(a, add(pa, scale(u, (room - d) * share)));
           if (share < 1) want.set(o, sub(po, scale(u, (room - d) * share)));
+          pushed = true;
         }
       }
+    }
     for (const id of moving) {
       const here = at(id, t - 1);
       let to = want.get(id)!;
@@ -550,12 +702,15 @@ export const openField = (
     const b = strip.ball[Math.min(t, ticks - 1)];
     return b ? [b.x, b.y] : null;
   };
+  const first = memo.tracks;
   const out = strip.tracks.map((track) => {
     const id = track.actor.id;
+    // Going to a pile: till he came free, as the first time (drawn again, he is not).
+    const was = first && pins.has(id) ? first.get(id)! : track;
     if (track.actor.kind !== 'player' || !firstFree.has(id)) return track;
     const path = pos.get(id)!;
     const t0 = firstFree.get(id)! - 1;
-    const s = track.poses[t0]!;
+    const s = was.poses[t0]!;
     const faced = faces.get(id) ?? new Map<number, string>();
     const plan: OpenPlan = {
       actor: track.actor,
@@ -576,11 +731,16 @@ export const openField = (
     }
     const sim = kit.simulate(plan, ticks);
     const poses = track.poses.map((p, t) => {
-      if (t <= t0) return p;
+      if (t <= t0) return was.poses[t]!;
       const exact = dist([p.x, p.y], path[t]!) < 1e-6;
       return pinnedAt(id, t) && exact ? p : sim[t]!;
     });
     return { ...track, poses } as typeof track;
   });
+  if (!memo.tracks) {
+    memo.loose = new Map(loose);
+    memo.pos = pos;
+    memo.tracks = new Map(out.map((t) => [t.actor.id, t]));
+  }
   return { ...strip, tracks: out };
 };

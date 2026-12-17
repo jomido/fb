@@ -8,6 +8,11 @@ I guess this is multiple escape feats in a row.
 
 # understanding the data model
 
+raw data -> (build: Timeline + PlayCall per down, stored)
+start session -> broadcast one PlayCall at a time
+PlayCall -> (choreograph: ActionStrip)
+ActionStrip -> render
+
 Raw football data from:
 - nflverse (via nflreadpy library)
 - player names and ids are stripped

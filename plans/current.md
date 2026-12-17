@@ -21,20 +21,23 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    runner has it: blocks taken and held, defenders leading the carrier. See
    the first log entry. The first item is not ticked: it has no up-front
    cast (method step 3) and no events (step 5) yet.
-4. **Next: the events item**, starting with what explains an early arrival.
-   Today a defender who would reach the carrier first, with no block on him,
-   *trails* him 3.2 yd behind (`trails` in `open.ts`, the stand-in). That is
-   why the carrier still runs out in front of a crowd on Jon's long screen
-   (`2023 throw catch outOfBounds foul`, lab seed 1, tick 584), and why R4
-   rose (1165 to 1344). Replace trailing with misses, arm tackles and bad
-   angles (`Failure`, the down arrow; new poses drawn as each is built, Jon
-   looks at each in the lab). Then R6 (4 to 15): blockers left with nobody.
+4. **Linemen now hold their man in the open** (second log entry). **Next:
+   the events item, after a question for Jon** (the log entry's last
+   paragraph): too many defenders still arrive early for three failures a
+   down to explain. A defender who would reach the carrier first, with no
+   block on him, still *trails* him 3.2 yd behind (`trails` in `open.ts`,
+   the stand-in). Replace trailing with misses, arm tackles and bad angles
+   (`Failure`, the down arrow; existing poses `diveTackle`, `tackle` then
+   `tackled`, `cut`; Jon looks at each in the lab).
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline with `open.ts`, completion VERSION 68:
-   R1 218, R2 1, R3 783, R4 1344, R5 2803, R6 15, R7 1, R8 23, R9 3821,
-   R10 656, R11 314, R12 24, R13 24, R14 13, R16 35; draw median 23 ms.
-   Draw cost budget: median under 30 ms, worst under 100 ms warm.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 68):
+   R1 222, R2 1, R3 718, R4 1213, R5 1971, R6 38, R7 1, R8 23, R9 3821,
+   R10 652, R11 320, R12 24, R13 24, R14 13, R16 35. Draw cost budget:
+   median under 30 ms, worst under 100 ms warm. Time warm (draw each down
+   once first, then time it): median 24 ms, worst 155 ms. The worst downs
+   are the longest (up to 1,150 ticks) and as slow before this work (193
+   ms), mostly in `crowd.ts` `separate`: over budget, and not new.
 6. Habits that worked: trace one bad down tick by tick (a scratch script
    that imports `scripts/sweep.ts`, then `choreograph`, printing x, y, speed,
    state per man), and break a rule's count down by state and by whether the
@@ -449,7 +452,7 @@ blocking anyone.
       a path for each man; `simulate` in `choreo.ts` still draws them.
       `chain.ts` already works this way (a step for everyone each tick), so
       start from its structure, not its ring
-- [ ] Linemen hold their man while he is there, and let go when he leaves
+- [x] Linemen hold their man while he is there, and let go when he leaves
 - [ ] Receivers on a run block a real man, or go and find one
 - [ ] The first events: a held block, a missed tackle, an arm tackle, a
       lineman losing his feet, a bad angle
@@ -521,6 +524,51 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the line holds in the open. Counting the
+  trailers first: before this, 6+ unblocked early arrivals on 653 of
+  1,107 runs and 432 of 1,105 catches. On runs most came loose 50 ticks
+  after the handoff, 4 yd from him: `resultOf` lets a run's undecided bout
+  go then, while the blocker stands in `block` to the whistle, on nobody.
+  In `open.ts` now:
+  - A blocking pose with no opponent within 2.6 yd pins nobody: he is free
+    (judged as drawn, and tick by tick as the open field moves them).
+  - A man let go of while a blocker (his own, else the nearest in a
+    blocking pose or `offBalance`) is still on him is not let go: both come
+    free that tick and the bout carries on as an open-field pair, held till
+    the carrier is 7 yd past it (no seeded end). Not where the carrier is
+    within 2 yd of it: that bout stays as drawn.
+  - A blocker free before his drawn bout starts goes to his own man.
+  - With nobody free to take, a blocker goes after the nearest defender
+    not in a struggle (free or not), else on 5 yd ahead of the carrier.
+  - A losing pair is never driven back toward a carrier within 3 yd; up
+    to 4 room passes a tick (one squeezed between two pinned men needs
+    them); after the play, a man inside his ring walks out to it (he had
+    aimed where he stood).
+  - A held-up down is drawn twice. The second drawing takes who comes
+    free and which bouts carry on from the first (`OpenMemo`), and a
+    pile-goer's spots and poses before he came free, so both agree up to
+    the pile. `gathering` places standers clear of men still busy nearby.
+  - `open.test.ts`: the line holds past its drawn release; nobody poses
+    blocking with nobody to block (both fail before this).
+  Sample: R5 2,803 to 1,971 (runs 1,103 to 260), R4 1,344 to 1,213, R3 783
+  to 718, R10 656 to 652; worse R6 15 to 38, R11 314 to 320, R1 218 to 222.
+  Every R5 left on runs and catches starts before the ball changes hands
+  (backs and fullbacks blocking air, pass sets before the catch): milestone
+  8. Scrambles (Jon's lab down `2023 tackle`) wait for milestone 5.
+  Trailers on runs 6,130 to 2,481; downs with 6+: runs 653 to 248, catches
+  432 to 416. Draw median 24 ms warm.
+  What is left (question for Jon): run trailers are mostly safeties (1,000)
+  and corners (618) nobody blocks; on catches, corners (1,023), safeties
+  (702) and linebackers (605), already 3 to 4 yd off at the catch with any
+  blocker 6 to 12 yd away. About a third of catch trailers come from
+  behind, faster than a carrier the server keeps at weave pace. Blocks
+  cannot reach them, and R15 allows three failures a down, all different.
+  Options: (a) cast backward: defenders who would be early shade off from
+  the snap (deeper, wider coverage), on the server; (b) chasers from behind
+  who cannot catch him by the record's time run out of steam (a failure
+  with no label, outside R15's count); (c) a carrier who could speed up
+  does, and the server takes the time elsewhere.
 
 - 2026-12-16: milestone 4 started: `web/src/plays/open.ts`, the open field.
   On a run or a catch (no fumble, chain, pick, lateral, scramble or kick),

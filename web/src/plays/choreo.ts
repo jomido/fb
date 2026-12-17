@@ -72,7 +72,7 @@ import {
   type Track,
 } from './strip';
 import { type ChainKit, chainOn } from './chain';
-import { type OpenKit, openField, opening } from './open';
+import { type OpenKit, type OpenMemo, openField, opening } from './open';
 import { separate } from './crowd';
 import { KICK_SPOT, KICKER_BACK, PUNTER_AT, PUNT_SPOT, TEE } from './formations';
 import { featLabel } from './feats';
@@ -273,7 +273,7 @@ type Gather = ReadonlyMap<
  * Who goes to a carrier held up, read from the down as first drawn: the free men near
  * enough, nearest first. A few defenders who can get there before he goes down wrap him up
  * too and go down in the pile; the nearest of each side who can get there before the
- * whistle come round it.
+ * whistle come round it, clear of the tacklers and of men still busy nearby.
  */
 const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
   const out = new Map<string, { wrap: boolean; from: Point; at: Point; arrive: number }>();
@@ -327,6 +327,16 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
       });
   }
   taken.push({ a: Math.atan2(-0.6, -1), r: 0 }); // the carrier's own way in, roughly
+  // Men not coming (busy as it goes: a block, the ground) where they are as he goes down.
+  for (const t of strip.tracks) {
+    const id = t.actor.id;
+    if (t.actor.kind !== 'player' || id === carrier || end.by.includes(id)) continue;
+    const [p, q] = [t.poses[go], t.poses[down]];
+    if (!p || !q || !NOT_FREE.has(p.state)) continue;
+    const r = Math.hypot(q.x - spot[0], q.y - spot[1]);
+    if (r < RING_NEAR + 2 * RING_STEP + 1)
+      taken.push({ a: Math.atan2(q.y - spot[1], q.x - spot[0]), r });
+  }
   const spread = (way: Point, r: number): Point | null => {
     const base = Math.atan2(way[1], way[0]);
     const apart = (a: number) =>
@@ -904,8 +914,9 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const wrong = problems(call);
   if (wrong.length > 0) throw new Error(`${call.id}: ${wrong.join('; ')}`);
   const kit: OpenKit = { set: SET, simulate: simulate as OpenKit['simulate'], speedOf };
+  const memo: OpenMemo = {};
   const opens = (strip: ActionStrip, pins?: ReadonlyMap<string, number>): ActionStrip =>
-    openField(call, strip, kit, pins);
+    openField(call, strip, kit, pins, memo);
   const first = opens(drawDown(call, new Map()));
   // A carrier held up draws the rest to him: drawn again, those who go sent there.
   const gather = gathering(call, first);
