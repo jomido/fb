@@ -854,12 +854,12 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
 
 
 def test_a_carrier_in_the_open_with_time_to_spare_stumbles_before_he_weaves() -> None:
-    # A long catch, tackled ten yards on in a slow record, with nobody near: he stumbles
-    # (a failure, keeping his feet) somewhere in the middle of his run, before the hit.
+    # A long catch, tackled ten yards on in a slow record by a linebacker, far off even cast
+    # on the throw: he stumbles (a failure, keeping his feet) in the middle of his run.
     deep = partial(
         beat("throw", t=2.0, who=["z"], at=Spot(x=30, lane="left")),
         beat("catch", who=["z"]),
-        beat("tackle", who=["cb1"], at=Spot(x=40, lane="left")),
+        beat("tackle", who=["mlb"], at=Spot(x=40, lane="left")),
         players=ALL_22, dropback=True, length=12.0,
     )  # fmt: skip
     call = done(deep)
@@ -901,7 +901,9 @@ def quick_catch(tackler: str, length: float, lane: Lane = "left", **look: Any) -
 def test_a_named_tackler_is_brought_near_enough_to_make_the_records_time(seed: str) -> None:
     out = complete(quick_catch("fs", 3.4, coverage="cover 3", man=False), Styles(), seed)
     assert out.notes == []
-    assert "beats.tackle.t" in out.call.facts
+    # The record's time is the tackle's, or (cast on the throw, he meets him early and holds
+    # him up) the whistle's.
+    assert {"beats.tackle.t", "beats.tackle.whistle"} & set(out.call.facts)
     assert length(out.call) == pytest.approx(3.4, abs=0.02)
     slot = next(b for b in out.call.beats if isinstance(b, Tackle)).by[0]
     job = out.call.assignments[slot]

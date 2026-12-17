@@ -631,6 +631,10 @@ const PILE_UP = 75;
 const TACKLER_UP = 15;
 /** On a throw, this many defenders break on the ball; the rest drift at DRIFT of top speed. */
 const ON_THE_BALL = 3;
+/** The record's tackler in a zone, cast on a catch, is this far short of meeting him, yards, */
+const CAST_OFF = 3;
+/** this many ticks before he does. */
+const CAST_LEAD = 24;
 const DRIFT = 0.45;
 /** Yards a back keeps off the passer's spot, working open or breaking across to a catch. */
 const BACK_CLEAR = 1.5;
@@ -2490,11 +2494,15 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
           : sack && a.slot === sack.by
             ? tickOf(sack.t)
             : react;
-      // His assignment lasts until the ball is thrown; then he breaks on it.
-      // (The tackler and whoever has the target in man keep to it: they are already there.)
+      // His assignment lasts until the ball is thrown; then he breaks on it. The record's
+      // tackler in a zone is cast instead: from the throw he goes to meet the catch
+      // (complete.py times him so). Whoever has the target in man keeps to him: he is there.
       const onTarget = job.kind === 'man' && job.on === pass?.to;
+      const casts = tackler >= 0 && job.kind === 'zone' && !!pass && !picked;
       const thrown =
-        pass && release !== null && !running && tackler < 0 && !onTarget ? release + 6 : null;
+        pass && release !== null && !running && (tackler < 0 || casts) && !onTarget
+          ? release + 6
+          : null;
       const jobEnd = thrown !== null && thrown < upTo ? thrown : upTo;
       if (sack && a.slot === sack.by && !blocker) {
         // An unblocked sacker: round the edge, to the QB on the sack's tick.
@@ -2762,7 +2770,17 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
         plan.legs.push({ end: jobEnd, face: 'W' });
       }
 
-      if (jobEnd < upTo && pass) {
+      if (casts && end?.kind === 'tackle' && endTick !== null) {
+        // Cast: from the throw, to CAST_OFF short of where he meets the catch, there a beat
+        // before he does; he comes the rest of the way at him.
+        const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
+        const there = Math.max(jobEnd + 1, met - CAST_LEAD);
+        plan.legs.push({
+          end: there,
+          to: add(end.at, scale(unit(sub(a.at, end.at)), CAST_OFF)),
+          face: 'travel',
+        });
+      } else if (jobEnd < upTo && pass) {
         // The ball is thrown: the few meant to be nearest it break on it flat out; the rest
         // drift toward it, eyes on it.
         const breaks = onTheBall.has(a.slot);

@@ -199,6 +199,7 @@ HZ = 60
 WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50, "dead": 10}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
 STEPS = [i / 10 for i in range(11)]  # how far along a job is bent toward the spot, in turn
+BREAK_AFTER = 0.1  # seconds after the throw the record's tackler in a zone breaks on it
 STUMBLE_MIN, STUMBLE_MAX = 0.5, 1.0  # seconds a carrier with time to spare stumbles...
 STUMBLE_PACE = 2.0  # ...going on this many yards a second meanwhile (choreo.ts STUMBLE_PACE)...
 STUMBLE_RUN = 5.0  # ...on a run to a tackle this long at least...
@@ -1241,11 +1242,21 @@ def complete(
             )
             return max(reach(s, at, CLOSE), from_job) + shed + 0.25
 
+        thrown = next((b for b in beats if isinstance(b, Throw) and b.to == carrier), None)
+
         def ready(s: str) -> float:
             job = jobs.get(s)
             # A man defender on the carrier shadows him to where he takes the ball.
             on_him = isinstance(job, Man) and job.on == carrier
-            return ready_from(s, start if on_him else posted(s))
+            post = start if on_him else posted(s)
+            plain = ready_from(s, post)
+            if s in known and thrown is not None and isinstance(job, Zone):
+                # The record's tackler in a zone is cast on the throw (choreo.ts): he can be
+                # there by the time he runs from his spot by way of the catch.
+                run_ = dist(post, start) + dist(start, at)
+                broke = thrown.t + BREAK_AFTER + run_ / (speed_of[s] * CLOSE)
+                return min(plain, max(reach(s, at, CLOSE), broke) + 0.25)
+            return plain
 
         by = known or (
             sorted(defenders, key=ready)[: 1 if x < 8 else 2] if kind_ == "tackle" else []
@@ -1318,7 +1329,10 @@ def complete(
         natural_t = start_t + run / (speed_of[carrier] * CARRY)
         open_lane = all(ready(s) > natural_t + STUMBLE_LATE for s in defenders)
         plain = woven(t)
-        if chaser and runs_down(chaser, t, plain):
+        # The record's tackler in a zone breaking on the throw meets him and holds him up: the
+        # time to spare is the hit and the pile (and a stumble), not a chase-down's run.
+        cast = chaser is not None and thrown is not None and isinstance(jobs.get(chaser), Zone)
+        if chaser and not (holds and cast) and runs_down(chaser, t, plain):
             # Run down: the time goes into the run, for him to be caught.
             via = plain
             dives = rng.random() < SHOESTRING

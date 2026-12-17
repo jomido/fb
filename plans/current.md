@@ -31,16 +31,15 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    behind (`trails` in `open.ts`, the stand-in). Replace trailing with
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
-   the lab). All three are in. R17 is in and counted. The stumble is in
-   (second log entry), and the down arrow (first). **Next: the cast on
-   the client** (milestone 4, `open.ts`): Jon's example still weaves before
-   its stumble because CB1 is 15 yd back; then the juggled catch, then
-   more blocks.
+   the lab). All three are in. R17 is in and counted. The stumble, the
+   down arrow and the cast on catches are in (log). **Next: the juggled
+   catch** (`juggle` in `failures`), then more blocks for downs with many
+   early arrivals, then `shade` and `bring` to the client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 71):
-   R1 258, R2 1, R3 692, R4 1033, R5 1973, R6 45, R7 1, R8 23, R9 3821,
-   R10 654, R11 334, R12 24, R13 24, R14 12, R15 0, R16 34, R17 97.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 72):
+   R1 258, R2 1, R3 632, R4 1029, R5 1973, R6 44, R7 1, R8 23, R9 3821,
+   R10 594, R11 330, R12 24, R13 24, R14 11, R15 0, R16 34, R17 81.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -499,10 +498,10 @@ blocking anyone.
 - [x] `failures` on the PlayCall beside `feats` (`call.py`, `call.ts`):
       the server's failures; the chain's `Stumble` moved there (Jon,
       2026-12-17). `stumble` is in; `juggle` is not yet
-- [ ] The cast on the client (`open.ts`): the record's tackler takes a
-      route before the ball changes hands that puts him behind or beside
-      the carrier, out of reach, to meet him at the contact time. The
-      server keeps the contact time (the server's try: log)
+- [x] The cast on the client (`choreo.ts`, on catches): the record's
+      tackler in a zone takes a route from the throw that meets the
+      carrier at the contact time. The server keeps only a bound (log).
+      Runs and other jobs not yet
 - [ ] `shade` and `bring`'s choice of route move to the client with it;
       the server keeps only a bound that the time can be made
 - [ ] R3 to R6, R8 to R10, R14, R15 and R17 hold on runs and catches
@@ -568,6 +567,22 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the cast on catches. Client (`choreo.ts`): the
+  record's tackler in a zone, on a completed throw, no longer holds his
+  zone to the catch; from the throw (release + 6) he runs a timed leg to
+  CAST_OFF (3 yd) short of where he meets the carrier, there CAST_LEAD
+  (24) ticks before contact, then `chaseThenHit`. A first try (breaking
+  flat out to 3 yd off the catch, then to the tackle spot) arrived early
+  and ran beside or ahead of the carrier: R10 +63, then +88. Timed, he
+  arrives on time. Server (`complete.finish` `ready`): that man can be
+  there by the throw plus BREAK_AFTER plus his run from his spot by way
+  of the catch; and with a hold-up he meets him (contact plus pile)
+  instead of a chase-down. On Jon's example CB1 meets TE2 at 7.13 s and
+  holds him up: no weave, no stumble. Stumbles on catches 27 to 16 (a
+  cast man closes the lane). Every rule at or below the last baseline:
+  R3 692 to 632, R10 654 to 594, R17 97 to 81 (all: Start here).
+  VERSION 72.
 
 - 2026-12-17: milestone 4, the down arrow (Jon). A called failure drops an
   11 px arrow (`feats.ts` ARROW, `sky` 2 to 4, ink outline) into the
