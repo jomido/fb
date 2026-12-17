@@ -478,19 +478,25 @@ class Reach(BaseModel):
     t: float
 
 
+Feat = Annotated[
+    Burst | Knockdown | Evasion | Moment | LeadBlock | Reach,
+    Field(discriminator="kind"),
+]
+
+
 class Stumble(BaseModel):
-    """A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and
-    goes down untouched, and the ball comes out (a chain's tackle by nobody)."""
+    """A failure: the carrier `by` stumbles at `t`. With an `end` he keeps his feet, off
+    balance and slowed (STUMBLE_PACE) until then, and a chaser closes; with none he goes down
+    untouched (a chain's tackle by nobody)."""
 
     kind: Literal["stumble"] = "stumble"
     by: str
     t: float
+    end: float | None = None
 
 
-Feat = Annotated[
-    Burst | Knockdown | Evasion | Moment | LeadBlock | Reach | Stumble,
-    Field(discriminator="kind"),
-]
+# The opposite of a feat: one that decided the down is called out, the rest happen unlabelled.
+Failure = Stumble
 
 
 class Situation(BaseModel):
@@ -532,7 +538,8 @@ class PlayCall(BaseModel):
     assignments: dict[str, Assignment]
     beats: list[Beat]
     facts: list[str]
-    feats: list[Feat] = []  # feats of heroism (and failures): how men move between beats
+    feats: list[Feat] = []  # feats of heroism: how men move between beats
+    failures: list[Failure] = []  # and their opposite
     # The down goes on after its end (call.ts `chain`): fumbles, laterals, hits and its end.
     chain: list[Beat] = []
     likely: list[Likely] = []  # events the two calls make likely (the client picks among them)

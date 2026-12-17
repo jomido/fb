@@ -853,6 +853,37 @@ def test_a_carrier_with_time_to_spare_weaves_and_never_crawls() -> None:
     assert all(abs(y + call.situation.hash) < 26.7 for _, y in tackle.via)
 
 
+def test_a_carrier_in_the_open_with_time_to_spare_stumbles_before_he_weaves() -> None:
+    # A long catch, tackled ten yards on in a slow record, with nobody near: he stumbles
+    # (a failure, keeping his feet) somewhere in the middle of his run, before the hit.
+    deep = partial(
+        beat("throw", t=2.0, who=["z"], at=Spot(x=30, lane="left")),
+        beat("catch", who=["z"]),
+        beat("tackle", who=["cb1"], at=Spot(x=40, lane="left")),
+        players=ALL_22, dropback=True, length=12.0,
+    )  # fmt: skip
+    call = done(deep)
+    tackle = next(b for b in call.beats if isinstance(b, Tackle))
+    (trip,) = call.failures
+    assert trip.kind == "stumble" and trip.by == tackle_carrier(call)
+    assert trip.end is not None and 0.5 <= trip.end - trip.t <= 1.0 + 1e-6
+    assert trip.end < (tackle.contact if tackle.contact is not None else tackle.t)
+    # In traffic (a run tackled six yards on by a linebacker) the time is a weave, not a fall.
+    slow = partial(
+        beat("handoff", who=["rb"]),
+        beat("tackle", who=["mlb"], at=Spot(x=6, lane="middle")),
+        players=ALL_22, dropback=False, length=9.0,
+    )  # fmt: skip
+    assert done(slow).failures == []
+
+
+def tackle_carrier(call: PlayCall) -> str:
+    """Who has it when the down's tackle comes: the catch's target, else the handoff's."""
+    throw = next((b for b in call.beats if isinstance(b, Throw)), None)
+    hand = next((b for b in call.beats if isinstance(b, Handoff)), None)
+    return throw.to if throw else hand.to if hand else ""
+
+
 # Meeting the record's time ---------------------------------------------------------------
 
 
@@ -1265,7 +1296,7 @@ def test_a_chain_runs_on_from_the_hit_each_beat_timed_after_the_last() -> None:
     assert isinstance(loose, Fumble) and loose.by == slot["rb"] and loose.t > hit.t
     assert isinstance(stumble, Tackle) and stumble.by == [] and stumble.t > loose.t
     assert stumble.at[0] == pytest.approx(16)
-    assert any(f.kind == "stumble" and f.by == slot["rb"] for f in call.feats)
+    assert any(f.kind == "stumble" and f.by == slot["rb"] and f.end is None for f in call.failures)
     assert isinstance(again, Fumble) and again.by == slot["ss"] and again.t > stumble.t
     assert isinstance(scored, Touchdown) and scored.at[0] < -35  # back past the offense's goal
     assert length(call) == pytest.approx((round(scored.t * 60) + 45 - 45 + 6) / 60, abs=1 / 60)

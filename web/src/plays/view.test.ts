@@ -112,6 +112,24 @@ describe('draw order overhead', () => {
   });
 });
 
+describe('the camera', () => {
+  // Fitting the players in or not is no switch: as they spread past what fits, it eases on
+  // without a swing (it moved up to 19 px a tick when it was).
+  it('never swings, away from kicks', () => {
+    const KICKS = ['punt', 'kickoff', 'attempt', 'onside'];
+    for (const c of EXAMPLES.filter((e) => !e.beats.some((b) => KICKS.includes(b.kind)))) {
+      const v = view(c.id, false);
+      let [last, most] = [v.screenAt(16, 0, 0, 0), 0];
+      for (let t = 1; t < v.strip.ticks; t++) {
+        const p = v.screenAt(16, t, 0, 0);
+        most = Math.max(most, Math.abs(p[0] - last[0]), Math.abs(p[1] - last[1]));
+        last = p;
+      }
+      expect(most, c.id).toBeLessThanOrEqual(8);
+    }
+  });
+});
+
 describe('the camera on a kick', () => {
   it('goes with the ball to the posts, leaving the players behind', () => {
     const v = view('kick-good', false);

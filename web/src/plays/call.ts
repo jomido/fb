@@ -349,12 +349,6 @@ export type Moment = {
 };
 
 /**
- * A failure, called out over the man like a feat: the carrier `by` stumbles at `t` (seconds)
- * and goes down untouched, and the ball comes out (a chain's tackle by nobody).
- */
-export type Stumble = { readonly kind: 'stumble'; readonly by: string; readonly t: number };
-
-/**
  * A feat: the carrier `by` is met at the goal line by `on` at `t` (seconds, the touchdown)
  * and stretches the ball over as he is taken down. A fill: no record names one.
  */
@@ -365,7 +359,22 @@ export type Reach = {
   readonly t: number;
 };
 
-export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock | Reach | Stumble;
+export type Feat = Burst | Knockdown | Evasion | Moment | LeadBlock | Reach;
+
+/**
+ * A failure: the carrier `by` stumbles at `t` (seconds). With an `end` he keeps his feet, off
+ * balance and slowed (choreo.ts STUMBLE_PACE) until then, and a chaser closes; with none he
+ * goes down untouched (a chain's tackle by nobody).
+ */
+export type Stumble = {
+  readonly kind: 'stumble';
+  readonly by: string;
+  readonly t: number;
+  readonly end?: number | null;
+};
+
+/** The opposite of a feat: one that decided the down is called out, the rest happen unlabelled. */
+export type Failure = Stumble;
 
 /** Optional fields may be null: the server sends None as null (`net/schema.ts`, `wire.test.ts`). */
 export type PlayCall = {
@@ -399,6 +408,7 @@ export type PlayCall = {
   /** Paths into this call that are facts from the record; everything else was filled. */
   readonly facts: readonly string[];
   readonly feats?: readonly Feat[] | null;
+  readonly failures?: readonly Failure[] | null;
   /** Events the two calls make likely (the choreographer picks among them where they fit). */
   readonly likely?: readonly Likely[] | null;
   /**

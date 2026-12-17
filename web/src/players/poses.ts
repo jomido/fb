@@ -1012,6 +1012,90 @@ const SECOND = {
       },
     ],
   },
+  stumble: {
+    title: 'stumble with the ball, keeping his feet',
+    loop: false,
+    frames: (b) => {
+      // The ball stays tucked; the free arm does the work. His toe catches and he lurches;
+      // pitched forward, his hand goes down to the turf; two short stagger steps still pitched
+      // forward, the hand reaching ahead to catch himself; then he gathers into his stride.
+      const ball = tucked(b);
+      return [
+        {
+          figure: {
+            lean: 3,
+            head: [6, 0.5],
+            ...ball,
+            left: { elbow: [3, -(b.pad + 1)], hand: [6, -(b.pad + 1.5)] },
+            feet: [
+              [-7, 2.6],
+              [1.5, -2.6],
+            ],
+            height: 27,
+          },
+          ticks: 6,
+        },
+        {
+          figure: {
+            lean: 4,
+            back: -2,
+            head: [7.5, -1],
+            ...ball,
+            left: { elbow: [5, -b.pad], hand: [8.5, -4], high: true },
+            feet: [
+              [-5, 3],
+              [3, -3],
+            ],
+            height: 22,
+          },
+          ticks: 10,
+        },
+        {
+          figure: {
+            lean: 3,
+            head: [6, 1],
+            ...ball,
+            left: { elbow: [3, -(b.pad + 1.5)], hand: [6.5, -(b.pad + 2)] },
+            feet: [
+              [4, 3],
+              [-4, -3],
+            ],
+            height: 24,
+          },
+          ticks: 8,
+        },
+        {
+          figure: {
+            lean: 3,
+            head: [6, -0.5],
+            ...ball,
+            left: { elbow: [2.5, -(b.pad + 1.5)], hand: [5.5, -(b.pad + 2.5)] },
+            feet: [
+              [-3, 3.5],
+              [4, -3.5],
+            ],
+            height: 25,
+          },
+          ticks: 8,
+        },
+        {
+          figure: {
+            lean: 2,
+            head: [4.5, 1],
+            ...ball,
+            left: { elbow: [0, -(b.pad + 1.5)], hand: [1.5, -out(b, 4)] },
+            feet: [
+              [3.5, 3],
+              [-2.5, -3.2],
+            ],
+            height: 27,
+          },
+          ticks: 8,
+        },
+        { figure: { ...carryFigure(b, 0), lean: 1.5, head: [3.5, 0] }, ticks: 20 },
+      ];
+    },
+  },
   cut: {
     title: 'cut (to the right)',
     loop: false,

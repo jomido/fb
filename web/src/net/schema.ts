@@ -1178,10 +1178,15 @@ export interface components {
             /** Facts */
             facts: string[];
             /**
+             * Failures
+             * @default []
+             */
+            failures: components["schemas"]["Stumble"][];
+            /**
              * Feats
              * @default []
              */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Reach"] | components["schemas"]["Stumble"])[];
+            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Reach"])[];
             /** Id */
             id: string;
             /**
@@ -1626,15 +1631,22 @@ export interface components {
         };
         /**
          * Stumble
-         * @description A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and
-         *     goes down untouched, and the ball comes out (a chain's tackle by nobody).
+         * @description A failure: the carrier `by` stumbles at `t`. With an `end` he keeps his feet, off
+         *     balance and slowed (STUMBLE_PACE) until then, and a chaser closes; with none he goes down
+         *     untouched (a chain's tackle by nobody).
          */
         Stumble: {
             /** By */
             by: string;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * End
+             * @default null
+             */
+            end: number | null;
+            /**
+             * Kind
+             * @default stumble
+             * @constant
              */
             kind: "stumble";
             /** T */

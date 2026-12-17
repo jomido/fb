@@ -44,7 +44,8 @@ export type RuleId =
   | 'R13'
   | 'R14'
   | 'R15'
-  | 'R16';
+  | 'R16'
+  | 'R17';
 
 /** One rule broken by `who` (a slot; a side for a rule about a whole unit) over ticks `from` to `to`. */
 export type Broken = {
@@ -72,6 +73,7 @@ export const RULES: Readonly<Record<RuleId, string>> = {
   R14: 'every fall has a cause',
   R15: 'not too much',
   R16: 'both sides play their call',
+  R17: 'a carrier heads for the goal',
 };
 
 export const RULE_IDS = Object.keys(RULES) as RuleId[];
@@ -140,6 +142,15 @@ const END_ZONE = 10;
 const MAN_FAR = 5;
 const MAN_SLACK = 1;
 const MAN_TICKS = 30;
+/**
+ * R17: astray is moving at least ASTRAY_PACE, yd/s, with his pace toward the goal under
+ * ASTRAY_SHARE of it (over 45 degrees off, or back), for ASTRAY_TICKS.
+ */
+const ASTRAY_PACE = 1;
+const ASTRAY_SHARE = Math.SQRT1_2;
+const ASTRAY_TICKS = 30;
+/** R17: a defender reaches him when this close, yards. */
+const CUT_OFF = 1;
 
 // ---- poses ------------------------------------------------------------------------
 
@@ -149,9 +160,11 @@ const FALL = set('tackled', 'down', 'getUp', 'diveTackle', 'diveCatch', 'diveBat
 /** The struggle: a blocking pose, either side's. */
 const BOUT = set('block', 'passSet', 'drive', 'anchor', 'rushMove', 'grab');
 /** A hit or a move under way. */
-const EVENT = set('tackle', 'heldUp', 'offBalance', 'shed', 'stiffArm', 'hurdle');
+const EVENT = set('tackle', 'heldUp', 'offBalance', 'stumble', 'shed', 'stiffArm', 'hurdle');
 /** A carrier in these is running (or should be): R7 judges him only then. */
 const CARRYING = set('carry', 'run', 'idle', 'walk', 'cut', 'backpedal', 'shuffle');
+/** R17 judges him in these: running, or still making the catch on the move. */
+const HEADING = set(...CARRYING, 'catch');
 /** Dives: a fall of his own making. */
 const DIVE = set('diveTackle', 'diveCatch', 'diveBat', 'diveOver');
 
@@ -675,17 +688,9 @@ export const r14: Rule = rule((v) =>
 export const failuresOf = (
   strip: ActionStrip,
 ): { kind: string; by: string; from: number; called: boolean }[] =>
-  [
-    ...strip.feats
-      .filter((f) => f.kind === 'stumble')
-      .map((f) => ({ kind: f.kind as string, by: f.by, from: f.from, called: true })),
-    ...strip.failures.map((f) => ({
-      kind: f.kind as string,
-      by: f.by,
-      from: f.from,
-      called: f.called,
-    })),
-  ].sort((a, b) => a.from - b.from);
+  strip.failures
+    .map((f) => ({ kind: f.kind as string, by: f.by, from: f.from, called: f.called }))
+    .sort((a, b) => a.from - b.from);
 
 /**
  * R15: a few failures on a down at most, fewer called out, never the same one twice (up to
@@ -777,6 +782,46 @@ export const r16: Rule = rule((v) => {
   return out;
 });
 
+/** Where the goal line he runs for is, x: the offense's at 100 from its own, the defense's at 0. */
+const goalOf = (v: View, c: Man): number =>
+  c.team === 'offense' ? 100 - v.call.situation.yardline : -v.call.situation.yardline;
+
+/**
+ * Whether a carrier running straight for the goal line at his top speed would cross it
+ * before any defender on his feet, at his, could come within CUT_OFF of him on the way.
+ */
+const clearToGoal = (v: View, c: Man, t: number): boolean => {
+  const p = at(c, t);
+  const goal = goalOf(v, c);
+  const room = (goal - p.x) * way(c);
+  if (room <= 0) return false;
+  const them = opponents(v, c).filter((o) => onFeet(o, t));
+  for (let s = 0; ; s = Math.min(room, s + 1)) {
+    const x = p.x + s * way(c);
+    const his = s / c.top;
+    for (const o of them) {
+      const q = at(o, t);
+      if (Math.max(0, Math.hypot(q.x - x, q.y - p.y) - CUT_OFF) / o.top <= his) return false;
+    }
+    if (s >= room) return true;
+  }
+};
+
+/** R17: a carrier with a clear way to the goal goes for it, not across or back. */
+export const r17: Rule = rule((v) => {
+  const waiting = waitAtHole(v);
+  return stretches('R17', '', v.snap, v.whistle, ASTRAY_TICKS, (t) => {
+    const c = v.carrier[t];
+    if (!c || c !== v.carrier[t - SMOOTH] || !HEADING.has(at(c, t).state) || inEvent(c, t))
+      return false;
+    if (waiting && c.id === waiting.id && t >= waiting.from && t <= waiting.to) return false;
+    const [vx, vy] = velocity(c, t);
+    const pace = Math.hypot(vx, vy);
+    if (pace < ASTRAY_PACE || vx * way(c) >= ASTRAY_SHARE * pace) return false;
+    return clearToGoal(v, c, t);
+  }).map((b) => ({ ...b, who: v.carrier[b.from]!.id }));
+});
+
 export const CHECKS: Readonly<Record<RuleId, Rule>> = {
   R1: r1,
   R2: r2,
@@ -794,6 +839,7 @@ export const CHECKS: Readonly<Record<RuleId, Rule>> = {
   R14: r14,
   R15: r15,
   R16: r16,
+  R17: r17,
 };
 
 /** Every rule a strip breaks, in rule order. */

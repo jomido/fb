@@ -7,16 +7,17 @@
  *   (players/markers.ts), players drawn whole at 16. Each level is its own
  *   field and camera; the field of a level is drawn once and shared by every
  *   down.
- * - **Camera:** on the ball (the QB until he lets it go), moved off it only
- *   as far as takes every player in, and only when they all fit; eased;
- *   inside the field.
+ * - **Camera:** on the ball (the QB until he lets it go), moved off it toward
+ *   taking every player in, never so far the ball leaves the middle of the
+ *   frame; eased; inside the field.
  * - **Pointers:** a player out of sight is a pointer on the frame's edge in
  *   his jersey (ui/offscreen.ts).
  * - **Possession:** whoever has the ball is circled by it, under everyone,
  *   and wears a gold halo just under his drawing; the halo is returned so a
  *   shell can glow it (players/possession.ts).
  * - **Feats:** a man bursting trails wind lines; when a feat ends, a star
- *   pops up over him with its name, on top of everything (plays/feats.ts).
+ *   pops up over him with its name, on top of everything; a failure that
+ *   decided the down drops a down arrow there instead (plays/feats.ts).
  * - **Flags:** a flag in flight trails a streak at every level, is a small
  *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
  * - **Marks:** a shell may outline men in a colour (two pixels round their drawing, over the
@@ -64,7 +65,17 @@ import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pinned, pointers } from '../ui/offscreen';
 import type { PlayCall } from './call';
 import { choreograph } from './choreo';
-import { STARS, WIND_AFTER, labelPixmap, starAt, windPixmap, windTicks } from './feats';
+import {
+  ARROW,
+  FAILURE_INK,
+  STARS,
+  WIND_AFTER,
+  arrowAt,
+  labelPixmap,
+  starAt,
+  windPixmap,
+  windTicks,
+} from './feats';
 import { flagMarker, streakPixmap, streakPoints, thrower } from './flag';
 import { type ActionStrip, sample } from './strip';
 
@@ -114,6 +125,8 @@ const HEIGHT_PX = 16;
 const FIT_MARGIN = 16;
 /** How fast the camera closes on where it wants to be, per tick. */
 const EASE = 0.06;
+/** The ball is never nearer an edge of the frame than this share of it. */
+const BALL_KEEP = 0.25;
 
 const grounds = new Map<Zoom, Pixmap>();
 /** A level's field, drawn once. */
@@ -139,9 +152,10 @@ const KICKED: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The camera's top left on the field, per tick: on the ball, moved off it only as far as
- * takes every player in, and only when they all fit. So the play is centred where it
- * happens, and nobody is cut off who need not be. Once the ball is kicked it is on the
+ * The camera's top left on the field, per tick: on the ball, moved off it toward taking
+ * every player in (all of them when they fit, else as many as keeps one end of the play
+ * in), never so far the ball leaves the middle of the frame. So the play is centred where
+ * it happens, nobody is cut off who need not be, and the camera never jumps. Once the ball is kicked it is on the
  * ball alone, to the end (the posts, the officials' signal). Eased; inside the field (a
  * field smaller than the frame sits in its middle).
  */
@@ -153,10 +167,16 @@ export const cameraPath = (
   height: number,
 ): [number, number][] => {
   const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-  /** The top left along one axis: centred on `ball`, shifted to fit `lo..hi` if it can. */
+  /**
+   * The top left along one axis: centred on `ball`, shifted toward taking in `lo..hi`: all
+   * of it if it fits, else as near the ball as keeps one end of it in. The two meet where
+   * it just fits, so the camera never jumps as the players spread and close. The ball stays
+   * in the middle of the frame (BALL_KEEP from each edge) either way.
+   */
   const axis = (ball: number, lo: number, hi: number, size: number): number => {
-    const [least, most] = [hi + FIT_MARGIN - size, lo - FIT_MARGIN];
-    return least <= most ? clamp(ball - size / 2, least, most) : ball - size / 2;
+    const [a, b] = [hi + FIT_MARGIN - size, lo - FIT_MARGIN];
+    const fit = clamp(ball - size / 2, Math.min(a, b), Math.max(a, b));
+    return clamp(fit, ball - size * (1 - BALL_KEEP), ball - size * BALL_KEEP);
   };
   const players = strip.tracks.filter((t) => t.actor.kind === 'player');
   const out: [number, number][] = [];
@@ -251,12 +271,14 @@ const flagLit = (zoom: number): Placed['lit'] & { anchor: number } => {
 };
 const pointerLits = new Map<string, Placed['lit']>();
 const starLits = STARS.map((pixmap) => ({ pixmap, shadow: [] }));
+const arrowLit = { pixmap: ARROW, shadow: [] };
 const labelLits = new Map<string, Placed['lit']>();
-const labelLit = (text: string): Placed['lit'] => {
-  let lit = labelLits.get(text);
+const labelLit = (text: string, failure = false): Placed['lit'] => {
+  const key = `${failure}|${text}`;
+  let lit = labelLits.get(key);
   if (!lit) {
-    lit = { pixmap: labelPixmap(text), shadow: [] };
-    labelLits.set(text, lit);
+    lit = { pixmap: failure ? labelPixmap(text, FAILURE_INK) : labelPixmap(text), shadow: [] };
+    labelLits.set(key, lit);
   }
   return lit;
 };
@@ -420,20 +442,36 @@ export const createDownView = (o: DownViewOptions): DownView => {
     return out;
   };
 
-  /** The star and name over whoever has just made a feat (plays/feats.ts), on top. */
+  /**
+   * The star and name over whoever has just made a feat, and the down arrow and name over
+   * whoever has made a failure that decided the down (plays/feats.ts), on top.
+   */
   const starsAt = (now: Now, zoom: Zoom, toPx: Level['toPx'], gx: number, gy: number) => {
     const out: Placed[] = [];
-    for (const f of strip.feats) {
-      const star = starAt(f.to, now.tick);
-      const man = star && now.actors.find(({ track }) => track.actor.id === f.by);
-      if (!star || !man) continue;
+    // Each mark: who, its drawing, how far its foot is over him, and whether its name shows.
+    const marks = [
+      ...strip.feats.flatMap((f) => {
+        const star = starAt(f.to, now.tick);
+        if (!star) return [];
+        const lift = Math.round(STAR_LIFT[zoom] * star.rise);
+        return [{ f, lit: starLits[star.frame]!, lift, named: star.rise >= 1, failure: false }];
+      }),
+      ...strip.failures.flatMap((f) => {
+        const arrow = f.called ? arrowAt(f.from, now.tick) : null;
+        if (!arrow) return [];
+        const lift = STAR_LIFT[zoom] + arrow.above;
+        return [{ f, lit: arrowLit, lift, named: arrow.above === 0, failure: true }];
+      }),
+    ];
+    for (const { f, lit, lift, named, failure } of marks) {
+      const man = now.actors.find(({ track }) => track.actor.id === f.by);
+      if (!man) continue;
       const [x, y] = toPx(man.pose.x, man.pose.y);
-      const lit = starLits[star.frame]!;
-      const foot = y - gy - Math.round(STAR_LIFT[zoom] * star.rise);
+      const foot = y - gy - lift;
       const top = foot - lit.pixmap.height;
       const group: Placed[] = [{ lit, anchor: 0, x: x - gx - (lit.pixmap.width >> 1), y: top }];
-      if (star.rise >= 1) {
-        const label = labelLit(f.label);
+      if (named) {
+        const label = labelLit(f.label, failure);
         group.push({
           lit: label,
           anchor: 0,

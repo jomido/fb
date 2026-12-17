@@ -43,6 +43,7 @@ from fb.nfl.call import (
     Drop,
     Evasion,
     EvasionKind,
+    Failure,
     FairCatch,
     Fake,
     Feat,
@@ -198,6 +199,11 @@ HZ = 60
 WHISTLE_AFTER = {"touchdown": 6, "outOfBounds": 6, "kneel": 50, "dead": 10}
 WHISTLE_AFTER_FOUL, WHISTLE_AFTER_LANDING = 20, 10
 STEPS = [i / 10 for i in range(11)]  # how far along a job is bent toward the spot, in turn
+STUMBLE_MIN, STUMBLE_MAX = 0.5, 1.0  # seconds a carrier with time to spare stumbles...
+STUMBLE_PACE = 2.0  # ...going on this many yards a second meanwhile (choreo.ts STUMBLE_PACE)...
+STUMBLE_RUN = 5.0  # ...on a run to a tackle this long at least...
+STUMBLE_ALONG = (0.3, 0.6)  # ...somewhere in this share of it, for a chaser to close after...
+STUMBLE_LATE = 0.3  # ...when nobody can be at the spot within this of his own time there
 WEAVE_PACE = 0.75  # a carrier with time to spare runs at this share of his carrying speed...
 WEAVE_SPARE = (0.75, 0.03)  # ...once the yards to spare pass these (least, share of the run)
 WEAVE_WIDTH = 6.0  # ...cutting no more than this far either side of his line
@@ -858,6 +864,7 @@ def complete(
     rng = rng_for(seed)
     facts: list[str] = []
     feats: list[Feat] = []
+    failures: list[Failure] = []
     notes: list[str] = []
     held_ok = hold_up
 
@@ -1264,12 +1271,25 @@ def complete(
         else:
             t *= rng.uniform(1.0, 1.12)
 
-        def woven(t_: float) -> list[Point]:
+        trip = [0.0]  # seconds of the last weave's time spent stumbling (`woven`)
+
+        def woven(t_: float, trips: bool = True) -> list[Point]:
             """Time to spare (the record's length, or a tackler still coming): he cuts and
             weaves at a runner's pace, woven into his last stretch, and never crawls; but
-            a sneak is a push into the pile, slow as it takes."""
+            a sneak is a push into the pile, slow as it takes. On a whole down's run to a
+            tackle in the open (`open_lane`), time he would weave goes first to a stumble, up
+            to STUMBLE_MAX (`trip`; not with `trips` off, when the time is a broken tackle's
+            drag)."""
             pace = speed_of[carrier] * CARRY * WEAVE_PACE
             spare = (t_ - start_t) * pace - run
+            trip[0] = 0.0
+            weaves = spare > max(WEAVE_SPARE[0], run * WEAVE_SPARE[1]) and concept != "sneak"
+            if trips and holds and weaves and run >= STUMBLE_RUN and open_lane:
+                # The time that would weave, stumbling instead: he goes on at STUMBLE_PACE.
+                secs = min(STUMBLE_MAX, spare / (pace - STUMBLE_PACE))
+                if secs >= STUMBLE_MIN:
+                    trip[0] = secs
+                    spare -= secs * (pace - STUMBLE_PACE)
             if spare > max(WEAVE_SPARE[0], run * WEAVE_SPARE[1]) and concept != "sneak":
                 lo, hi = -(room(-1, hash_) - 2), room(1, hash_) - 2
                 last = via[-1] if via else start
@@ -1292,6 +1312,11 @@ def complete(
         chaser = by[0] if kind_ == "tackle" and by else None
         held: tuple[float, float | None] | None = None
         stops: list[tuple[float, float, float]] = []
+        holds = kind_ == "tackle" and hold and held_ok and concept != "sneak"
+        # Nobody can be at the spot by the time he would get there at his own pace: weaving
+        # in the open looks like waiting, so he stumbles first (`woven`).
+        natural_t = start_t + run / (speed_of[carrier] * CARRY)
+        open_lane = all(ready(s) > natural_t + STUMBLE_LATE for s in defenders)
         plain = woven(t)
         if chaser and runs_down(chaser, t, plain):
             # Run down: the time goes into the run, for him to be caught.
@@ -1303,7 +1328,7 @@ def complete(
         else:
             # A tackle's spare time is the hit, the hold-up and the pile (held_up); not on a
             # sneak, a push into the pile, nor when the ball comes out on the hit.
-            if kind_ == "tackle" and hold and held_ok and concept != "sneak":
+            if holds:
                 natural = start_t + run / (speed_of[carrier] * CARRY)
                 got = held_up(start_t, t, natural, by, ready, timed_)
                 if got is not None:
@@ -1331,13 +1356,22 @@ def complete(
                 else None
             )
             drag = drag if first is not None else 0.0
-            via = woven(t - wait - drag)
+            via = woven(t - wait - drag, trips=not drag)
             if first is not None:
                 got = broken(carrier, [start, *via, at], start_t, t, stops, drag, [first[0]], by)
                 if got is None:  # woven, he cannot be met: the time goes to the run
                     via = woven(t - wait)
                 else:
                     stops = got[1]
+        if trip[0]:
+            # The stumble: somewhere along the middle of his run, before the chaser closes.
+            path = [start, *via, at]
+            gone = max(
+                [path_length(path) * rng.uniform(*STUMBLE_ALONG), *(st[0] + 1.0 for st in stops)]
+            )
+            stops = sorted([*stops, (gone, trip[0], trip[0] * STUMBLE_PACE)])
+            t0 = round(run_clock(path, start_t, t, stops)(gone), 2)
+            failures.append(Stumble(by=carrier, t=t0, end=round(t0 + trip[0], 2)))
         chased = any(f.by == chaser for f in feats) if chaser else False
         gain = abs(at[0] - start[0])
         if (
@@ -2302,6 +2336,7 @@ def complete(
         beats=beats,
         facts=sorted(set(facts)),
         feats=feats,
+        failures=failures,
         likely=[
             Likely(kind=k, p=v)
             for k, v in sorted(
@@ -3623,12 +3658,14 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
     )  # fmt: skip
     facts = list(call.facts)
     feats = list(call.feats or [])
+    failures = list(call.failures or [])
     if cut and isinstance(hit, Tackle):  # nobody made it: a stumble, or the pitch's spot
         gone = set(hit.by)
         hit2 = hit.model_copy(update={"by": []})
         call = call.model_copy(update={"beats": [hit2 if b is hit else b for b in call.beats]})
         facts = [f for f in facts if not f.startswith("beats.tackle.by")]
         feats = [f for f in feats if f.by not in gone]
+        failures = [f for f in failures if f.by not in gone]
         hit = hit2
     players = [*call.offense.players, *call.defense.players]
     speed = {a.slot: min(9.5, a.speed or SPEED.get(a.pos, 7.0)) for a in players}
@@ -3791,7 +3828,7 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
             k = round(k, 2)
             beats.append(Tackle(t=k, by=by_, at=r2(end)))
             if stumble:
-                feats.append(Stumble(by=holder, t=k))
+                failures.append(Stumble(by=holder, t=k))
             for s_ in [holder, *by_]:
                 downed[s_] = k + CHAIN_DOWN
                 known[s_] = (end, k)
@@ -3802,7 +3839,14 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
         beats.append(kind(t=k, at=r2(end)))
         known[holder] = (end, k)
         at, t = end, k
-    call = call.model_copy(update={"chain": beats, "facts": sorted(set(facts)), "feats": feats})
+    call = call.model_copy(
+        update={
+            "chain": beats,
+            "facts": sorted(set(facts)),
+            "feats": feats,
+            "failures": failures,
+        }
+    )
     total = length(call)
     if p.length is not None and total > p.length + ON_TIME:
         notes.append(f"the chain runs {total:.1f}s; the record has {p.length:.1f}s")

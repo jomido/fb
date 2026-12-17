@@ -5,7 +5,7 @@
  * is drawn again here, from where he was then. The beats pin who is where and when: the man
  * with it, the man a pitch goes to, the man who falls on a loose ball, the man who makes a
  * hit. The rest chase the ball, or run with it, each at his own distance round it. A carrier
- * hit by nobody stumbles: a failure, called out over him like a feat. Pure.
+ * hit by nobody stumbles: a failure that decides the down, called out. Pure.
  *
  * Positions are worked out tick by tick for everyone at once (so teammates keep apart),
  * then drawn by choreo's `simulate` (states, frames, facings) from legs a tick long.
@@ -18,6 +18,8 @@ import type { Beat, PlayCall, Point } from './call';
 import {
   type ActionStrip,
   type BallPose,
+  FAILURE_LABEL,
+  type FailureSpan,
   type FeatSpan,
   HZ,
   type OfficialActor,
@@ -26,7 +28,6 @@ import {
   type StripEvent,
   type Track,
 } from './strip';
-import { featLabel } from './feats';
 
 /** What the chain borrows from choreo.ts (passed in: choreo draws the chain). */
 export type ChainKit = {
@@ -149,6 +150,7 @@ export const chainOn = (call: PlayCall, strip: ActionStrip, kit: ChainKit): Acti
   const holds: Hold[] = [];
   const events: StripEvent[] = [];
   const feats: FeatSpan[] = [];
+  const failures: FailureSpan[] = [];
   const say = (tick: number, kind: string, text: string): void => {
     events.push({ tick, kind, text });
   };
@@ -172,12 +174,14 @@ export const chainOn = (call: PlayCall, strip: ActionStrip, kit: ChainKit): Acti
     fall(holder, tick, 'tackled');
     if (by.length === 0) {
       const b = alignOf(holder).build;
-      feats.push({
+      // It decides the down: called out.
+      failures.push({
         kind: 'stumble',
-        label: featLabel('stumble', false),
+        label: FAILURE_LABEL.stumble,
         by: holder,
         from: tick,
         to: tick + kit.durationOf('tackled', b),
+        called: true,
       });
     }
     const ahead = unit(sub(at, from));
@@ -520,7 +524,7 @@ export const chainOn = (call: PlayCall, strip: ActionStrip, kit: ChainKit): Acti
     ball,
     // The down's feats to its hit, and those it lands as men go down in it (a sack).
     feats: [...strip.feats.filter((f) => f.from <= t0 + HZ), ...feats],
-    failures: strip.failures.filter((f) => f.from <= t0),
+    failures: [...strip.failures.filter((f) => f.from <= t0), ...failures],
     events: [...before, ...events].sort((a, b) => a.tick - b.tick),
   };
 };

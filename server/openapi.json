@@ -2701,6 +2701,14 @@
             "title": "Facts",
             "type": "array"
           },
+          "failures": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Stumble"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
           "feats": {
             "default": [],
             "items": {
@@ -2726,7 +2734,6 @@
                   "sack": "#/components/schemas/Knockdown",
                   "spin": "#/components/schemas/Evasion",
                   "stiffArm": "#/components/schemas/Evasion",
-                  "stumble": "#/components/schemas/Stumble",
                   "toeTap": "#/components/schemas/Moment"
                 },
                 "propertyName": "kind"
@@ -2749,9 +2756,6 @@
                 },
                 {
                   "$ref": "#/components/schemas/Reach"
-                },
-                {
-                  "$ref": "#/components/schemas/Stumble"
                 }
               ]
             },
@@ -3857,11 +3861,23 @@
         "type": "object"
       },
       "Stumble": {
-        "description": "A failure, called out over the man like a feat: the carrier `by` stumbles at `t` and\ngoes down untouched, and the ball comes out (a chain's tackle by nobody).",
+        "description": "A failure: the carrier `by` stumbles at `t`. With an `end` he keeps his feet, off\nbalance and slowed (STUMBLE_PACE) until then, and a chaser closes; with none he goes down\nuntouched (a chain's tackle by nobody).",
         "properties": {
           "by": {
             "title": "By",
             "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End"
           },
           "kind": {
             "const": "stumble",

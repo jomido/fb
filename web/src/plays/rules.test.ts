@@ -390,12 +390,13 @@ describe('the rules', () => {
 
   it('R15: not too much', () => {
     const rb = back();
-    const stumble = (by: string, from: number): FeatSpan => ({
+    const stumble = (by: string, from: number): FailureSpan => ({
       kind: 'stumble',
       label: 'STUMBLE',
       by,
       from,
       to: from + 10,
+      called: true,
     });
     const many = [
       stumble('RB', at(1)),
@@ -403,8 +404,8 @@ describe('the rules', () => {
       stumble('S', at(3)),
       stumble('CB', at(4)),
     ];
-    expect(check('R15', run([rb], { feats: many })).length).toBeGreaterThan(0);
-    expect(check('R15', run([rb], { feats: many.slice(0, 1) }))).toEqual([]);
+    expect(check('R15', run([rb], { failures: many })).length).toBeGreaterThan(0);
+    expect(check('R15', run([rb], { failures: many.slice(0, 1) }))).toEqual([]);
     // Two missed tackles by two men is football; a third, or one man twice, is too much.
     const miss = (by: string, from: number): FailureSpan => ({
       kind: 'missedTackle',
@@ -483,6 +484,17 @@ describe('the rules', () => {
     // His man stays in to block: he is free to drop off him.
     const blocks: Man = { ...wr, job: { kind: 'protect' } };
     expect(check('R16', { ...down(cb(false)), men: [qb, blocks, cb(false)] })).toEqual([]);
+  });
+
+  it('R17: a carrier with a clear way to the goal heads for it', () => {
+    const across: Man = { ...back(), path: (t) => [2, 5 * sec(t)] };
+    const behind = still('LB', 'defense', [-20, 0]);
+    expect(check('R17', run([across, behind]))).not.toEqual([]);
+    // A man ahead who would cut him off: going across is no fault.
+    expect(check('R17', run([across, still('LB', 'defense', [15, 0])]))).toEqual([]);
+    expect(check('R17', run([back(), behind]))).toEqual([]);
+    // Over the goal line there is nothing left to head for.
+    expect(check('R17', run([across, behind], { yardline: 99 }))).toEqual([]);
   });
 
   it('judges nothing on a down stopped before the snap', () => {

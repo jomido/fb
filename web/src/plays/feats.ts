@@ -8,6 +8,10 @@
  * - **The star:** when a feat ends, a gold star pops up over the man who made
  *   it and pulses (gold, then pale), with the feat's name above it in m5x7
  *   capitals, gold on an ink shadow; for FEAT_SHOW ticks. It rides with him.
+ * - **The down arrow:** a failure that decided the down (`called`) is its
+ *   opposite: from when it starts, a cold blue arrow drops into the star's
+ *   place over the man who made it and settles, with the failure's name
+ *   above it in pale blue on the same shadow; as long as a star. No pulse.
  */
 
 import { m5x7 } from '../gfx/fonts';
@@ -99,7 +103,6 @@ export const featLabel = (kind: Feat['kind'], chase: boolean, shoestring = false
     escape: 'ESCAPE',
     dive: 'PUNCHED IN',
     reach: 'BROKE THE PLANE',
-    stumble: 'STUMBLE',
   })[kind];
 
 const STAR_ROWS = [
@@ -142,8 +145,52 @@ export const starAt = (to: number, tick: number): { frame: 0 | 1; rise: number }
   return { frame: since >= POP && Math.floor((since - POP) / PULSE) % 2 === 1 ? 1 : 0, rise };
 };
 
-/** A feat's name: gold capitals on an ink shadow one pixel down and right, trimmed to the ink. */
-export const labelPixmap = (text: string): Pixmap => {
+const ARROW_ROWS = [
+  '...ooooo...',
+  '...owbdo...',
+  '...owbdo...',
+  '...owbdo...',
+  'oooowbdoooo',
+  'owwwbbbbbdo',
+  '.owbbbbbdo.',
+  '..owbbbdo..',
+  '...obbdo...',
+  '....odo....',
+  '.....o.....',
+];
+
+/** The down arrow: cold blue, lit from the top left. */
+export const ARROW = parsePixmap(ARROW_ROWS, {
+  o: OUTLINE,
+  w: ramp('sky', 4),
+  b: ramp('sky', 3),
+  d: ramp('sky', 2),
+});
+/** The arrow falls from this many px above its place over DROP ticks, then settles. */
+export const DROP_FROM = 10;
+export const DROP = 9;
+/** ...bouncing a pixel back up for this many ticks after it lands. */
+const SETTLE = 4;
+
+/**
+ * The arrow at `tick` for a failure from `from`: how many px above its place it is (0 there);
+ * null when it is not showing. It falls as things do, slow then fast.
+ */
+export const arrowAt = (from: number, tick: number): { above: number } | null => {
+  const since = tick - from;
+  if (since < 0 || since >= FEAT_SHOW) return null;
+  if (since < DROP) return { above: Math.round(DROP_FROM * (1 - (since / DROP) ** 2)) };
+  return { above: since < DROP + SETTLE ? 1 : 0 };
+};
+
+/** The failure's name colour: pale blue, the arrow's lightest. */
+export const FAILURE_INK = ramp('sky', 4);
+
+/**
+ * A feat's name (or, in `colour`, a failure's): capitals on an ink shadow one pixel down and
+ * right, trimmed to the ink.
+ */
+export const labelPixmap = (text: string, colour = ramp('flame', 4)): Pixmap => {
   const mask = layoutText(m5x7, text);
   const rows = Array.from({ length: mask.height }, (_, y) => y).filter((y) =>
     mask.bits.subarray(y * mask.width, (y + 1) * mask.width).some((b) => b === 1),
@@ -156,7 +203,7 @@ export const labelPixmap = (text: string): Pixmap => {
     for (let x = 0; x < mask.width; x++)
       if (ink(x, y)) {
         pixels[(y + 1) * w + x + 1] ??= OUTLINE;
-        pixels[y * w + x] = ramp('flame', 4);
+        pixels[y * w + x] = colour;
       }
   return { width: w, height: h, pixels };
 };

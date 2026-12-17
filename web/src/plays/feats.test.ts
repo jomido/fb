@@ -6,7 +6,22 @@ import { BURST_GAIN, BURST_MAX, SET, choreograph, paced, profiled, spotAt } from
 import { FACINGS } from '../players/body';
 import { facingOf } from '../players/motion';
 import { EXAMPLES } from './examples';
-import { FEAT_SHOW, POP, STARS, labelPixmap, starAt, WIND, windPixmap, windTicks } from './feats';
+import {
+  ARROW,
+  DROP,
+  DROP_FROM,
+  FAILURE_INK,
+  FEAT_SHOW,
+  POP,
+  STARS,
+  arrowAt,
+  labelPixmap,
+  starAt,
+  WIND,
+  windPixmap,
+  windTicks,
+} from './feats';
+import { ramp } from '../gfx/palette';
 
 const PATH = [
   [10, 0],
@@ -134,6 +149,27 @@ describe('the star', () => {
     expect(p.height).toBe(8); // capitals 7, shadow 1
     expect(p.pixels.slice(0, p.width).some((c) => c !== null)).toBe(true);
     expect(new Set(p.pixels.filter((c) => c !== null)).size).toBe(2);
+  });
+
+  it('is the opposite of a down arrow: cold blue, falling into its place and settling', () => {
+    expect(arrowAt(100, 99)).toBeNull();
+    expect(arrowAt(100, 100)).toEqual({ above: DROP_FROM });
+    const falls = Array.from({ length: DROP }, (_, i) => arrowAt(100, 100 + i)!.above);
+    expect(falls).toEqual([...falls].sort((a, b) => b - a)); // only ever down...
+    expect(falls[1]! - falls[2]!).toBeLessThan(falls.at(-2)! - falls.at(-1)!); // ...faster
+    expect(arrowAt(100, 100 + DROP)).toEqual({ above: 1 }); // a pixel's bounce
+    expect(arrowAt(100, 100 + FEAT_SHOW - 1)).toEqual({ above: 0 });
+    expect(arrowAt(100, 100 + FEAT_SHOW)).toBeNull();
+    expect(ARROW.width).toBe(STARS[0].width);
+    const blue = new Set([ramp('sky', 2), ramp('sky', 3), ramp('sky', 4)]);
+    expect(ARROW.pixels.some((c) => c !== null && blue.has(c))).toBe(true);
+    // The tip is at the bottom: its last row is narrower than any above it but the shaft.
+    const row = (y: number) =>
+      ARROW.pixels.slice(y * ARROW.width, (y + 1) * ARROW.width).filter((c) => c !== null).length;
+    expect(row(ARROW.height - 1)).toBe(1);
+    const name = labelPixmap('STUMBLE', FAILURE_INK);
+    expect(name.pixels).toContain(FAILURE_INK);
+    expect(name.pixels).not.toContain(ramp('flame', 4));
   });
 
   it('a chase-down is named so, a breakaway so', () => {

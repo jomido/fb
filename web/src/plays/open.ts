@@ -39,6 +39,7 @@ import type { Beat, PlayCall, Point } from './call';
 import { seedOf } from './line';
 import {
   type ActionStrip,
+  FAILURE_LABEL,
   type FailureSpan,
   HZ,
   type OfficialActor,
@@ -132,11 +133,6 @@ const KINDS: readonly FailureSpan['kind'][] = ['missedTackle', 'armTackle', 'bad
 const TIMES: Readonly<Partial<Record<FailureSpan['kind'], number>>> = { missedTackle: 2 };
 /** At most this many failures on a down (rules.ts R15). */
 const FAILURES = 3;
-const LABEL: Readonly<Record<FailureSpan['kind'], string>> = {
-  missedTackle: 'MISSED TACKLE',
-  armTackle: 'ARM TACKLE',
-  badAngle: 'BAD ANGLE',
-};
 /** Between a blocker and his man, yards (choreo.ts GAP); they engage this much further out. */
 const GAP = 1.4;
 const ENGAGE = 0.35;
@@ -472,7 +468,7 @@ export const openField = (
     acts.set(id, [...(acts.get(id) ?? []), ...list]);
   const fail = (id: string, kind: FailureSpan['kind'], from: number, to: number): void => {
     charging.delete(id);
-    failures.push({ kind, label: LABEL[kind], by: id, from, to, called: false });
+    failures.push({ kind, label: FAILURE_LABEL[kind], by: id, from, to, called: false });
   };
   /** Whether nobody but `id` is within CLEAR_LANDING of `p` at tick `u` (from tick `t`). */
   const clearAt = (id: string, p: Point, t: number, u: number): boolean =>
@@ -745,7 +741,7 @@ export const openField = (
           !pins.has(id) &&
           charging.size === 0 &&
           hitTick - t > MISS_SPARE &&
-          failures.length < FAILURES &&
+          strip.failures.length + failures.length < FAILURES &&
           !failures.some((f) => f.by === id || t - f.from < MISS_APART)
         ) {
           // Which, seeded, of those the down still has room for (rules.ts R15: TIMES).

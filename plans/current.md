@@ -31,16 +31,17 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    behind (`trails` in `open.ts`, the stand-in). Replace trailing with
    misses, arm tackles and bad angles (`Failure`, the down arrow; existing
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
-   the lab). All three are in (first log entries). Next (Jon,
-   2026-12-17): R17, a carrier heads for the goal, counted first; then
-   the stumble fix for weaves with an open lane (both items in milestone
-   4). After that: more blocks for downs with more early men than
-   failures can explain, then the down arrow.
+   the lab). All three are in. R17 is in and counted. The stumble is in
+   (second log entry), and the down arrow (first). **Next: the cast on
+   the client** (milestone 4, `open.ts`): Jon's example still weaves before
+   its stumble because CB1 is 15 yd back; then the juggled catch, then
+   more blocks.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 69):
-   R1 226, R2 1, R3 694, R4 1170, R5 1973, R6 48, R7 1, R8 23, R9 3821,
-   R10 653, R11 327, R12 24, R13 24, R14 13, R16 34. Draw cost budget:
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 71):
+   R1 258, R2 1, R3 692, R4 1033, R5 1973, R6 45, R7 1, R8 23, R9 3821,
+   R10 654, R11 334, R12 24, R13 24, R14 12, R15 0, R16 34, R17 97.
+   Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
    (up to 1,150 ticks), about 150 to 200 ms before this work too, mostly in
@@ -244,6 +245,17 @@ What each call should look like, and the events it makes likely:
   hurdle, broken tackle, `LeadBlock`). The server picks them today by guessing
   where a defender will be, which is why a stiff-armed man can arrive early
   and run alongside. Feats the record names stay on the server.
+- **The rule (Jon, 2026-12-17): the server writes the script, the client
+  stages it.** The script is what happens, who does it and when: beats,
+  the ball's path and the carrier's (one thing), the length, both calls,
+  what the record names. Staging is how everyone else gets where the
+  script needs them, and which events explain it. The smell is the server
+  needing an unnamed man's position at a moment; a bound ("from here he
+  can be there by t") is fine. The server's times leave slack, and the
+  client takes it up with events. Staging still on the server today:
+  `shade`, `bring`'s choice of route, the chase-down (`runs_down`),
+  blocking pairs (used only to time `freed`); `evade` and `lead_block`
+  are already milestone 5's.
 
 ### What it covers
 
@@ -471,10 +483,10 @@ blocking anyone.
       lineman losing his feet, a bad angle
 - [ ] `Failure`, a type beside `Feat`, and its own list on the strip. The
       chain's `Stumble` moves to it and loses its star
-- [ ] The down arrow: cold blue from `palette.ts`, drops into place, its name
-      in the same font; Jon's look in the lab. Add it to `ui/help.ts` if feats
-      are explained there
-- [ ] R17 in `rules.ts` (with a test that breaks it and one that keeps
+- [x] The down arrow: cold blue from `palette.ts`, drops into place, its name
+      in the same font; Jon's look in the lab. (`ui/help.ts` does not explain
+      feats, so nothing there)
+- [x] R17 in `rules.ts` (with a test that breaks it and one that keeps
       it) and in the sweep; count it before changing anything
 - [ ] A carrier who would otherwise weave with an open lane to the goal
       spends the time on a failure instead: a stumble that keeps his feet
@@ -484,6 +496,15 @@ blocking anyone.
       him honestly. The weave stays where nothing better explains the time
       (R7 must still hold). Jon's example: `2023 snap bobbled, then
       caught` at seed=1, open to the end zone from tick 385
+- [x] `failures` on the PlayCall beside `feats` (`call.py`, `call.ts`):
+      the server's failures; the chain's `Stumble` moved there (Jon,
+      2026-12-17). `stumble` is in; `juggle` is not yet
+- [ ] The cast on the client (`open.ts`): the record's tackler takes a
+      route before the ball changes hands that puts him behind or beside
+      the carrier, out of reach, to meet him at the contact time. The
+      server keeps the contact time (the server's try: log)
+- [ ] `shade` and `bring`'s choice of route move to the client with it;
+      the server keeps only a bound that the time can be made
 - [ ] R3 to R6, R8 to R10, R14, R15 and R17 hold on runs and catches
 
 ### 5. Scrambles, picks and the sideline
@@ -547,6 +568,87 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the down arrow (Jon). A called failure drops an
+  11 px arrow (`feats.ts` ARROW, `sky` 2 to 4, ink outline) into the
+  star's place over the man from when the failure starts: it falls
+  DROP_FROM px over DROP ticks, slow then fast, settles with a pixel's
+  bounce, and stays FEAT_SHOW ticks, no pulse; its name above in `sky` 4
+  on the ink shadow once it lands. `view.ts` places it with the stars
+  (pinned inside the frame the same way). Brings back a label for the
+  chain's stumble (lost when it became a failure) and shows the new one.
+  On Jon's example: STUMBLE over TE2 from tick 464. Tests for its drop,
+  colours and name.
+
+- 2026-12-17: milestone 4, the stumble (Jon chose the wire shape:
+  `failures` on the PlayCall beside `feats`). `Stumble` left `Feat`: with
+  an `end` the carrier keeps his feet, off balance (`offBalance`) and
+  going on at STUMBLE_PACE (2 yd/s) to then; with none he goes down (the
+  chain's, which chain.ts now puts among the strip's failures, called
+  out, no star). Server, `complete.finish` `woven`: on a whole down's run
+  to a tackle (not a sneak, not with a broken tackle's drag, 5 yd or
+  more) that would weave, and with an open lane (nobody `ready` at the
+  spot within STUMBLE_LATE of his own time there: a bound, not a
+  position), up to STUMBLE_MAX (1 s) of the weave's time goes to a
+  stumble 30 to 60% along the run, a stop in `run_clock` like a drag.
+  Client: `profiled` draws it as a drag; `finish` gives him `offBalance`;
+  the strip lists it as a called failure. Without the open-lane test it
+  came on 457 downs (every weave): R4 -86, R3 +47, R11 +33. With it: 32
+  downs; R3 688 to 692, R4 1,039 to 1,033, R6 46 to 45, R10 652 to 654,
+  R17 100 to 97. Jon's example: a 1 s stumble from 6.98 s; he still
+  weaves 389 to 463 before it (R17), since CB1 is 15 yd back: the
+  client cast's job. Build VERSION 71, completed.json regenerated: live
+  games need `fb build --all`. A test on each side; the knockdown test
+  has 4 fewer cases (chain stumbles are no longer feats).
+  Jon saw `offBalance` (a lineman's sway, arms out) read as dancing on
+  the receiver. New pose `stumble` (poses.ts, 60 ticks): his toe catches
+  and he lurches; pitched forward, his hand goes to the turf; two short
+  stagger steps still pitched forward, the hand reaching ahead; he
+  gathers into his stride. The ball stays tucked. A stumble shorter than
+  1 s cuts it short. Rules count it as an event (as `offBalance`).
+  Jon also saw the camera leave the receiver just there. Not the
+  stumble: the camera (`view.ts` `cameraPath`) centred on the ball when
+  the players did not all fit and shifted to take them all in when they
+  did, a jump at the threshold; with the players spread about as wide as
+  the frame it swung 250 to 300 px each way (up to 19 px a tick). Now
+  one rule, continuous: toward taking them all in, else one end of the
+  play, and the ball never outside the middle half of the frame
+  (BALL_KEEP). Largest step off kicks 19 to 6 px a tick; a test.
+
+- 2026-12-17: milestone 4, a cast on the server, tried and taken out (Jon).
+  For Jon's example the record's tackler (CB1) is 15 yd behind at the
+  catch; the carrier would have to lose 1.7 s for him to make the spot
+  honestly. Of 29 R17 downs ending in a tackle, 17 need 0.7 s or less (a
+  stumble's), 12 need more. Tried in `complete.finish`: bend the named
+  tackler's zone so he meets the carrier at the spot by the carrier's own
+  pace, then the hold-up and pile instead of a chase-down. Toward the
+  spot: R17 100 to 80, R10 +29 (he waits in front and backpedals).
+  Toward the catch, not ahead of it, 0.25 s early allowed: R17 84, R4
+  +61, R10 +51 (in reach at the catch; glued while the leftover weaves).
+  Strict: R17 98, and Jon's example lost. Cause: the server guesses where
+  a zone man is when the ball changes hands, and the client's drop (0.75
+  of top) and break on the throw put him elsewhere. Next: the stumble on
+  the server, then the cast on the client (`open.ts`), the server keeping
+  the contact time. The patch was scratch-only.
+
+- 2026-12-17: milestone 4, R17 counted. Astray is moving at 1 yd/s or
+  more with under 0.71 of it toward the goal (over 45 degrees off, or
+  back) for 0.5 s, in a running pose or still making the catch on the
+  move (the catch pose: without it Jon's example slipped through, its
+  first 30 ticks being the catch). Clear is: running straight for the
+  goal line at his top speed, he crosses it before any defender on his
+  feet, at his top, could come within 1 yd of him on the way. Not during
+  a back's wait at the hole. Sweep (VERSION 70, sample regenerated, the
+  other counts as after the last entry): **R17 100**: runs 23, catches 61,
+  scrambles 8, picks 3, loose balls 3, kick returns 2. 52 of the 100 also
+  break R1. On runs and catches, by how the down ends: out of bounds 49
+  stretches (he drifts to the sideline with nobody to stop him: R1's
+  cause, milestone 5's caster), tackle 23 (weaves, most with `cut`),
+  touchdown 10 (weaving inside 7 yd of the goal, `2023 power: touchdown,
+  +1` waiting a second and then weaving at the 1), foul 3. Jon's example
+  `2023 snap bobbled, then caught` (seed=1) breaks it at ticks 389 to
+  439; from 445 the FS trailing 3 yd behind could reach him, so the rest
+  of that weave is the trailing stand-in's, not R17's.
 
 - 2026-12-17: milestone 4, the arm tackle and the bad angle. A charge now
   picks, seeded, one of the failures the down still has room for (R15):
