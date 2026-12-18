@@ -8,26 +8,33 @@
  * man means to do, who has the ball. Everyone then moves through one simulation (sim.ts),
  * the officials with them (crew.ts); after the whistle the men ease off. A foul the record
  * does not place gets its flag after the whistle, at its man. Drawn so far: kneels, spikes
- * and fouls before the snap (snapped.ts), runs, handed off or kept (run.ts), and dropbacks: passes caught or picked off and run
- * with, incompletions, sacks and scrambles (pass.ts); each carry ending in a tackle, out of
- * bounds or in the end zone (tackle.ts). Any other
- * down gives null, and the field draws nothing for it.
+ * and fouls before the snap (snapped.ts); runs, handed off or kept (run.ts); dropbacks:
+ * passes caught or picked off and run with, incompletions, sacks and scrambles (pass.ts);
+ * kicks: field goals and tries, punts and kickoffs (kicks.ts); each carry ending in a
+ * tackle, out of bounds or in the end zone (tackle.ts). A down that goes on past a break (a
+ * fumble, a muff, a block, a lateral, a chain of them) is its base drawn so, then the rest
+ * (loose.ts), fitted to the record's length by planning its base again shorter; one that
+ * cannot be fitted to within `BEND` is not drawn yet. A wiped play is drawn as a plain run.
+ * Any other down gives null, and the field draws nothing for it.
  */
 
 import { createRng } from '../core/rng';
 import type { Official } from '../players/officials';
 import { crew, nearest } from './crew';
 import type { Down } from './down';
+import { BEND } from './facts';
 import { add, dist } from './geometry';
 import { lineup } from './lineup';
-import { type Player, menOf } from './men';
+import { menOf, speedOf } from './men';
 import { type KickKind, castKick, kickOf, planKick } from './kicks';
+import { type Loose, castLoose, looseOf, planLoose } from './loose';
 import { type Dropback, castDropback, dropbackOf, planDropback } from './pass';
 import { castRun, planRun } from './run';
 import { type Plan, type Setting, type Where, stance } from './script';
 import { type Agent, type Body, type Intent, simulate } from './sim';
 import { planSnapped } from './snapped';
-import { type ActionStrip, type FlagThrow, type Point, type StripEvent, SET } from './strip';
+import { type ActionStrip, type FlagThrow, HZ, type Point, SET, type StripEvent } from './strip';
+import { DOWN_TO_WHISTLE } from './tackle';
 
 /** A down's seed: its game's ref and its id, so the same down in two games differs. */
 export const seedOf = (game: string, down: Down): number => {
@@ -36,7 +43,7 @@ export const seedOf = (game: string, down: Down): number => {
   return h >>> 0;
 };
 
-export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run' | Dropback | KickKind;
+export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run' | Dropback | KickKind | 'loose';
 
 const isSnapped = (k: Kind): k is 'kneel' | 'spike' | 'deadFoul' =>
   k === 'kneel' || k === 'spike' || k === 'deadFoul';
@@ -46,7 +53,16 @@ const isKick = (k: Kind): k is KickKind => k === 'fieldGoal' || k === 'punt' || 
 const KICKS = new Set(['punt', 'kickoff', 'field goal', 'extra point']);
 
 /** The kind of down this is, of those drawn so far; null for any other. */
-export const kindOf = (down: Down): Kind | null => {
+export const kindOf = (whole: Down): Kind | null => {
+  const down = whole.wiped ? plainOf(whole, 0) : whole;
+  const loose = looseOf(down);
+  if (loose) return baseKindOf(loose.base) ? 'loose' : null;
+  return baseKindOf(down);
+};
+
+/** The kind of a down with no break in it (a bobbled snap kept is no break). */
+const baseKindOf = (whole: Down): Exclude<Kind, 'loose'> | null => {
+  const down = { ...whole, beats: whole.beats.filter((b) => b.kind !== 'bobble') };
   if (down.wiped || down.chain.length > 0) return null;
   const main = down.beats.filter((b) => !(b.kind === 'foul' && b.dead !== true));
   const kinds = main.map((b) => b.kind).join(' ');
@@ -62,9 +78,6 @@ export const kindOf = (down: Down): Kind | null => {
 
 /** Ticks drawn after the whistle: the men easing off, the officials coming in. */
 export const AFTER = 150;
-
-const line = (p: Player) => p.group === 'OL' || p.group === 'DL';
-const speedOf = (p: Player) => (line(p) ? { top: 6.5, accel: 5 } : { top: 8.5, accel: 6 });
 
 const settingOf = (down: Down, seed: number): Setting => {
   const rng = createRng(seed);
@@ -141,12 +154,52 @@ export const setOnly = (down: Down, seed: number): ActionStrip => {
   );
 };
 
-/** The down's strip, or null when it is not drawn yet. */
-export const choreograph = (down: Down, seed: number): ActionStrip | null => {
-  const kind = kindOf(down);
-  if (kind === null) return null;
-  const set = settingOf(down, seed);
-  const s =
+/**
+ * A wiped play (the record says only that a foul took it away): drawn as a plain handoff
+ * to a short gain, seeded, the flag at the man.
+ */
+const plainOf = (down: Down, seed: number): Down => {
+  const lane = (['left', 'middle', 'right'] as const)[seed % 3]!;
+  const beat = (kind: 'handoff' | 'tackle', x: number | null): Down['beats'][number] => ({
+    kind,
+    t: null,
+    who: [],
+    at: x === null ? null : { x, lane },
+    foul: null,
+    dead: null,
+    result: null,
+    how: null,
+  });
+  return {
+    ...down,
+    wiped: false,
+    beats: [beat('handoff', null), beat('tackle', 1 + (seed % 4)), ...down.beats],
+  };
+};
+
+/** How far past the record a loose down's first plan may run before its base is fitted. */
+const FIT_OVER = 12;
+/** The most times a loose down's base is fitted. */
+const FITS = 3;
+
+/**
+ * The setting, cast for its kind, and the plan: the base's (`first`), then a loose down's
+ * rest. A loose down's base is untimed, unless given a length to fit.
+ */
+const planned = (
+  down: Down,
+  loose: Loose | null,
+  kind: Exclude<Kind, 'loose'>,
+  seed: number,
+  length: number | null,
+): { readonly s: Setting; readonly first: Plan | null; readonly plan: Plan | null } => {
+  const base: Down = !loose
+    ? down
+    : length === null
+      ? loose.base
+      : { ...loose.base, length, filled: loose.base.filled.filter((f) => f !== 'length') };
+  const set = settingOf(base, seed);
+  const cast =
     kind === 'run'
       ? castRun(set)
       : isSnapped(kind)
@@ -154,7 +207,8 @@ export const choreograph = (down: Down, seed: number): ActionStrip | null => {
         : isKick(kind)
           ? castKick(set, kind)
           : castDropback(set);
-  const plan: Plan | null =
+  const s = loose ? castLoose(cast, down, loose) : cast;
+  const first: Plan | null =
     kind === 'run'
       ? planRun(s)
       : isSnapped(kind)
@@ -162,7 +216,43 @@ export const choreograph = (down: Down, seed: number): ActionStrip | null => {
         : isKick(kind)
           ? planKick(s, kind)
           : planDropback(s, kind);
+  const plan = loose && first ? planLoose({ ...s, down }, first, loose) : first;
+  return { s, first, plan };
+};
+
+/** The down's strip, or null when it is not drawn yet. */
+export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
+  const down = whole.wiped ? plainOf(whole, seed) : whole;
+  const loose = looseOf(down);
+  const kind = baseKindOf(loose?.base ?? down);
+  if (kind === null) return null;
+  // A loose down's base is untimed, but for a kick's, timed as the whole down: where the
+  // whole runs past the record, it goes again with its base that much shorter, till it
+  // fits or can go no shorter. A base that breaks at its carry's meeting (a hit, a pitch)
+  // is aimed at that meeting.
+  const record = down.filled.includes('length') ? null : down.length;
+  const kicked = loose?.at === 'catch' || loose?.at === 'kick';
+  let length = loose && kicked ? record : null;
+  let made = planned(down, loose, kind, seed, length);
+  for (let n = 0; loose && record !== null && n < FITS; n++) {
+    if (!made.first || !made.plan) break;
+    const over = made.plan.whistle - (SET + Math.round(record * HZ));
+    if (over <= FIT_OVER) break;
+    const meet = made.first.carry?.finish.meet;
+    const from =
+      length !== null && kicked
+        ? length
+        : meet !== undefined && !kicked
+          ? (meet + DOWN_TO_WHISTLE - SET) / HZ
+          : (made.first.whistle - SET) / HZ;
+    length = Math.max(0.5, from - over / HZ);
+    made = planned(down, loose, kind, seed, length);
+  }
+  const { s, plan } = made;
   if (!plan) return null;
+  // One that cannot be fitted to within `BEND` of the record is not drawn yet.
+  if (loose && record !== null && Math.abs(plan.whistle - SET - record * HZ) > BEND * HZ)
+    return null;
   const { men, spots, rng, hash, yardline } = s;
   const { snap, whistle } = plan;
 

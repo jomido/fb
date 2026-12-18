@@ -10,6 +10,7 @@ import type { Spot } from './lineup';
 import type { Player } from './men';
 import type { Signal } from './crew';
 import type { Body, Intent } from './sim';
+import type { Finish } from './tackle';
 import type { BallPose, Point, StripEvent } from './strip';
 
 export type Setting = {
@@ -41,7 +42,11 @@ export type Plan = {
   readonly dead: Point;
   readonly signal?: Signal;
   readonly events?: readonly StripEvent[];
+  /** The last carry: who has the ball, from when, and how he is stopped. */
+  readonly carry?: Carry;
 };
+
+export type Carry = { readonly holder: string; readonly from: number; readonly finish: Finish };
 
 /** A man's stance at the set, held still (the center's on its first frame). */
 export const stance = (spot: Spot): Intent => ({

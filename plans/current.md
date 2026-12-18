@@ -116,8 +116,8 @@ From earlier plans and still his (memory: story fits facts):
    incompletion, sacks, scrambles to a tackle) and milestone 4 (out of
    bounds and touchdowns, quarterback runs, returns); Jon looks at them on
    the live field after the lab page. Milestone 5 landed (kicks that end
-   clean). Next: milestone 6, loose balls (which takes the muffs, blocked
-   kicks and onside kicks milestone 5 left).
+   clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
+   213 of 228 drawn). Next: milestone 7, feats and failures.
 
 ## The shape
 
@@ -375,9 +375,51 @@ As landed:
 
 ### 6. Loose balls, laterals and chains, and wiped plays
 
-- [ ] Fumbles and recoveries, laterals, a chain of them (the `chain`
+- [x] Fumbles and recoveries, laterals, a chain of them (the `chain`
       beats), muffs, blocked kicks, onside kicks; a play wiped by a
       live-ball foul (a plain play with the flag at the foul).
+
+As landed:
+
+- `loose.ts`: `looseOf` splits a down at its first break (a hit that
+  knocks it loose, a muffed catch or snap, a blocked or onside kick, a
+  pitch) into a base its own kind draws, untimed, and the rest (the chain
+  included). `planLoose` plays the rest a stretch at a time (loose, held,
+  pitch), each planned from where everyone is at its break: the plan so
+  far is simulated to it. Whoever was in on a hit goes on with it.
+- Plans now report their last carry (`Plan.carry`). `castLoose` recasts a
+  named blocker onto the front and the named recoverer and hitters nearer
+  (lineup `nearer`); the recoverer is brought in on the hit; the ball
+  squirts his way; a hit lands when a named man is really on the carrier;
+  a pitch waits (to just before the hit) for its man, who trails him; a
+  blocker rushes the foot. A ball that ends the down rolls at a pace
+  fitted to the record.
+- Fitting: where the whole runs past a timed record, the base is planned
+  again shorter (aimed at its hit for a hit or a pitch, at its length for
+  a kick), up to three times. Not drawn: a loose down still more than a
+  second off, a hit no named man makes, a pass whose named rusher-tackler
+  cannot get there from the throw.
+- Wiped plays: a plain handoff to a short gain, seeded, the flag at the
+  man. A bobbled snap kept is no break (no juggle drawn yet).
+- Also: a kickoff's clock starts with the kick (the run-up is in the set);
+  a late tackler runs on to the ball instead of tackling the air, and a
+  far one looks where he runs; a rusher the record has tackle goes for the
+  catch at the throw; kick tacklers are timed from their lanes.
+- Facts added or changed: the beats and the chain read in order; a man
+  who gets the ball keeps it to the whistle only when nothing breaks after
+  (else has it at some time); a fumble's and a lateral's man has it; a
+  hit's men get to the ball or the man who had it; a fumble, muff or
+  block leaves the ball loose; a down ended by a recovery dies at the
+  record's last spot; out of bounds may be over the end line; a touchdown
+  over either goal by the side whose goal it is.
+- 213 of 228 fixture downs drawn. Not drawn: eight 2019 chains whose men
+  have no positions (no quarterback found; plain such downs too: milestone
+  8), a bad snap to a punter (its base run draws nothing: not looked
+  into), the
+  stripped punt return, the fumbled pick return and two chains (by the
+  rules above), the bobble down, and a second-quarterback target (as
+  before). Cost: median 4.4 ms, worst 59 ms (a chain simulates once per
+  break).
 
 ### 7. Feats and failures
 
@@ -434,3 +476,6 @@ page).
 - 2026-12-18: milestone 5 landed: field goals, tries, punts and kickoffs
   that end clean (149 of 228 drawn). Muffs, blocks and onside kicks moved
   to milestone 6.
+- 2026-12-18: milestone 6 landed: loose balls, laterals, chains and wiped
+  plays (213 of 228 drawn); a loose down planned a stretch at a time from
+  where everyone is; kickoffs timed from the kick.

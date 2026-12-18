@@ -13,19 +13,25 @@
  *   till the kick);
  * - a kneel: an offensive man is down on a knee with the ball at the whistle;
  * - a spike: an offensive man spikes it, and it lies on the ground at the whistle;
- * - a handoff, a catch, a pick: the man it names has the ball from then to the whistle;
+ * - a handoff, a catch, a pick: the man it names has the ball from then to the whistle
+ *   (or, where the down goes on past a fumble, a muff, a block or a lateral, at some time);
+ *   a fumble's man who falls on it, and a lateral's, have it at some time;
  * - a throw: it leaves at the record's time (to `THROW_NEAR` seconds, where the time is not
  *   filled), and comes down at its spot (to `SPOT_NEAR` yards downfield, on its side);
  * - an incompletion: nobody has the ball after the throw, and it lies on the ground at the
  *   whistle;
- * - a tackle or a sack: the ball dies at the record's spot, to `SPOT_NEAR` yards downfield
- *   and on its side of the ball (left, right, or within `MIDDLE` of it), with every man the
- *   record names as tackler or sacker within `TACKLER_NEAR` yards of it; a sacked ball is
- *   the offense's;
- * - out of bounds: the ball crosses the sideline (to `SPOT_NEAR` yards) on its side at the
- *   record's spot downfield, and is out at the whistle;
- * - a touchdown: the side that scores (the defense, on a pick or a kick return) carries
- *   the ball over the goal line by the whistle;
+ * - a tackle or a sack that ends the down: the ball dies at the record's spot, to
+ *   `SPOT_NEAR` yards downfield and on its side of the ball (left, right, or within
+ *   `MIDDLE` of it), with every man the record names as tackler or sacker within
+ *   `TACKLER_NEAR` yards of it; a sacked ball is the offense's. One before a break is a
+ *   hit: its men get within `TACKLER_NEAR` of the ball or the man who last had it;
+ * - a fumble, a muff, a block: the ball is loose after the snap; a down ended by a man
+ *   falling on it ends at the record's last spot;
+ * - out of bounds (a man's, or a loose ball's): the ball crosses the sideline or the end
+ *   line (to `SPOT_NEAR` yards) on its side at the record's spot downfield, and is out at
+ *   the whistle;
+ * - a touchdown: carried over the offense's goal line by one of them, or over theirs by
+ *   one of the defense, by the whistle;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
  *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
@@ -36,8 +42,14 @@ import { type ActionStrip, type BallPose, HZ, type Point, SET } from './strip';
 
 const PASSES = new Set(['bullet', 'touch', 'lob']);
 
-/** Kicks the other side returns: a touchdown on one is theirs. */
-const RETURNED = new Set(['punt', 'kickoff']);
+/** Beats after which a man may not keep the ball to the whistle. */
+const BREAKS = new Set(['fumble', 'muff', 'blocked', 'lateral']);
+/** Beats that give a man the ball. */
+const HOLDS = new Set(['handoff', 'catch', 'interception', 'fumble', 'lateral']);
+
+/** The ball on the ground or bouncing, nobody's. */
+const isLoose = (b: BallPose): boolean =>
+  b.holder === null && (b.flight === null || !PASSES.has(b.flight.kind));
 
 /** Whether a point is on a lane's side of the ball. */
 const onSide = (lane: string | null | undefined, y: number): boolean =>
@@ -117,20 +129,49 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (!b || b.holder !== null || b.flight !== null || b.height > 0)
       broken.push('the ball is not on the ground at the whistle');
   }
-  for (const kind of ['handoff', 'catch', 'interception']) {
-    const beat = down.beats.find((b) => b.kind === kind);
-    if (!beat || beat.who.length === 0) continue;
+  // The beats in order, the chain's after them: a down that goes on past a break.
+  const seq = [...down.beats, ...down.chain].filter(
+    (b) => b.kind !== 'foul' && b.kind !== 'bobble',
+  );
+  const last = seq.at(-1);
+  const breaks = (i: number) => seq.slice(i + 1).some((b) => BREAKS.has(b.kind));
+  const hasIt = (to: string) => strip.ball.slice(0, end + 1).some((b) => b.holder === to);
+  seq.forEach((beat, i) => {
+    if (!HOLDS.has(beat.kind) || beat.who.length === 0) return;
+    if (beat.kind === 'fumble' && beat.how === 'outOfBounds') return;
     const to = beat.who[0]!;
+    if (breaks(i) || beat.kind === 'fumble' || beat.kind === 'lateral') {
+      if (!hasIt(to)) broken.push(`${to} never has the ball after the ${beat.kind}`);
+      return;
+    }
     const first = strip.ball.findIndex((b) => b.holder === to);
     const kept = first >= 0 && strip.ball.slice(first, end + 1).every((b) => b.holder === to);
-    if (!kept) broken.push(`${to} does not have the ball from the ${kind} to the whistle`);
-  }
+    if (!kept) broken.push(`${to} does not have the ball from the ${beat.kind} to the whistle`);
+  });
   const thrown = down.beats.findIndex((b) => b.kind === 'throw');
   if (thrown >= 0) broken.push(...throwBroken(down, strip, thrown));
   const ball = strip.ball[end];
-  for (const kind of ['tackle', 'sack'] as const) {
-    const beat = down.beats.find((b) => b.kind === kind);
-    if (!beat || !ball) continue;
+  // A tackle or a sack that ends the down: the ball dies there, its men on it. One before
+  // a break is a hit: its men get to the ball.
+  for (const beat of seq) {
+    const kind = beat.kind;
+    if ((kind !== 'tackle' && kind !== 'sack') || !ball) continue;
+    if (beat !== last) {
+      // The man with the ball, or who last had it.
+      const had: (string | null)[] = [];
+      strip.ball.forEach((b, t) => had.push(b.holder ?? had[t - 1] ?? null));
+      for (const w of beat.who) {
+        const met = strip.ball.slice(0, end + 1).some((b, t) => {
+          const p = poseOf(w, t);
+          const h = had[t] ? poseOf(had[t]!, t) : undefined;
+          const near = (q: { x: number; y: number }) =>
+            p !== undefined && Math.hypot(p.x - q.x, p.y - q.y) <= TACKLER_NEAR;
+          return near(b) || (h !== undefined && had[t] !== w && near(h));
+        });
+        if (!met) broken.push(`${w}, who made the ${kind}, never gets to the ball`);
+      }
+      continue;
+    }
     if (beat.at?.x !== undefined && beat.at.x !== null) {
       if (Math.abs(ball.x - beat.at.x) > SPOT_NEAR)
         broken.push(`the ball dies at ${ball.x.toFixed(1)}, not ${beat.at.x}`);
@@ -145,30 +186,54 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (kind === 'sack' && !offense.has(ball.holder ?? ''))
       broken.push('the sacked ball is not the offense`s');
   }
-  const out = down.beats.find((b) => b.kind === 'outOfBounds');
+  // A down ended by a man falling on a loose ball: it dies at the record's last spot.
+  if (last?.kind === 'fumble' && last.how !== 'outOfBounds' && ball) {
+    const x = last.at?.x ?? seq.at(-2)?.at?.x ?? null;
+    if (x !== null && Math.abs(ball.x - x) > SPOT_NEAR)
+      broken.push(`the ball dies at ${ball.x.toFixed(1)}, not ${x}`);
+  }
+  if (seq.some((b) => b.kind === 'muff' || b.kind === 'blocked' || b.kind === 'fumble')) {
+    const loose = strip.snap !== null && strip.ball.slice(strip.snap, end + 1).some(isLoose);
+    if (!loose) broken.push('the ball is never loose');
+  }
+  const yl = down.yardline ?? 50;
+  const beyond = (b: BallPose) => b.x > 110 - yl || b.x < -yl - 10;
+  const outs = seq.filter(
+    (b) => b.kind === 'outOfBounds' || (b.kind === 'fumble' && b.how === 'outOfBounds'),
+  );
+  const out = outs.at(-1);
   if (out && ball) {
-    // Where it crosses the sideline, which the record spots; it is still out at the whistle.
-    const across = (b: BallPose) => Math.abs(b.y + (down.hash ?? 0));
+    // Where it crosses the sideline (or the end line), which the record spots; it is still
+    // out at the whistle.
+    const outX = outs
+      .map((b) => b.at?.x ?? null)
+      .filter((x) => x !== null)
+      .at(-1);
+    const across = (b: BallPose) => (beyond(b) ? HALF_WIDTH : Math.abs(b.y + (down.hash ?? 0)));
     const crossed = strip.ball.slice(0, end + 1).find((b) => across(b) >= HALF_WIDTH) ?? ball;
-    if (out.at?.x !== undefined && out.at.x !== null && Math.abs(crossed.x - out.at.x) > SPOT_NEAR)
-      broken.push(`the ball goes out at ${crossed.x.toFixed(1)}, not ${out.at.x}`);
+    if (outX !== undefined && Math.abs(crossed.x - outX) > SPOT_NEAR)
+      broken.push(`the ball goes out at ${crossed.x.toFixed(1)}, not ${outX}`);
     const past = across(ball) >= HALF_WIDTH - SPOT_NEAR;
     const sideOf = Math.sign(ball.y + (down.hash ?? 0));
     const side = out.at?.lane === 'left' ? -1 : out.at?.lane === 'right' ? 1 : 0;
-    if (!past || (side !== 0 && sideOf !== side))
+    if (!past || (side !== 0 && sideOf !== side && !beyond(ball)))
       broken.push(`the ball is not out of bounds on the ${out.at?.lane ?? 'either'} side`);
   }
-  const score = down.beats.find((b) => b.kind === 'touchdown');
-  if (score?.at?.x !== undefined && score.at.x !== null) {
-    const goal = score.at.x;
-    const theirs =
-      down.beats.some((b) => b.kind === 'interception') || RETURNED.has(down.concept ?? '');
-    const scorers = new Set(
-      players.filter((p) => p.team === (theirs ? 'defense' : 'offense')).map((p) => p.id),
-    );
+  const score = seq.find((b) => b.kind === 'touchdown');
+  if (score) {
+    // Over the offense's goal by one of them, or over theirs by one of the defense; the
+    // record leaves out which in a chain.
+    const goals = (score.at?.x ?? null) === null ? [100 - yl, -yl] : [score.at!.x!];
+    const team = new Map(players.map((p) => [p.id, p.team]));
     const over = strip.ball
       .slice(0, end + 1)
-      .some((b) => scorers.has(b.holder ?? '') && (goal >= 0 ? b.x >= goal : b.x <= goal));
+      .some((b) =>
+        goals.some((goal) =>
+          goal >= 0
+            ? b.x >= goal && team.get(b.holder ?? '') === 'offense'
+            : b.x <= goal && team.get(b.holder ?? '') === 'defense',
+        ),
+      );
     if (!over) broken.push('nobody carries the ball over the goal line');
   }
   const fouls = down.beats.filter((b) => b.kind === 'foul');

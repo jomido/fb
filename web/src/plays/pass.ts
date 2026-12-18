@@ -37,6 +37,7 @@ import {
   DOWN_TO_WHISTLE,
   type Finish,
   RUN_PACE,
+  TACKLER_PACE,
   carrierMind,
   finish,
   endAt,
@@ -308,6 +309,14 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       record: how === 'tackle' || timed ? record : null,
       how,
     });
+    // A rusher the record has make the tackle starts for it at the throw: too far to get
+    // there by the time the record has him, the down is not drawn yet.
+    const far = tacklers.some(
+      (m) =>
+        rushers.includes(m) &&
+        (dist(at(m), carry!.contact) / TACKLER_PACE) * HZ > carry!.downTick - release,
+    );
+    if (far) return null;
   } else if (kind === 'pass' && !beat('incomplete')) return null;
   if (kind === 'sack') {
     const x = sacked?.at?.x;
@@ -502,6 +511,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       const own = after(m, t, me, all);
       if (own) return own;
       if (t >= whistle) return null;
+      // The record's tackler: once it is thrown, after the catch.
+      if (carry && tacklers.includes(m) && t >= release && kind === 'pass')
+        return tacklerMind(carry, 8.5)(t, me, ballAt(all, t));
       if (t >= rushEnds && !loose) return { to: me.at, face: ballAt(all, t) };
       // Free: at the passer.
       if (t < hurry) return { to: add(qbNow, [1.2, 0]), by: hurry, face: qbNow };
@@ -662,6 +674,10 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       return { x: land[0], y: land[1], height: 0, holder: null, flight: null };
     },
     dead: carry ? carry.end : [0, 0],
+    carry:
+      carry && carrier
+        ? { holder: carrier.id, from: carrier === qb ? snap + TAKE : arrival, finish: carry }
+        : undefined,
     signal: carry
       ? endSignal(carry)
       : { state: 'incomplete', from: whistle + 10, to: whistle + 70 },

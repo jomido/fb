@@ -338,6 +338,7 @@ export const planRun = (s: Setting): Plan | null => {
     ball: (t, where) => held(holder(t), where),
     dead: end,
     signal: endSignal(fin),
+    carry: { holder: carrier.id, from: handTick, finish: fin },
     events: [
       ...(keeper ? [] : [{ tick: handTick, kind: 'handoff', text: 'handoff' }]),
       ...endEvent(fin),

@@ -33,6 +33,10 @@ export const DOWN_TO_WHISTLE = 18;
 const HIT = 30;
 /** How near a tackler sets himself before he takes the carrier on, yards. */
 const ANCHOR_NEAR = 1.6;
+/** Farther than this from where he runs to, a tackler looks where he goes, yards. */
+const LOOK_NEAR = 5;
+/** Farther than this from the ball when the carrier goes down, a tackler is late, yards. */
+const LATE_NEAR = 2.5;
 
 /** Ticks to cover `d` yards from a standstill, speeding up at `accel` to `top`. */
 export const runTicks = (d: number, top: number, accel: number): number => {
@@ -182,10 +186,13 @@ export const tacklerMind =
     }
     if (f.how === 'score') return pursuerMind(f, top)(t, me, ball);
     const front = add(ball, scale(f.toward, 0.8));
+    // Late to him: he gets there, rather than tackle the air.
+    const behind = t >= f.downTick && dist(me.at, ball) > LATE_NEAR;
     if (t >= f.whistle) {
-      if (t < f.whistle + 40) return { act: { state: 'down', since: f.downTick + 30 } };
-      return null;
+      if (t < f.whistle + 40 && !behind) return { act: { state: 'down', since: f.downTick + 30 } };
+      return behind && t < f.whistle + 40 ? { to: front, face: ball } : null;
     }
+    if (behind) return { to: front, face: dist(me.at, front) > LOOK_NEAR ? undefined : ball };
     if (t >= f.downTick)
       return {
         act: { state: 'tackle', since: f.downTick - 8 },
@@ -195,9 +202,10 @@ export const tacklerMind =
       return { act: { state: 'anchor', since: f.meet }, to: front, face: ball };
     if (t >= f.meet - 4) return { to: front, face: ball };
     const spot = add(f.contact, scale(f.toward, 0.8));
-    // Behind: flat out. Else timed to meet him.
+    // Behind: flat out. Else timed to meet him. Far off, he looks where he runs.
     const late = (dist(me.at, spot) / top) * HZ > f.meet - t - 6;
-    return late ? { to: spot, face: ball } : { to: spot, by: f.meet, face: ball };
+    const face = dist(me.at, spot) > LOOK_NEAR ? undefined : ball;
+    return late ? { to: spot, face } : { to: spot, by: f.meet, face };
   };
 
 /** One of the carrier's foes not in the tackle: to the ball, off him till contact, then on. */

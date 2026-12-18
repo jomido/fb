@@ -58,8 +58,10 @@ const PUNT_CONTACT = 16;
 /** Ticks from the holder's having the ball to the kick, and the punter's. */
 const HOLD_TO_KICK = 50;
 const CATCH_TO_PUNT = 54;
-/** Ticks the kicker takes from his start to the tee on a kickoff. */
-const KICKOFF_RUN = 75;
+/** A kickoff: from the snap (the clock starts with the kick) to the kick, and the tick his
+ * run-up starts in the set. */
+const KICKOFF_AFTER = KICK_CONTACT + 6;
+const RUN_UP = 4;
 /** Ticks before the ball gets to him that a catcher reaches for it. */
 const CATCH_REACH = 10;
 /** The fastest and slowest a kick may hang, as shares of its kind's speed. */
@@ -437,11 +439,12 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
       return null;
     });
   } else {
-    kickTick = snap + KICKOFF_RUN;
+    // The clock starts with the kick: he runs up through the set, and kicks at the snap.
+    kickTick = snap + KICKOFF_AFTER;
     foot = [0, 0];
     legs.push({ from: 0, lie: [0, 0] });
     minds.set(kicker.id, (t) => {
-      if (t < snap) return { act: { state: 'idle', since: 0 } };
+      if (t < RUN_UP) return { act: { state: 'idle', since: 0 } };
       if (t < kickTick - KICK_CONTACT)
         return { to: [-0.9, -0.5], by: kickTick - KICK_CONTACT, face: 'E' };
       if (t < kickTick + 30)
@@ -510,6 +513,12 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
   let tacklers: Player[] = [];
   const kicking = men.filter((m) => m.team === 'offense' && m !== kicker && m !== snapper);
   const coverage = men.filter((m) => m.team === 'offense' && m !== kicker);
+  // The coverage's lanes across the field, around where it comes down (the kicker's his own).
+  const covering = coverage.filter((m) => m !== kicker).sort((a, b) => at(a)[1] - at(b)[1]);
+  const laneOf = (m: Player) => {
+    const i = covering.indexOf(m);
+    return i < 0 ? land[1] : land[1] + (i - (covering.length - 1) / 2) * 3.2;
+  };
   if (catches) legs.push({ from: lands, held: returner.id });
   if (catches && ending && returned) {
     const named = [kicker, ...coverage].filter((m) => ending.beat.who.includes(m.id));
@@ -525,7 +534,7 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
       from: land,
       start: carryFrom,
       end,
-      tacklers: tacklers.map(() => add(land, [-6, 0])),
+      tacklers: tacklers.map((m) => [land[0] - 6, laneOf(m)]),
       record: ending.how === 'tackle' || timed ? record : null,
       how: ending.how,
     });
@@ -594,11 +603,11 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
   });
 
   // The coverage: down the lanes, the gunners from the snap, the rest once it is kicked.
-  const lanes = coverage.filter((m) => m !== kicker).sort((a, b) => at(a)[1] - at(b)[1]);
+  const lanes = covering;
   lanes.forEach((m, i) => {
     if (m === snapper && kind === 'punt') return; // set below with the line
     const gunner = kind === 'punt' && Math.abs(at(m)[1]) > 10;
-    const lane = land[1] + (i - (lanes.length - 1) / 2) * 3.2;
+    const lane = laneOf(m);
     const go = kind === 'kickoff' ? kickTick - 24 : gunner ? snap + 4 : kickTick + rng.int(0, 14);
     const target: Point = [restAt[0] - 4 - Math.abs(i - lanes.length / 2) * 0.8, lane];
     const tackler = tacklers.includes(m);
@@ -680,6 +689,7 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
     minds,
     ball: ballAt,
     dead: carry ? carry.end : restAt,
+    carry: carry && returner ? { holder: returner.id, from: lands, finish: carry } : undefined,
     signal,
     events,
   };

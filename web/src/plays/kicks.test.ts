@@ -6,14 +6,14 @@ import { CROSSBAR, UPRIGHT } from './kicks';
 const named = (name: string) => FIXTURE.find((f) => f.name === name)!.down;
 
 describe('kicks', () => {
-  it('take field goals, punts and kickoffs that end clean, and leave muffs and blocks', () => {
+  it('take field goals, punts and kickoffs that end clean, and leave muffs and blocks loose', () => {
     expect(kindOf(named('2023 field goal good'))).toBe('fieldGoal');
     expect(kindOf(named('2023 extra point wide right'))).toBe('fieldGoal');
     expect(kindOf(named('2023 punt return tackled'))).toBe('punt');
     expect(kindOf(named('2023 kickoff fair catch'))).toBe('kickoff');
-    expect(kindOf(named('2023 punt muffed, lost'))).toBeNull();
-    expect(kindOf(named('2023 field goal blocked, fallen on'))).toBeNull();
-    expect(kindOf(named('2023 onside kick, recovered by the receivers'))).toBeNull();
+    expect(kindOf(named('2023 punt muffed, lost'))).toBe('loose');
+    expect(kindOf(named('2023 field goal blocked, fallen on'))).toBe('loose');
+    expect(kindOf(named('2023 onside kick, recovered by the receivers'))).toBe('loose');
   });
 
   it('send a good field goal between the uprights, over the bar', () => {

@@ -67,7 +67,20 @@ All in `web/src/plays/`, pure:
    down its lanes, the gunners from the snap, the kicker a safety; the
    return team walling for a returner who catches it and runs, signals a
    fair catch, or kneels in the end zone; a kick downed, out of bounds or
-   in the end zone left to lie). Each plan is timed backwards from where and when the record
+   in the end zone left to lie; a kickoff's clock starts with the kick, so
+   the kicker runs up through the set).
+   `loose.ts` draws a down that goes on past a break (a fumble, a muff, a
+   block, a lateral, and the record's chain of them after the down's end):
+   its base by its own kind up to the break, then a stretch at a time, each
+   planned from where everyone really is at its break (the plan so far is
+   simulated to that tick). A hit knocks it loose when a named tackler is
+   really on him; the ball squirts toward the man the record has fall on
+   it, who is recast nearer and brought in on the hit; a pitch waits for
+   its man, who trails the carrier; a blocker rushes the kicker's foot.
+   Where the whole runs past the record, the base is planned again
+   shorter; one that cannot be fitted to within a second, or a hit no
+   named man can make, is not drawn yet. A wiped play (an accepted foul,
+   what happened unknown) is drawn as a plain short run. Each plan is timed backwards from where and when the record
    ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
    and slowing for a turn of more than 60 degrees (`script.sharp`). `choreograph.ts` adds what
    every kind shares: fouls after the whistle, men easing off, the
