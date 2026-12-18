@@ -638,6 +638,8 @@ const PILE_UP = 75;
 const TACKLER_UP = 15;
 /** On a throw, this many defenders break on the ball; the rest drift at DRIFT of top speed. */
 const ON_THE_BALL = 3;
+/** On a run, a receiver stalks a man in coverage no further than this from him, yards. */
+const STALK_REACH = 14;
 /**
  * A tackler coming in a long way keeps this far off the carrier, yards, closing to the spot
  * where he meets him over SHADOW_CLOSE ticks at his own pace, then in for the hit over SHADOW_IN.
@@ -985,7 +987,8 @@ export const choreograph = (call: PlayCall): ActionStrip => {
   const memo: OpenMemo = {};
   const opens = (strip: ActionStrip, pins?: ReadonlyMap<string, number>): ActionStrip =>
     openField(call, strip, kit, pins, memo);
-  const first = opens(drawDown(call, new Map()));
+  const drawn = drawDown(call, new Map(), false, memo);
+  const first = opens(drawn);
   // A carrier held up draws the rest to him: drawn again, those who go sent there.
   const gather = gathering(call, first);
   const strip = gather.size
@@ -1015,7 +1018,16 @@ const goTicks = (call: PlayCall, gather: Gather): Map<string, number> => {
  * The down drawn whole. `gather`: those a hold-up draws in. `opened`: the open field draws
  * them up to when they go (open.ts), so each is where it put him then, exactly.
  */
-const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip => {
+/**
+ * `out.stalks`, if given, is filled with the receivers who stalk a man on a run, and whom
+ * (the open field keeps each on his man).
+ */
+const drawDown = (
+  call: PlayCall,
+  gather: Gather,
+  opened = false,
+  out: { stalks?: ReadonlyMap<string, string> } = {},
+): ActionStrip => {
   const players = [...call.offense.players, ...call.defense.players];
   const burstOf = (id: string): Burst | undefined =>
     (call.feats ?? []).find((f): f is Burst => f.kind === 'burst' && f.by === id);
@@ -1390,6 +1402,45 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
 
     const tacklers = end?.kind === 'tackle' ? end.by : [];
     const offenseCarries = carrier ? team(carrier.id) === 'offense' : false;
+
+    // On a run, each receiver stalks a real man from the snap: whoever has him in man, else the
+    // nearest man in coverage on his side within STALK_REACH. Never the record's tacklers, a
+    // man someone already blocks, or anyone a feat names: they have their own parts.
+    const stalks = new Map<string, string>();
+    if (running) {
+      const busy = new Set<string>([...tacklers, ...blockerOf.keys()]);
+      for (const f of call.feats ?? []) {
+        if ('by' in f && typeof f.by === 'string') busy.add(f.by);
+        if ('on' in f && typeof f.on === 'string') busy.add(f.on);
+      }
+      const covering = call.defense.players.filter((d) => {
+        const j = call.assignments[d.slot];
+        return (j?.kind === 'zone' || j?.kind === 'man') && !busy.has(d.slot);
+      });
+      const receivers = call.offense.players
+        .filter((r) => call.assignments[r.slot]?.kind === 'route' && r.slot !== carrier?.id)
+        .sort((x, y) => Math.abs(y.at[1]) - Math.abs(x.at[1]));
+      const taken = new Set<string>();
+      for (const r of receivers) {
+        const onHim = covering.find((d) => {
+          const j = call.assignments[d.slot];
+          return j?.kind === 'man' && j.on === r.slot && !taken.has(d.slot);
+        });
+        const near = covering
+          .filter(
+            (d) =>
+              !taken.has(d.slot) &&
+              dist(d.at, r.at) <= STALK_REACH &&
+              (Math.sign(d.at[1]) === Math.sign(r.at[1]) || Math.abs(d.at[1] - r.at[1]) < 6),
+          )
+          .sort((x, y) => dist(x.at, r.at) - dist(y.at, r.at))[0];
+        const man = onHim ?? near;
+        if (man) {
+          stalks.set(r.slot, man.slot);
+          taken.add(man.slot);
+        }
+      }
+    }
 
     /**
      * How the bout against `rusher` ends, from the beats: the sacker and a blocked tackler win
@@ -2461,9 +2512,11 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
           0,
         );
         const runEnd = s + 4 + Math.round((length / (top * 0.85)) * HZ);
+        // A run: he may stalk a man instead (once the defense is planned, below).
+        if (stalks.has(a.slot)) continue;
         plan.legs.push(...along(a.at, route.length ? route : [a.at], s + 4, runEnd));
         if (running) {
-          // A run: the receiver stalks his man and blocks.
+          // A run: the receiver blocks where his route ends.
           plan.acts.push({ from: runEnd, to: whistle + 20, state: 'block' });
           plan.legs.push({ end: whistle + 20, face: 'E' });
         } else {
@@ -2860,6 +2913,52 @@ const drawDown = (call: PlayCall, gather: Gather, opened = false): ActionStrip =
       } else {
         plan.legs.push({ end: ticks });
       }
+    }
+
+    // The receivers who stalk a man on a run: straight at him from the snap, blocking him from
+    // his own side, unless the man's own part follows the receiver (a man in man coverage on
+    // him): then where his route ends, as before.
+    const follows = (from: string, to: string, seen = new Set<string>()): boolean =>
+      from === to ||
+      [...planOf(from).deps].some((d) => !seen.has(d) && (seen.add(d), follows(d, to, seen)));
+    const stalking = new Map<string, string>();
+    out.stalks = stalking;
+    for (const [slot, stalked] of stalks) {
+      const plan = planOf(slot);
+      const a = alignOf(slot);
+      const top = topOf(slot);
+      const job = call.assignments[slot];
+      if (follows(stalked, slot)) {
+        const route = job?.kind === 'route' ? job.path.map((p) => add(a.at, p)) : [];
+        const length = route.reduce(
+          (acc, p, i) => acc + dist(i === 0 ? a.at : route[i - 1]!, p),
+          0,
+        );
+        const runEnd = s + 4 + Math.round((length / (top * 0.85)) * HZ);
+        plan.legs.push(...along(a.at, route.length ? route : [a.at], s + 4, runEnd));
+        plan.acts.push({ from: runEnd, to: whistle + 20, state: 'block' });
+        plan.legs.push({ end: whistle + 20, face: 'E' }, { end: ticks });
+        continue;
+      }
+      stalking.set(slot, stalked);
+      const theirs = ref(plan, stalked);
+      const there = s + 4 + Math.round((dist(a.at, alignOf(stalked).at) / (top * 0.9)) * HZ);
+      plan.legs.push({ end: s + 4, face: 'E' });
+      plan.legs.push({
+        end: whistle + 20,
+        follow: {
+          at: (t, me) => {
+            const p = theirs(t);
+            if (!p) return null;
+            return add(p, scale(unit(add(unit(sub(me, p)), [-0.5, 0])), GAP));
+          },
+          speed: top * 0.9,
+          near: 0.1,
+        },
+        face: { toward: theirs },
+      });
+      plan.acts.push({ from: there, to: whistle + 20, state: 'block' });
+      plan.legs.push({ end: ticks });
     }
 
     // After an interception the offense chases the ball.

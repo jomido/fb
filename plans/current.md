@@ -41,8 +41,8 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 73):
-   R1 258, R2 1, R3 563, R4 876, R5 1973, R6 44, R7 1, R8 27, R9 3821,
-   R10 507, R11 275, R12 25, R13 24, R14 11, R15 0, R16 34, R17 83.
+   R1 259, R2 1, R3 552, R4 872, R5 1931, R6 39, R7 1, R8 27, R9 3821,
+   R10 506, R11 278, R12 25, R13 24, R14 11, R15 0, R16 34, R17 85.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -480,7 +480,8 @@ blocking anyone.
       `chain.ts` already works this way (a step for everyone each tick), so
       start from its structure, not its ring
 - [x] Linemen hold their man while he is there, and let go when he leaves
-- [ ] Receivers on a run block a real man, or go and find one
+- [x] Receivers on a run block a real man, or go and find one (stalks;
+      one in man coverage on him still blocks where his route ends)
 - [ ] The first events: a held block, a missed tackle, an arm tackle, a
       lineman losing his feet, a bad angle
 - [ ] `Failure`, a type beside `Feat`, and its own list on the strip. The
@@ -570,6 +571,28 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, receivers stalk a man on a run. Counting the
+  unnamed men behind R4 first (open.ts, at the tick each starts trailing,
+  held-up downs counted twice): 3,903 from in front never blocked in the
+  open, 627 blocked and let go; behind him 1,607. From in front, why no
+  failure: within MISS_SPARE of the hit 1,609, pinned later (a pile-goer)
+  1,562, another man already charging (one at a time) 1,094, too soon
+  after a failure 261, the down's budget 4. Most had a free teammate, but
+  by then the defender is within 6 yd of the carrier. Now (`choreo.ts`
+  `stalks`): on a run each receiver picks a man in coverage (the one on
+  him in man, else the nearest on his side within STALK_REACH, 14 yd;
+  never a tackler, a blocked man, or one a feat names) and from the snap
+  goes straight at him, blocking from his own side; unless that man's
+  part follows him (man coverage), then where his route ends, as before
+  (decided once the defense is planned, by the plans' dependencies). The
+  open field takes them (`OpenMemo.stalks`): his own man, taken once he is
+  free and nobody has him. Sample: R5 1,973 to 1,931, R3 563 to 552, R6
+  44 to 39, R4 876 to 872; R17 83 to 85. Small: the receivers do block,
+  but most early arrivals come through elsewhere (on g0:4044 the SS is
+  the right tackle's, who is late). What could come next (for Jon): two
+  men going in at once where the down has room (the 1,094); a man there
+  within the last half second joins the tackle, unlabelled (the 1,609).
 
 - 2026-12-17: milestone 4, tacklers stop shadowing. R4 broken down by
   who: of 1,577 stretches, 687 were the record's own tacklers, at the

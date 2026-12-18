@@ -265,6 +265,8 @@ export type OpenMemo = {
   carried?: Map<string, string>;
   /** The first time's spots and tracks. */
   pos?: Map<string, Point[]>;
+  /** Receivers who stalk a man on a run (choreo.ts), and whom: their own man here. */
+  stalks?: ReadonlyMap<string, string>;
   tracks?: Map<string, Track>;
 };
 
@@ -351,6 +353,8 @@ export const openField = (
     const man = (job.kind === 'block' || job.kind === 'protect') && job.on;
     if (man && !named.has(b) && !named.has(man) && loose.has(man)) assigned.set(b, man);
   }
+  for (const [b, man] of memo.stalks ?? [])
+    if (!named.has(b) && !named.has(man) && loose.has(man)) assigned.set(b, man);
   const mine = (id: string): boolean => teamOf(id) === teamOf(carrier);
   const byTick = ids.filter((id) => !mine(id) && !named.has(id) && loose.get(id)! < ticks);
   byTick.sort((a, b) => loose.get(a)! - loose.get(b)!);
@@ -606,6 +610,20 @@ export const openField = (
         if (man && isFree.has(man) && !blockedBy.has(man) && ![...going.values()].includes(man))
           going.set(id, man);
       }
+    // A receiver stalking a man on a run goes to him once he is free, if nobody has him.
+    for (const [id, man] of memo.stalks ?? [])
+      if (
+        live &&
+        isFree.has(id) &&
+        isFree.has(man) &&
+        !named.has(man) &&
+        !going.has(id) &&
+        !pairs.has(id) &&
+        !blockedBy.has(man) &&
+        !parted.has(`${id}|${man}`) &&
+        ![...going.values()].includes(man)
+      )
+        going.set(id, man);
     // A bout on the line carries on, from where the two of them are.
     for (const [b, man] of carried)
       if (
