@@ -27,7 +27,7 @@ type Point = readonly [x: number, y: number];
 export const STREAK_PX = 64;
 /** How long the thrower blinks, ticks from the start of his throw. */
 export const HIGHLIGHT_TICKS = 150;
-/** The throw's art lets the flag go this many ticks in (choreo.ts pushes the flag then). */
+/** The throw's art lets the flag go this many ticks in (the choreographer lets it go then). */
 export const THROW_LEAD = 10;
 /** On for this many ticks of each BLINK. */
 const BLINK = 16;

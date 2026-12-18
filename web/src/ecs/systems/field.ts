@@ -3,14 +3,18 @@ import { type Keys, justPressed } from '../../core/keys';
 import { dissolve } from '../../gfx/dither';
 import { GLOW_REACH, breathAt, glowAlpha, glowOf } from '../../gfx/glow';
 import type { Pixmap } from '../../gfx/pixmap';
-import { type LiveState, type Team, downTick, goesLeft } from '../../live/state';
+import { type LiveState, type Team, downTick } from '../../live/state';
 import { type Kit, kitFor } from '../../players/kit';
 import { HALO } from '../../players/possession';
-import { aftermath } from '../../plays/aftermath';
-import { celebration } from '../../plays/celebrate';
-import { choreograph } from '../../plays/choreo';
 import type { ActionStrip } from '../../plays/strip';
-import { type DownView, type Halo, ZOOMS, type Zoom, createDownView } from '../../plays/view';
+import {
+  type DownView,
+  type Halo,
+  type Spot,
+  ZOOMS,
+  type Zoom,
+  createDownView,
+} from '../../plays/view';
 import { TEAM_COLOURS, type TeamColours } from '../../teams/colours';
 import type { System } from '../system';
 
@@ -44,19 +48,27 @@ export const unitKits = (
     (unit === 'offense') === homeHasIt ? kitFor(home, 'home', skin) : kitFor(away, 'away', skin);
 };
 
+/** A down to draw: its strip, where it is snapped, and who has the ball. */
+export type Drawing = {
+  readonly seq: number;
+  readonly strip: ActionStrip;
+  readonly spot: Spot;
+  readonly offense: 'home' | 'away' | null;
+  readonly left: boolean;
+};
+
 /**
  * The field, under the HUD: the down in progress drawn from its strip (plays/view.ts) on
- * the session's time, into one frame-sized texture. Minus and plus zoom between the
- * levels; a zoom, or the next down, comes in with the ordered dither (gfx/dither.ts),
- * never a blend. After a down plays out, its players walk off to the new spot and mill
- * there until the next snap (plays/aftermath.ts). A down it cannot draw yet (no call: a muff, a lateral) is marked by the
- * last drawn down's players back where they were set, celebrating while the ball is live
- * (plays/celebrate.ts). Nothing shows before the first down drawn. The carrier's halo
- * glows (gfx/glow.ts): a texture at the stage's whole-number scale, shown at 1/scale, so on device pixels,
- * added over the field and breathing once a second.
+ * the session's time, into one frame-sized texture. `drawingOf` turns the live state into
+ * the down to draw (the choreographer, docs/choreographer.md); nothing shows while it gives
+ * none. Minus and plus zoom between the levels; a zoom, or the next down, comes in with the
+ * ordered dither (gfx/dither.ts), never a blend. The carrier's halo glows (gfx/glow.ts): a
+ * texture at the stage's whole-number scale, shown at 1/scale, so on device pixels, added
+ * over the field and breathing once a second.
  */
 export const fieldSystem = (
   live: () => LiveState,
+  drawingOf: (s: LiveState) => Drawing | null,
   layer: Container,
   keys: Keys,
   width: number,
@@ -115,38 +127,27 @@ export const fieldSystem = (
   let halo: Halo | null = null;
 
   let shown: { seq: number; view: DownView } | null = null;
-  /** The strip of the latest down drawn (`LiveState.drawn`), kept for one not drawn. */
-  let drawnStrip: { seq: number; strip: ActionStrip } | null = null;
-  const stripOf = (seq: number, make: () => ActionStrip): ActionStrip => {
-    if (drawnStrip?.seq !== seq) drawnStrip = { seq, strip: make() };
-    return drawnStrip.strip;
-  };
   let zoom: Zoom = OPEN_ZOOM;
   /** Seconds into a cut, from the picture in `from`; null when none. */
   let cut: number | null = null;
   let drawn = '';
 
   const viewOf = (s: LiveState): DownView | null => {
-    const d = s.down;
+    const d = drawingOf(s);
     if (!d) return null;
-    if (shown?.seq !== d.out.seq) {
+    if (shown?.seq !== d.seq) {
       const home = coloursOf(s.home, 'MON');
       const away = coloursOf(s.away, home === TEAM_COLOURS.CAP ? 'MON' : 'CAP');
-      const out = s.drawn;
-      if (!out) return null;
-      const strip = stripOf(out.seq, () => choreograph(out.call));
       const next = createDownView({
-        call: out.call,
-        strip: d.out.call
-          ? aftermath(strip, out.call.situation.hash)
-          : celebration(strip, d.out.live),
+        strip: d.strip,
+        spot: d.spot,
         size: [width, height],
-        kitOf: unitKits(home, away, out.offense),
-        kits: `live/${s.home?.abbr}/${s.away?.abbr}/${out.offense}`,
-        left: goesLeft(out),
+        kitOf: unitKits(home, away, d.offense),
+        kits: `live/${s.home?.abbr}/${s.away?.abbr}/${d.offense}`,
+        left: d.left,
       });
       if (shown) startCut();
-      shown = { seq: d.out.seq, view: next };
+      shown = { seq: d.seq, view: next };
     }
     return shown.view;
   };

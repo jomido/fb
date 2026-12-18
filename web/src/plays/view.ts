@@ -1,7 +1,7 @@
 /**
  * A down as seen: the frame at any tick of its ActionStrip, at any zoom level,
- * as RGBA words (gfx/frame.ts). The lab's Downs page and the live game both
- * draw through this; neither touches the strip's drawing rules.
+ * as RGBA words (gfx/frame.ts). Whatever draws a down draws it through this, and
+ * never touches the strip's drawing rules.
  *
  * - **Levels** (field/field.ts FIELD_SCALES): discs at 5 and 8 px per yard
  *   (players/markers.ts), players drawn whole at 16. Each level is its own
@@ -21,9 +21,9 @@
  * - **Flags:** a flag in flight trails a streak at every level, is a small
  *   square at the far ones, and its thrower blinks in its colour (plays/flag.ts).
  * - **Marks:** a shell may outline men in a colour (two pixels round their drawing, over the
- *   carrier's halo) or put a dot of a colour over their heads, on top of everything: the
- *   lab marks who breaks a rule (plays/rules.ts) and the men it follows. The game marks none.
- * - **Direction:** a call sees the field from its offense, going right. A
+ *   carrier's halo) or put a dot of a colour over their heads, on top of everything (a
+ *   lab's, to point men out). The game marks none.
+ * - **Direction:** a strip sees the field from its offense, going right. A
  *   down going `left` is turned half round: positions and facings, never the
  *   art (pixel-art.md: no engine rotation or mirroring on lit art).
  */
@@ -63,8 +63,6 @@ import {
 } from '../players/possession';
 import { createSpriteCache } from '../players/sprite';
 import { type Direction, drawPointer, pinned, pointers } from '../ui/offscreen';
-import type { PlayCall } from './call';
-import { choreograph } from './choreo';
 import {
   ARROW,
   FAILURE_INK,
@@ -87,10 +85,14 @@ export type Unit = 'offense' | 'defense';
 /** The carrier's halo, where it lies in the frame (art px, its top left): for a glow. */
 export type Halo = { readonly pixmap: Pixmap; readonly x: number; readonly y: number };
 
+/** Where a down is snapped: yards from the offense's goal, and yards across from the middle. */
+export type Spot = { readonly yardline: number; readonly hash: number };
+
 export type DownViewOptions = {
-  readonly call: PlayCall;
-  /** The call's strip, if already choreographed. */
-  readonly strip?: ActionStrip;
+  /** The down, choreographed. */
+  readonly strip: ActionStrip;
+  /** Where it is snapped. */
+  readonly spot: Spot;
   /** The frame, art px. */
   readonly size: readonly [number, number];
   /** Each unit's kit, by skin. */
@@ -115,7 +117,7 @@ export type DownView = {
     tick: number,
     marks?: Marks,
   ) => { pixels: Uint32Array; halo: Halo | null };
-  /** Where a field point (yards, the call's view) shows in the frame at a tick. */
+  /** Where a field point (yards, the strip's view) shows in the frame at a tick. */
   readonly screenAt: (zoom: Zoom, tick: number, x: number, y: number) => [number, number];
 };
 
@@ -309,8 +311,7 @@ export const depthOf = (y: number, state: string): number =>
   y + (GROUND.has(state) ? -1e4 : AIR.has(state) ? 1e4 : 0);
 
 export const createDownView = (o: DownViewOptions): DownView => {
-  const { call, size, kitOf, kits, left = false } = o;
-  const strip = o.strip ?? choreograph(call);
+  const { strip, spot, size, kitOf, kits, left = false } = o;
   const face = (f: Facing): Facing => (left ? turned(f) : f);
 
   const levels = new Map<Zoom, Level>();
@@ -319,7 +320,7 @@ export const createDownView = (o: DownViewOptions): DownView => {
     if (!level) {
       const g = fieldGeometry(zoom);
       const ground = groundAt(zoom);
-      const { yardline, hash } = call.situation;
+      const { yardline, hash } = spot;
       const los = yardX(g, left ? 100 - yardline : yardline);
       const k = left ? -zoom : zoom;
       const toPx = (x: number, y: number): [number, number] => [

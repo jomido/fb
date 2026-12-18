@@ -1,7 +1,8 @@
 /**
  * THE ACTION STRIP: one down, baked. Every actor's pose on every 60 Hz tick
  * from the set to the end, the ball on every tick, the flags thrown and the
- * moments that matter. Made once per play by the choreographer (choreo.ts);
+ * moments that matter. Made once per play by the choreographer
+ * (docs/choreographer.md);
  * drawing a down is reading it (`sample`), so scrubbing, replaying and
  * pausing are free, and nothing at draw time can change what happens.
  *
@@ -19,6 +20,8 @@ import type { Hand } from '../players/sprite';
 import type { Feat, Point } from './call';
 
 export const HZ = 60;
+/** Ticks the players are set before the snap. */
+export const SET = 45;
 
 export type Pose<S extends string = StateName> = {
   readonly x: number;
@@ -211,7 +214,7 @@ const EXCHANGE: ReadonlySet<string> = new Set([
 
 /**
  * The longest each pair of teammates stays closer than `room` yards while the ball is live
- * (crowd.ts keeps them apart), keyed `a/b`; an exchange (snap, handoff) is not crowding.
+ * (the choreographer keeps them apart), keyed `a/b`; an exchange (snap, handoff) is not crowding.
  */
 export const crowding = (strip: ActionStrip, room: number): Map<string, number> => {
   const out = new Map<string, number>();

@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import { m5x7, m6x11 } from '../gfx/fonts';
 import { lineWidth } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
-import { SET } from '../plays/choreo';
+import { SET } from '../plays/strip';
 import {
   type DownOut,
   type DowntimeNow,
@@ -267,10 +266,8 @@ describe('timeouts', () => {
 });
 
 describe('the down on the field', () => {
-  // A call as the server sends it (server/src/fb/nfl/contract.py).
-  const [{ call }] = JSON.parse(
-    readFileSync(new URL('../plays/completed.json', import.meta.url), 'utf8'),
-  ) as [{ call: DownOut['call'] }];
+  // The live state never looks inside a call: whether there is one is all it keeps.
+  const call = { id: 'a call' } as NonNullable<DownOut['call']>;
   const out = (over: Partial<DownOut> = {}): DownOut => ({
     seq: 2,
     qtr: 1,

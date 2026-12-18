@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { OUTLINE } from '../players/kit';
 import { TRAIL } from '../players/possession';
-import { choreograph } from './choreo';
-import { EXAMPLES } from './examples';
 import {
   HIGHLIGHT_TICKS,
   STREAK_PX,
@@ -66,14 +64,5 @@ describe('the flag', () => {
     expect(lit.filter(Boolean).length).toBeGreaterThan(HIGHLIGHT_TICKS / 2);
     expect(lit.filter((x) => !x).length).toBeGreaterThan(0);
     expect(thrower([FLAG], 'U', start + HIGHLIGHT_TICKS)).toBe(false);
-  });
-
-  it('leaves the official where he is when he throws it, toward the fouler', () => {
-    const call = EXAMPLES.find((c) => c.id === 'holding')!;
-    const s = choreograph(call);
-    const [f] = s.flags;
-    const pose = (id: string) => s.tracks.find((t) => t.actor.id === id)!.poses[f!.tick]!;
-    expect(f!.from).toEqual([pose(f!.by).x, pose(f!.by).y]);
-    expect(f!.to).toEqual([pose('RT').x, pose('RT').y]);
   });
 });

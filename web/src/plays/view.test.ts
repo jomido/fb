@@ -4,15 +4,85 @@ import { rgba } from '../gfx/frame';
 import { ramp } from '../gfx/palette';
 import { kitFor } from '../players/kit';
 import { TEAM_COLOURS } from '../teams/colours';
-import { beatOf } from './call';
-import { EXAMPLES } from './examples';
-import { sample } from './strip';
+import { type ActionStrip, type BallPose, type Pose, SET, type Track, sample } from './strip';
 import { createDownView, depthOf, turned, ZOOMS } from './view';
 
 const SIZE = [640, 360] as const;
-const view = (id: string, left: boolean) =>
+const TICKS = 240;
+const WHISTLE = 200;
+const CATCH = 160;
+
+/** A man set at `at` until the snap, then running `v` (yd per tick) each way. */
+const man = (at: readonly [number, number], v: readonly [number, number]): Pose[] =>
+  Array.from({ length: TICKS }, (_, t) => {
+    const run = Math.max(0, Math.min(t, WHISTLE) - SET);
+    return {
+      x: at[0] + v[0] * run,
+      y: at[1] + v[1] * run,
+      facing: v[0] >= 0 ? 'E' : 'W',
+      state: run > 0 && t < WHISTLE ? 'run' : 'idle',
+      frame: run > 0 && t < WHISTLE ? Math.floor(t / 4) % 6 : 0,
+      hand: 'right',
+    };
+  });
+
+/** A hand-made down: the QB runs right with it, then throws to a receiver downfield. */
+const TRACKS: Track[] = [
+  {
+    actor: { kind: 'player', id: 'QB', team: 'offense', pos: 'QB', build: 'normal', skin: 0 },
+    poses: man([-5, 0], [0.12, 0.02]),
+  },
+  {
+    actor: { kind: 'player', id: 'WR', team: 'offense', pos: 'WR', build: 'light', skin: 1 },
+    poses: man([0, 4], [0.15, -0.01]),
+  },
+  {
+    actor: { kind: 'player', id: 'CB', team: 'defense', pos: 'CB', build: 'light', skin: 2 },
+    poses: man([6, 5], [0.12, -0.01]),
+  },
+  {
+    actor: { kind: 'official', id: 'R', skin: 3 },
+    poses: man([-12, 0], [0, 0]).map((p) => ({ ...p, state: 'idle' as const })),
+  },
+];
+const at = (id: string, t: number): Pose<string> =>
+  TRACKS.find((k) => k.actor.id === id)!.poses[t]!;
+const THROW = CATCH - 10;
+const ball = (t: number): BallPose => {
+  if (t < THROW || t >= CATCH) {
+    const holder = t < THROW ? 'QB' : 'WR';
+    return { x: at(holder, t).x, y: at(holder, t).y, height: 0, holder, flight: null };
+  }
+  // In the air: from where he let it go to where it is caught.
+  const [from, to, k] = [at('QB', THROW), at('WR', CATCH), (t - THROW) / (CATCH - THROW)];
+  return {
+    x: from.x + (to.x - from.x) * k,
+    y: from.y + (to.y - from.y) * k,
+    height: 1,
+    holder: null,
+    flight: { kind: 'bullet', tick: t - THROW, facing: 'E' },
+  };
+};
+const STRIP_BASE: ActionStrip = {
+  ticks: TICKS,
+  snap: SET,
+  whistle: WHISTLE,
+  tracks: TRACKS,
+  ball: [],
+  flags: [],
+  feats: [{ kind: 'burst', label: 'BREAKAWAY', by: 'QB', from: 60, to: 100 }],
+  failures: [],
+  events: [],
+};
+const STRIP: ActionStrip = {
+  ...STRIP_BASE,
+  ball: Array.from({ length: TICKS }, (_, t) => ball(t)),
+};
+
+const view = (left: boolean, strip = STRIP) =>
   createDownView({
-    call: EXAMPLES.find((c) => c.id === id) ?? EXAMPLES[0]!,
+    strip,
+    spot: { yardline: 40, hash: 0 },
     size: SIZE,
     kits: 'test',
     kitOf: (unit, skin) =>
@@ -25,8 +95,7 @@ const view = (id: string, left: boolean) =>
   });
 
 describe('a down as seen', () => {
-  const call = EXAMPLES[0]!;
-  const right = view(call.id, false);
+  const right = view(false);
 
   it('fills the frame at every level, opaque', () => {
     for (const zoom of ZOOMS) {
@@ -60,7 +129,7 @@ describe('a down as seen', () => {
   });
 
   it('turns a down going left half round: the same down through the middle of the frame', () => {
-    const left = view(call.id, true);
+    const left = view(true);
     for (const zoom of ZOOMS)
       for (let t = 0; t < right.strip.ticks; t += 25) {
         const b = sample(right.strip, t).ball;
@@ -72,19 +141,8 @@ describe('a down as seen', () => {
   });
 
   it('pops a star and the name of the feat over him once it ends, above him and nowhere else', () => {
-    const down = view('run-down', false);
-    const plain = createDownView({
-      call: EXAMPLES.find((c) => c.id === 'run-down')!,
-      strip: { ...down.strip, feats: [] },
-      size: SIZE,
-      kits: 'test',
-      kitOf: (unit, skin) =>
-        kitFor(
-          TEAM_COLOURS[unit === 'offense' ? 'MON' : 'CAP']!,
-          unit === 'offense' ? 'home' : 'away',
-          skin,
-        ),
-    });
+    const down = view(false);
+    const plain = view(false, { ...STRIP, feats: [] });
     const [f] = down.strip.feats;
     const t = f!.to + 30;
     for (const zoom of ZOOMS) {
@@ -115,31 +173,14 @@ describe('draw order overhead', () => {
 describe('the camera', () => {
   // Fitting the players in or not is no switch: as they spread past what fits, it eases on
   // without a swing (it moved up to 19 px a tick when it was).
-  it('never swings, away from kicks', () => {
-    const KICKS = ['punt', 'kickoff', 'attempt', 'onside'];
-    for (const c of EXAMPLES.filter((e) => !e.beats.some((b) => KICKS.includes(b.kind)))) {
-      const v = view(c.id, false);
-      let [last, most] = [v.screenAt(16, 0, 0, 0), 0];
-      for (let t = 1; t < v.strip.ticks; t++) {
-        const p = v.screenAt(16, t, 0, 0);
-        most = Math.max(most, Math.abs(p[0] - last[0]), Math.abs(p[1] - last[1]));
-        last = p;
-      }
-      expect(most, c.id).toBeLessThanOrEqual(8);
+  it('never swings', () => {
+    const v = view(false);
+    let [last, most] = [v.screenAt(16, 0, 0, 0), 0];
+    for (let t = 1; t < v.strip.ticks; t++) {
+      const p = v.screenAt(16, t, 0, 0);
+      most = Math.max(most, Math.abs(p[0] - last[0]), Math.abs(p[1] - last[1]));
+      last = p;
     }
-  });
-});
-
-describe('the camera on a kick', () => {
-  it('goes with the ball to the posts, leaving the players behind', () => {
-    const v = view('kick-good', false);
-    const at = beatOf(
-      EXAMPLES.find((c) => c.id === 'kick-good')!,
-      'attempt',
-    )!.at;
-    const inFrame = ([x, y]: readonly [number, number]): boolean =>
-      x >= 0 && x < SIZE[0] && y >= 0 && y < SIZE[1];
-    expect(inFrame(v.screenAt(16, v.strip.whistle, at[0], at[1]))).toBe(true);
-    expect(inFrame(v.screenAt(16, v.strip.whistle, 0, 0))).toBe(false); // the line, far behind
+    expect(most).toBeLessThanOrEqual(8);
   });
 });

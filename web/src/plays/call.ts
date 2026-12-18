@@ -1,9 +1,8 @@
 /**
  * THE PLAY CALL: everything decided about one down before it is drawn, as
  * plain data. The server makes these from a real play's record, filling what
- * the record doesn't say (server/src/fb/nfl/complete.py); the lab also has
- * hand-written ones (examples.ts). The choreographer (choreo.ts) turns one
- * into an ActionStrip.
+ * the record doesn't say (server/src/fb/nfl/complete.py). The choreographer
+ * that turned one into an ActionStrip is gone (docs/choreographer.md).
  *
  * Coordinates are yards in the play's own frame: x downfield from the line
  * of scrimmage (the offense attacks +x), y across from the ball, + to the

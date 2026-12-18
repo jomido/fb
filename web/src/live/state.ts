@@ -8,8 +8,7 @@
 import { type PixelFont, lineWidth, wrap } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
 import type { components } from '../net/schema';
-import { SET } from '../plays/choreo';
-import { HZ } from '../plays/strip';
+import { HZ, SET } from '../plays/strip';
 
 type Schemas = components['schemas'];
 export type Team = Schemas['TeamOut'];

@@ -1650,7 +1650,7 @@ const SECOND = {
       },
     ],
   },
-  // The struggle on the line (plays/line.ts picks among these by who is winning).
+  // The struggle on the line (the choreographer picks among these by who is winning).
   drive: {
     title: 'driving a man back (low, arms locked, feet churning)',
     loop: true,

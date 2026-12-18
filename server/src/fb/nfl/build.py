@@ -76,7 +76,7 @@ from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
 VERSION = 76
 
-# A down is sent this long before its snap: choreo.ts SET, the 45 ticks a strip
+# A down is sent this long before its snap: strip.ts SET, the 45 ticks a strip
 # shows its players set before the ball moves.
 SNAP_LEAD = 0.75
 DEFAULT_PLAY = 4.7  # seconds the ball is live, when nflverse lacks end_clock_time (median)

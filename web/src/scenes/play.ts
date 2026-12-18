@@ -72,7 +72,8 @@ export const createPlayScene = ({
     lifetimeSystem(world),
     hudSystem(world, hud, width),
     liveNow,
-    fieldSystem(liveNow.state, field, keys, width, height),
+    // No choreographer yet (docs/choreographer.md): the field draws no downs.
+    fieldSystem(liveNow.state, () => null, field, keys, width, height),
     render,
   ];
 
