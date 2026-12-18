@@ -51,8 +51,6 @@ def test_the_quarterback_alignment_in_every_era() -> None:
     assert evidence.alignment({"ftn_qb_location": "P", "shotgun": 1}) == "pistol"
     assert evidence.alignment({"shotgun": 1}) == "shotgun"
     assert evidence.alignment({}) is None
-    assert evidence.offense_set({"part_offense_formation": "I_FORM"}) == "i form"
-    assert evidence.offense_set({"part_offense_formation": "SHOTGUN"}) is None
 
 
 def test_measure_counts_each_team_and_the_league() -> None:
@@ -63,7 +61,7 @@ def test_measure_counts_each_team_and_the_league() -> None:
         row(play_type="pass", down=3.0, ydstogo=9.0, shotgun=1.0, pass_length="deep",
             pass_location="left", part_defense_coverage_type="COVER_3",
             part_defense_man_zone_type="ZONE_COVERAGE", part_number_of_pass_rushers=4,
-            ftn_n_blitzers=1, ftn_motion=True, ftn_play_action=True),
+            part_was_pressure=1.0, ftn_n_blitzers=1, ftn_motion=True, ftn_play_action=True),
         row(posteam="CHI", defteam="OAK", play_type="pass"),
         row(posteam=None),  # no team: not counted
         row(play_type="qb_kneel", qb_kneel=1.0),  # not a run or a pass: not counted
@@ -80,7 +78,9 @@ def test_measure_counts_each_team_and_the_league() -> None:
     assert chi["def.coverage|long|pass"] == {"cover 3": 1} and chi["def.man|long|pass"] == {
         "zone": 1
     }
-    assert chi["def.rushers|long|pass"] == {"4": 1} and chi["def.blitz|long|pass"] == {"yes": 1}
+    assert chi["def.rushers|long|pass"] == {"4": 1} and chi["def.blitzers|long|pass"] == {"1": 1}
+    assert chi["def.pressure|long|pass"] == {"yes": 1}
+    assert not any(".set|" in k for k in oak)  # the set (2016-22 only) is not measured
     assert chi["off.formation|early|pass"] == {"under center": 1}
     assert nfl["off.formation|early|run"] == {"under center": 2}
     assert nfl["off.formation|early|pass"] == {"under center": 1}
@@ -104,9 +104,9 @@ def test_a_season_without_a_source_falls_back_to_the_era() -> None:
 
 
 def test_era_takes_ftn_features_from_the_ftn_season() -> None:
-    old = {"def.coverage|early|pass": {"cover 3": 5}, "def.blitz|long|pass": {"no": 1}}
-    new = {"def.coverage|early|pass": {"cover 1": 9}, "def.blitz|long|pass": {"yes": 4}}
+    old = {"def.coverage|early|pass": {"cover 3": 5}, "def.blitzers|long|pass": {"0": 1}}
+    new = {"def.coverage|early|pass": {"cover 1": 9}, "def.blitzers|long|pass": {"2": 4}}
     assert era(old, new) == {
-        "def.blitz|long|pass": {"yes": 4},
+        "def.blitzers|long|pass": {"2": 4},
         "def.coverage|early|pass": {"cover 3": 5},
     }

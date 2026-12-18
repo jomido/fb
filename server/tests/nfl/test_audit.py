@@ -1,8 +1,8 @@
-"""The audit: every real down counted once, as clean, noted, failed or skipped."""
+"""The audit: every real down counted once, as made or skipped, and its fills counted."""
 
 from typing import Any
 
-from fb.nfl import audit, build, capture, evidence, ingest, transform
+from fb.nfl import audit, capture, evidence, ingest, transform
 from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import Franchise
 from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
@@ -24,13 +24,13 @@ def real_downs(rows: list[dict[str, Any]]) -> list[object]:
 
 
 def test_every_real_down_of_a_built_game_is_counted_once() -> None:
-    rows = pbp_rows(undrawn=True)
+    rows = pbp_rows(untold=True)
     report = run(rows)
     assert report.built == 1
     d = report.downs
     assert d.total == len(real_downs(rows)) > 0
     assert d.skipped["kick recovered"] > 0
-    assert d.drawn > 0 and d.failed == 0
+    assert d.made > 0 and d.made + sum(d.skipped.values()) == d.total
 
 
 def test_a_game_that_fails_to_build_still_has_its_downs_counted() -> None:
@@ -40,20 +40,12 @@ def test_a_game_that_fails_to_build_still_has_its_downs_counted() -> None:
     assert report.downs.total == len(real_downs(rows))
 
 
-def test_a_down_completion_could_not_draw_is_failed_with_its_reason() -> None:
-    rows = capture.source_rows(pbp_rows(), GAME)
-    plans = build.plan_downs(
-        transform.catalog_game(schedule_row()), rows,
-        [transform.play(r, 0) for r in rows], [], {}, [],
-    )  # fmt: skip
-    lost = next(iter(plans))
-    del plans[lost]
-    downs = audit.Downs()
-    warning = f"play {lost}: could not be drawn (ValueError: no 11 on offense)"
-    audit.count_downs(downs, rows, [], plans, [warning])
-    assert downs.failed == 1
-    assert downs.errors == {"ValueError: no N on offense": 1}
-    assert downs.total == len(real_downs(pbp_rows()))
+def test_each_field_filled_is_counted_once_a_down() -> None:
+    report = run(pbp_rows())
+    d = report.downs
+    # 2019 has no FTN: every down's hash is filled, and counted once.
+    assert d.filled["hash"] == d.made > 0
+    assert all(n <= d.made for n in d.filled.values())
 
 
 def test_unsaved_roster_keeps_one_entry_a_player_with_his_measures() -> None:

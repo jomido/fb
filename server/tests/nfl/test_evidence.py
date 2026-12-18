@@ -1,8 +1,8 @@
-"""A source row to a PartialCall: each kind of down keeps its facts, and only those."""
+"""A source row to a PartialDown: each kind of down keeps its facts, and only those."""
 
 from typing import Any
 
-from fb.nfl.call import PartialCall
+from fb.nfl.down import PartialDown
 from fb.nfl.evidence import HASH, Skip, partial
 from fb.nfl.models import RosterEntry
 
@@ -26,13 +26,13 @@ def row(**over: Any) -> dict[str, Any]:
     } | over  # fmt: skip
 
 
-def of(**over: Any) -> PartialCall:
+def of(**over: Any) -> PartialDown:
     out = partial(row(**over), ROSTER)
-    assert isinstance(out, PartialCall), out
+    assert isinstance(out, PartialDown), out
     return out
 
 
-def kinds(p: PartialCall) -> list[str]:
+def kinds(p: PartialDown) -> list[str]:
     return [b.kind for b in p.beats]
 
 
@@ -149,7 +149,7 @@ def test_a_direct_snap_fumbled_is_his_and_a_snap_out_over_a_sideline_is_where_pl
               yardline_100=65.0, qtr=1.0)  # fmt: skip
     nxt = row(yardline_100=67.0, qtr=1.0, play_id=102.0)
     wide = partial(out, ROSTER, following([out, nxt])[0])
-    assert isinstance(wide, PartialCall) and wide.snapped is None
+    assert isinstance(wide, PartialDown) and wide.snapped is None
     assert kinds(wide) == ["muff", "fumble"] and wide.beats[1].how == "outOfBounds"
     assert wide.beats[1].at and wide.beats[1].at.x == -2.0
 
@@ -164,7 +164,7 @@ def test_a_blocked_kick_run_back_ends_where_the_next_down_starts() -> None:
     nxt = row(posteam="CHI", defteam="LV", yardline_100=60.0, qtr=2.0, play_id=102.0)
     assert following([back, nxt]) == [nxt, None]
     ran = partial(back, ROSTER, nxt)
-    assert isinstance(ran, PartialCall) and kinds(ran) == ["blocked", "fumble", "tackle"]
+    assert isinstance(ran, PartialDown) and kinds(ran) == ["blocked", "fumble", "tackle"]
     assert ran.beats[1].how == "lost" and ran.beats[2].who == [RB]
     assert ran.beats[2].at and ran.beats[2].at.x == 30.0 - 40.0
     # The blocking side tackles: the kicking side kept it and ran on.
@@ -176,13 +176,13 @@ def test_a_blocked_kick_run_back_ends_where_the_next_down_starts() -> None:
     punt = row(play_type="punt", play_type_nfl="PUNT", punt_blocked=1.0, punter_player_id=RB,
                blocked_player_id=DE, safety=1.0, yardline_100=92.0)  # fmt: skip
     safety = partial(punt, ROSTER)
-    assert isinstance(safety, PartialCall) and kinds(safety) == ["punt", "blocked", "fumble"]
+    assert isinstance(safety, PartialDown) and kinds(safety) == ["punt", "blocked", "fumble"]
     assert safety.beats[2].how == "outOfBounds" and safety.beats[2].at
     assert safety.beats[2].at.x == -8.0
 
 
 def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None:
-    def thrown(**over: Any) -> PartialCall | Skip | None:
+    def thrown(**over: Any) -> PartialDown | Skip | None:
         r = row(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,
                 receiver_player_id=WR, incomplete_pass=1.0, air_yards=12.0,
                 part_time_to_throw=2.6, fumble=1.0, fumbled_1_player_id=QB,
@@ -190,16 +190,16 @@ def test_a_snap_he_gathers_in_and_then_throws_is_a_bobble_not_a_fumble() -> None
         return partial(r | over, ROSTER)
 
     mine = thrown()
-    assert isinstance(mine, PartialCall)
+    assert isinstance(mine, PartialDown)
     assert kinds(mine) == ["bobble", "throw", "incomplete"] and mine.beats[0].who == [QB]
     snapped = thrown(fumbled_1_player_id="00-0000099")  # the center's snap
-    assert isinstance(snapped, PartialCall) and kinds(snapped)[0] == "bobble"
+    assert isinstance(snapped, PartialDown) and kinds(snapped)[0] == "bobble"
     assert thrown(forced_fumble_player_1_player_id=DE) == Skip("fumble")
     assert thrown(fumble_recovery_1_player_id=DE, fumble_lost=1.0) == Skip("fumble lost")
     # Stripped, gathered in and completed after all: told as a bobble, the stripper on him.
     stripped = thrown(forced_fumble_player_1_player_id=DE, incomplete_pass=0.0,
                       complete_pass=1.0, yards_gained=1.0)  # fmt: skip
-    assert isinstance(stripped, PartialCall) and kinds(stripped)[:3] == ["bobble", "throw", "catch"]
+    assert isinstance(stripped, PartialDown) and kinds(stripped)[:3] == ["bobble", "throw", "catch"]
     assert DE in stripped.qb_hit
     # Handed off after it: the record does not name him, but he fumbled it and fell on it.
     handed = of(play_type="run", rusher_player_id=RB, yards_gained=5.0, fumble=1.0,
@@ -275,7 +275,8 @@ def test_kicks_fumbles_and_laterals_wait_for_later() -> None:
     assert partial(never, ROSTER) == Skip("aborted kick")
     # Kicked, then wiped by a foul: the record has no result; wide where it says, else good.
     flagged = of(**never | {"penalty": 1.0, "penalty_type": "Defensive Offside"})
-    assert kinds(flagged)[0] == "attempt" and flagged.beats[0].result == "good"
+    # Wiped by a foul, the record gives it no result: none (the try is kicked again).
+    assert kinds(flagged)[0] == "attempt" and flagged.beats[0].result is None
     wide = of(**never | {"penalty": 1.0, "fb_wide_left": 1})
     assert wide.beats[0].result == "wide" and wide.beats[0].at and wide.beats[0].at.lane == "left"
     assert partial(row(fumble=1.0), ROSTER) == Skip("fumble")
@@ -316,7 +317,7 @@ def test_one_lateral_is_pitched_where_the_first_man_s_yards_end() -> None:
                 fumble_recovery_1_player_id=WR)  # fmt: skip
     # The catch's man first: a chain (he stumbles, falls on it, then pitches it).
     chained = partial(first, ROSTER)
-    assert isinstance(chained, PartialCall)
+    assert isinstance(chained, PartialDown)
     assert [b.kind for b in chained.chain] == ["fumble", "lateral", "tackle"]
     picked = of(**pass_ | {"complete_pass": 0.0}, interception=1.0, interception_player_id=CB,
                 lateral_interception_player_id=LB, yards_gained=0.0)  # fmt: skip
@@ -393,7 +394,7 @@ def test_a_fumble_fallen_on_by_either_side_or_run_back_is_drawn() -> None:
 
 
 def test_a_two_point_try_good_ends_in_the_end_zone_and_no_good_short_of_it() -> None:
-    def tried(result: str, **over: Any) -> PartialCall:
+    def tried(result: str, **over: Any) -> PartialDown:
         return of(play_type_nfl="PAT2", down=None, ydstogo=None, yardline_100=2.0,
                   two_point_conv_result=result, two_point_attempt=1.0, **over)  # fmt: skip
 
@@ -469,17 +470,14 @@ def test_2016_to_2022_participation_has_ids_and_groups_but_no_positions() -> Non
     by = {x.person: x.pos for x in p.players}
     assert by[RB] == "RB" and by["00-0000100"] is None  # the roster's word, when it has one
     look = p.look
-    assert (look.formation, look.set, look.offense_personnel, look.linemen) == (
-        "under center",
-        "i form",
-        "11",
-        5,
-    )
+    # The set (I_FORM) is 2016-22 only, which the newest source lacks: not kept.
+    assert (look.formation, look.offense_personnel, look.linemen) == ("under center", "11", 5)
+    assert "set" not in type(look).model_fields
     assert look.defense_personnel == "4-2-5"
 
 
 def test_a_kick_at_the_posts_keeps_the_kicker_and_how_it_went() -> None:
-    def kicked(result: str, **flags: Any) -> PartialCall:
+    def kicked(result: str, **flags: Any) -> PartialDown:
         return of(play_type="field_goal", play_type_nfl="FIELD_GOAL", down=4.0,
                   yardline_100=27.0, field_goal_result=result, kicker_player_id=WR,
                   **flags)  # fmt: skip
@@ -502,7 +500,7 @@ def test_a_kick_at_the_posts_keeps_the_kicker_and_how_it_went() -> None:
 
 
 def test_a_punt_nobody_returned_keeps_where_it_ended_and_how() -> None:
-    def punted(**over: Any) -> PartialCall:
+    def punted(**over: Any) -> PartialDown:
         return of(play_type="punt", play_type_nfl="PUNT", down=4.0, yardline_100=60.0,
                   kick_distance=44.0, punter_player_id=QB, **over)  # fmt: skip
 
@@ -517,7 +515,7 @@ def test_a_punt_nobody_returned_keeps_where_it_ended_and_how() -> None:
 
 
 def test_a_returned_punt_is_fielded_and_run_back() -> None:
-    def punted(**over: Any) -> PartialCall:
+    def punted(**over: Any) -> PartialDown:
         return of(play_type="punt", play_type_nfl="PUNT", down=4.0, yardline_100=60.0,
                   kick_distance=44.0, punter_player_id=QB, punt_returner_player_id=CB,
                   **over)  # fmt: skip
@@ -587,12 +585,12 @@ def test_a_returned_punt_is_fielded_and_run_back() -> None:
                  fb_muff=1, fumble_lost=1.0, fumble_recovery_1_player_id=WR,
                  fumble_recovery_1_team="LV", touchdown=1.0)  # fmt: skip
     in_it = partial(scored, ROSTER)
-    assert isinstance(in_it, PartialCall) and kinds(in_it) == ["punt", "muff", "fumble"]
+    assert isinstance(in_it, PartialDown) and kinds(in_it) == ["punt", "muff", "fumble"]
     assert in_it.beats[2].how == "lost" and in_it.beats[2].at and in_it.beats[2].at.x == 65.0
 
 
 def test_a_kickoff_is_drawn_from_the_kicking_side() -> None:
-    def kicked(**over: Any) -> PartialCall:
+    def kicked(**over: Any) -> PartialDown:
         # The record's posteam (LV) receives; CHI kicks from its 35.
         base = {"play_type": "kickoff", "play_type_nfl": "KICK_OFF", "down": None,
                 "ydstogo": None, "yardline_100": 35.0, "kick_distance": 65.0,
@@ -656,7 +654,7 @@ def test_a_chain_is_told_from_the_fields_outcome_first() -> None:
     nxt = row(yardline_100=50.0, qtr=4.0, play_id=102.0)
     assert following([pass_, nxt]) == [nxt, None]
     told = partial(pass_, ROSTER, nxt)
-    assert isinstance(told, PartialCall) and told.beats[2].who == []  # where he pitched it
+    assert isinstance(told, PartialDown) and told.beats[2].who == []  # where he pitched it
     assert [(b.kind, b.who) for b in told.chain] == [
         ("lateral", [RB]), ("tackle", []), ("fumble", [RB]), ("tackle", [LB])
     ]  # fmt: skip
@@ -671,12 +669,12 @@ def test_a_long_snap_bobbled_then_punted_and_a_bad_snap_to_the_punter() -> None:
                fumble_recovery_1_team="LV")  # fmt: skip
     roster = ROSTER | {RB: ROSTER[RB].model_copy(update={"position": "P"})}
     bobbled = partial(punt, roster)
-    assert isinstance(bobbled, PartialCall)
+    assert isinstance(bobbled, PartialDown)
     assert kinds(bobbled) == ["bobble", "punt", "fairCatch"] and bobbled.beats[0].who == [RB]
     # In punt formation the snap goes to the punter: his to fumble, or fall on.
     aborted = row(aborted_play=1.0, fumble=1.0, rusher_player_id=RB, yards_gained=7.0,
                   fumbled_1_player_id=RB, fumble_recovery_1_player_id=RB,
                   solo_tackle_1_player_id=LB)  # fmt: skip
     ran = partial(aborted, roster)
-    assert isinstance(ran, PartialCall) and ran.snapped == RB
+    assert isinstance(ran, PartialDown) and ran.snapped == RB
     assert kinds(ran) == ["bobble", "tackle"]

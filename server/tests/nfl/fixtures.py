@@ -23,8 +23,8 @@ PLANTED = "(14:56) 6-Z.Realname right tackle for 3 yards"
 # Score and timeouts are what they are after the row; fields may set them.
 _SCRIPT: list[tuple[int, str, float | None, float | None, str, str | None, dict[str, Any]]] = [
     (1, "15:00", None, None, "GAME_START", None, {}),
-    # Kicks the kicking team gets back: onside kicks, drawn (pbp_rows(undrawn=True): deep
-    # kicks, not drawn yet).
+    # Kicks the kicking team gets back: onside kicks, told (pbp_rows(untold=True): deep
+    # kicks the record cannot tell).
     (1, "15:00", 0, 6, "KICK_OFF", "kickoff", {"pos": "OAK", "kick_distance": 50,
         "own_kickoff_recovery": 1, "kickoff_returner_player_id": "00-0000003"}),
     (1, "15:00", 40, 5, "RUSH", "run", {"pos": "OAK", "down": 1, "ydstogo": 10,
@@ -87,8 +87,8 @@ def iso(t: datetime) -> str:
     return t.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def pbp_rows(game_id: str = GAME, undrawn: bool = False) -> list[dict[str, Any]]:
-    """The game's rows; `undrawn`: its two kicks the kicking team gets back are deep kicks,
+def pbp_rows(game_id: str = GAME, untold: bool = False) -> list[dict[str, Any]]:
+    """The game's rows; `untold`: its two kicks the kicking team gets back are deep kicks,
     downs the method does not draw yet (a game with them can't be selected)."""
     score, timeouts = (0, 0), (3, 3)
     rows: list[dict[str, Any]] = []
@@ -118,7 +118,7 @@ def pbp_rows(game_id: str = GAME, undrawn: bool = False) -> list[dict[str, Any]]
                 row["end_clock_time"] = iso(T0 + timedelta(seconds=at + live))
         if pos is not None:
             row |= {"posteam": pos, "defteam": "CHI" if pos == "OAK" else "OAK"}
-        if f.get("own_kickoff_recovery") and not undrawn:
+        if f.get("own_kickoff_recovery") and not untold:
             f["kick_distance"] = 12  # an onside kick
         rows.append(row | f)
     return rows
@@ -202,13 +202,13 @@ def ftn_rows(game_id: str = GAME) -> list[dict[str, Any]]:
     }]  # fmt: skip
 
 
-def timeline(undrawn: bool = False) -> Timeline:
-    """The fixture game, built in memory with placeholder names (pbp_rows' `undrawn`)."""
+def timeline(untold: bool = False) -> Timeline:
+    """The fixture game, built in memory with placeholder names (pbp_rows' `untold`)."""
     game = transform.catalog_game(schedule_row()).model_copy(update={"ref": "ref123"})
     teams = {k: Franchise(key=k, city=f"C{k}", nickname=f"N{k}", abbr=k) for k in FRANCHISES}
     result = build.build(
         game,
-        capture.source_rows(pbp_rows(undrawn=undrawn), GAME),
+        capture.source_rows(pbp_rows(untold=untold), GAME),
         teams,
         None,
         lambda _: ("A Bee", "A. Bee"),

@@ -17,7 +17,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from fb.nfl.call import PlayCall
+from fb.nfl.down import Down
 from fb.nfl.wire import GameOut, PlayerOut, PlayOut, Side
 
 StopReason = Literal[
@@ -79,14 +79,14 @@ class PlayMoment(BaseModel):
 
 class SnapMoment(BaseModel):
     """A down about to be snapped: sent SNAP_LEAD before its snap, so its players
-    are seen set (build.py). One with no call is a down the field cannot draw
-    yet (a kick, a fumble...): the field marks its `live` seconds instead."""
+    are seen set (build.py). One with no down is a snap the record cannot tell
+    as one yet (a free kick, some fumbles and laterals): only its `live` seconds."""
 
     kind: Literal["snap"] = "snap"
     at: float
     snap: float  # the snap itself
     play: int  # index into Timeline.plays
-    call: PlayCall | None  # as the client gets it (build.on_the_wire); None: not drawn
+    down: Down | None  # as the client gets it (fill.py); None: the record cannot tell it
     live: float = 0.0  # seconds the ball was live, by the record
 
 

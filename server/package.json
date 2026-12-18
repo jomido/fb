@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "uv run alembic upgrade head && FB_DEV=1 uv run uvicorn fb.main:app --reload --port 8000",
+    "dev": "uv run alembic upgrade head && uv run uvicorn fb.main:app --reload --port 8000",
     "test": "uv run pytest",
     "check": "uv run ruff format --check . && uv run ruff check . && uv run ty check --error-on-warning",
     "fix": "uv run ruff format . && uv run ruff check --fix .",

@@ -1,32 +1,33 @@
 {
   "components": {
     "schemas": {
-      "Alignment": {
+      "Beat": {
+        "description": "A moment of the down: `who` is the person (or people) it names (the ball's man, the\ntacklers, the kicker...).",
         "properties": {
           "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
+            "anyOf": [
               {
-                "type": "number"
+                "$ref": "#/components/schemas/Spot"
               },
               {
-                "type": "number"
+                "type": "null"
               }
             ],
-            "title": "At",
-            "type": "array"
+            "default": null
           },
-          "build": {
-            "enum": [
-              "light",
-              "normal",
-              "heavy"
+          "dead": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Build",
-            "type": "string"
+            "default": null,
+            "title": "Dead"
           },
-          "player": {
+          "foul": {
             "anyOf": [
               {
                 "type": "string"
@@ -36,136 +37,69 @@
               }
             ],
             "default": null,
-            "title": "Player"
+            "title": "Foul"
           },
-          "pos": {
-            "title": "Pos",
-            "type": "string"
-          },
-          "skin": {
-            "title": "Skin",
-            "type": "integer"
-          },
-          "slot": {
-            "title": "Slot",
-            "type": "string"
-          },
-          "speed": {
+          "how": {
             "anyOf": [
               {
-                "type": "number"
+                "enum": [
+                  "downed",
+                  "outOfBounds",
+                  "touchback"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "lost",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Speed"
-          },
-          "stance": {
-            "enum": [
-              "stance3",
-              "stance2",
-              "underCenter",
-              "shotgun",
-              "idle",
-              "holdReady"
-            ],
-            "title": "Stance",
-            "type": "string"
-          }
-        },
-        "required": [
-          "slot",
-          "pos",
-          "build",
-          "skin",
-          "at",
-          "stance"
-        ],
-        "title": "Alignment",
-        "type": "object"
-      },
-      "Attempt": {
-        "description": "A kick at the posts (a field goal or an extra point): `by` kicks it off the hold at\n`t`, and it ends as `result` says, reaching `at` (where it passes the end line, meets\nthe post, or comes down short).",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
+            "title": "How"
           },
           "kind": {
-            "const": "attempt",
-            "default": "attempt",
+            "enum": [
+              "handoff",
+              "throw",
+              "catch",
+              "incomplete",
+              "interception",
+              "scramble",
+              "sack",
+              "kneel",
+              "spike",
+              "tackle",
+              "outOfBounds",
+              "touchdown",
+              "attempt",
+              "punt",
+              "kickoff",
+              "fielded",
+              "fairCatch",
+              "muff",
+              "blocked",
+              "bobble",
+              "lateral",
+              "dead",
+              "fumble",
+              "foul"
+            ],
             "title": "Kind",
             "type": "string"
           },
           "result": {
-            "enum": [
-              "good",
-              "wide",
-              "upright",
-              "crossbar",
-              "short"
-            ],
-            "title": "Result",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "result",
-          "at"
-        ],
-        "title": "Attempt",
-        "type": "object"
-      },
-      "Block": {
-        "properties": {
-          "drive": {
             "anyOf": [
               {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
+                "enum": [
+                  "good",
+                  "wide",
+                  "upright",
+                  "crossbar",
+                  "short"
                 ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Drive"
-          },
-          "finish": {
-            "anyOf": [
-              {
-                "const": "pancake",
                 "type": "string"
               },
               {
@@ -173,189 +107,33 @@
               }
             ],
             "default": null,
-            "title": "Finish"
+            "title": "Result"
           },
-          "kind": {
-            "const": "block",
-            "default": "block",
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
+          "t": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "On"
+            "title": "T"
           },
-          "pull": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pull"
-          }
-        },
-        "title": "Block",
-        "type": "object"
-      },
-      "Blocked": {
-        "description": "The kick (at the posts, or a punt) meets the hands of `by`, a rusher come free, at `at`\nat `t`, just off the foot: a `fumble` follows (where it bounces, who falls on it). It\nstands in for a kick at the posts' `attempt`; a punt's `at` is where it is blocked.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
+          "who": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Who",
             "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "blocked",
-            "default": "blocked",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
           }
         },
         "required": [
-          "t",
-          "by",
-          "at"
+          "kind"
         ],
-        "title": "Blocked",
-        "type": "object"
-      },
-      "Bobble": {
-        "description": "The snap comes off the quarterback `by`'s hands as it reaches him at `t` and drops at\n`at`, a step from him; he bends and has it again at `gathered`, then drops back as on\nany pass. Not a fumble: nobody else plays it, and the down goes on.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "gathered": {
-            "title": "Gathered",
-            "type": "number"
-          },
-          "kind": {
-            "const": "bobble",
-            "default": "bobble",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at",
-          "gathered"
-        ],
-        "title": "Bobble",
-        "type": "object"
-      },
-      "Burst": {
-        "description": "A feat: `by` runs flat out, quicker than before and after, from `start` to `end`\n(seconds). It shapes his pace between beats, never where or when they land. A chase-down\nmay end in a `shoestring` tackle: he dives at the carrier's ankles (a fill).",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "end": {
-            "title": "End",
-            "type": "number"
-          },
-          "kind": {
-            "const": "burst",
-            "default": "burst",
-            "title": "Kind",
-            "type": "string"
-          },
-          "shoestring": {
-            "default": false,
-            "title": "Shoestring",
-            "type": "boolean"
-          },
-          "start": {
-            "title": "Start",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "start",
-          "end"
-        ],
-        "title": "Burst",
-        "type": "object"
-      },
-      "Catch": {
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "catch",
-            "default": "catch",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "by"
-        ],
-        "title": "Catch",
+        "title": "Beat",
         "type": "object"
       },
       "ClientMessage": {
@@ -437,37 +215,26 @@
         "title": "ClockState",
         "type": "object"
       },
-      "Cover": {
-        "description": "Down the field after a punt: a gunner from the snap, the shield once it is away.",
+      "Down": {
+        "description": "One down as the record has it, filled to look like one from the newest data\n(fill.py): its `id` is the play's seq, people are the game's refs, and `filled` names\neach field a true fill made (`hash`, `look.box`, `players`, `beats.2.t`, `length`...).",
         "properties": {
-          "kind": {
-            "const": "cover",
-            "default": "cover",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Cover",
-        "type": "object"
-      },
-      "Dead": {
-        "description": "A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,\ndowned by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is\na touchback, through the end zone or caught in it by `by`, who takes a knee.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
+          "beats": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Beat"
+            },
+            "title": "Beats",
             "type": "array"
           },
-          "by": {
+          "chain": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Beat"
+            },
+            "title": "Chain",
+            "type": "array"
+          },
+          "concept": {
             "anyOf": [
               {
                 "type": "string"
@@ -477,74 +244,262 @@
               }
             ],
             "default": null,
-            "title": "By"
+            "title": "Concept"
           },
-          "how": {
-            "enum": [
-              "downed",
-              "outOfBounds",
-              "touchback"
+          "contested": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "How",
+            "default": null,
+            "title": "Contested"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distance"
+          },
+          "down": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Down"
+          },
+          "drop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Drop"
+          },
+          "dropback": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dropback"
+          },
+          "filled": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Filled",
+            "type": "array"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "enum": [
+                  "end",
+                  "tackle",
+                  "guard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Gap"
+          },
+          "hash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hash"
+          },
+          "id": {
+            "title": "Id",
             "type": "string"
           },
-          "kind": {
-            "const": "dead",
-            "default": "dead",
-            "title": "Kind",
-            "type": "string"
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Length"
           },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "at",
-          "how"
-        ],
-        "title": "Dead",
-        "type": "object"
-      },
-      "Defense": {
-        "properties": {
-          "coverage": {
-            "title": "Coverage",
-            "type": "string"
+          "look": {
+            "$ref": "#/components/schemas/Look",
+            "default": {
+              "backfield": null,
+              "blitzers": null,
+              "box": null,
+              "coverage": null,
+              "defense_personnel": null,
+              "formation": null,
+              "linemen": null,
+              "man": null,
+              "motion": null,
+              "no_huddle": null,
+              "offense_personnel": null,
+              "rushers": null
+            }
           },
-          "front": {
-            "title": "Front",
-            "type": "string"
-          },
-          "personnel": {
-            "title": "Personnel",
-            "type": "string"
+          "out_of_pocket": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Out Of Pocket"
           },
           "players": {
+            "default": [],
             "items": {
-              "$ref": "#/components/schemas/Alignment"
+              "$ref": "#/components/schemas/Man"
             },
             "title": "Players",
             "type": "array"
+          },
+          "pressure": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pressure"
+          },
+          "qb_hit": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Qb Hit",
+            "type": "array"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Route"
+          },
+          "snapped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snapped"
+          },
+          "throwaway": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Throwaway"
+          },
+          "two_point": {
+            "default": false,
+            "title": "Two Point",
+            "type": "boolean"
+          },
+          "wiped": {
+            "default": false,
+            "title": "Wiped",
+            "type": "boolean"
+          },
+          "yardline": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Yardline"
           }
         },
         "required": [
-          "personnel",
-          "front",
-          "coverage",
-          "players"
+          "id"
         ],
-        "title": "Defense",
+        "title": "Down",
         "type": "object"
       },
       "DownOut": {
-        "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\ncall holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. A down with no call\nis one the field cannot draw yet: it marks the `live` seconds instead. A drawn down\nlonger than the record (`whistle` past `live`) has its text and score held by the\nclient till its drawn whistle.",
+        "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\n`down` holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. With no `down`, the\nrecord cannot tell it as one yet: only its `live` seconds.",
         "properties": {
-          "call": {
+          "down": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PlayCall"
+                "$ref": "#/components/schemas/Down"
               },
               {
                 "type": "null"
@@ -588,25 +543,13 @@
           "seq": {
             "title": "Seq",
             "type": "integer"
-          },
-          "whistle": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Whistle"
           }
         },
         "required": [
           "seq",
           "qtr",
           "offense",
-          "call",
+          "down",
           "lead",
           "live"
         ],
@@ -724,68 +667,6 @@
         "title": "DowntimeState",
         "type": "object"
       },
-      "Drop": {
-        "description": "The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to\nit by the throw, and throws from there (the record's out-of-pocket throw). With `fake`\nhe first fakes a handoff (play action, an RPO thrown).",
-        "properties": {
-          "fake": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Fake"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "out": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Out"
-          },
-          "set": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "Set",
-            "type": "array"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "set",
-          "t"
-        ],
-        "title": "Drop",
-        "type": "object"
-      },
       "ErrorMessage": {
         "properties": {
           "message": {
@@ -803,214 +684,6 @@
           "message"
         ],
         "title": "ErrorMessage",
-        "type": "object"
-      },
-      "Evasion": {
-        "description": "A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a\nstiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`\ndives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken\ntackle (`on` wraps him up, is dragged and slides off: for `drag` seconds, slowed, when\nit has one); `on` gets up and chases on. A fill: no record names one.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "drag": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Drag"
-          },
-          "kind": {
-            "enum": [
-              "stiffArm",
-              "spin",
-              "juke",
-              "hurdle",
-              "brokenTackle"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
-            "title": "On",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "kind",
-          "by",
-          "on",
-          "t"
-        ],
-        "title": "Evasion",
-        "type": "object"
-      },
-      "FairCatch": {
-        "description": "The returner `by` waves for a fair catch and catches the kick where it comes down.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "fairCatch",
-            "default": "fairCatch",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "by"
-        ],
-        "title": "FairCatch",
-        "type": "object"
-      },
-      "Fake": {
-        "description": "A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back\nand moves on at `kept`.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "kept": {
-            "title": "Kept",
-            "type": "number"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "to": {
-            "title": "To",
-            "type": "string"
-          }
-        },
-        "required": [
-          "t",
-          "to",
-          "at",
-          "kept"
-        ],
-        "title": "Fake",
-        "type": "object"
-      },
-      "Fielded": {
-        "description": "The returner `by` catches the kick where it comes down and runs it back.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "fielded",
-            "default": "fielded",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "by"
-        ],
-        "title": "Fielded",
-        "type": "object"
-      },
-      "Foul": {
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "dead": {
-            "title": "Dead",
-            "type": "boolean"
-          },
-          "foul": {
-            "title": "Foul",
-            "type": "string"
-          },
-          "kind": {
-            "const": "foul",
-            "default": "foul",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "foul",
-          "dead"
-        ],
-        "title": "Foul",
-        "type": "object"
-      },
-      "Fumble": {
-        "description": "The ball comes out as the carrier goes down (the play's tackle, sack or push out of\nbounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose to\n`lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces out\nof bounds there. The whistle follows: it follows the end beat (an onside kick has none),\nand ends the play itself.",
-        "properties": {
-          "by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "By"
-          },
-          "kind": {
-            "const": "fumble",
-            "default": "fumble",
-            "title": "Kind",
-            "type": "string"
-          },
-          "lands": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "Lands",
-            "type": "array"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "lands"
-        ],
-        "title": "Fumble",
         "type": "object"
       },
       "GameOut": {
@@ -1080,80 +753,6 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "Handoff": {
-        "description": "The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there,\nthen comes back to take it; with `wait`, he waits that long behind the line (at the\nrun's first via point) for his hole.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "kind": {
-            "const": "handoff",
-            "default": "handoff",
-            "title": "Kind",
-            "type": "string"
-          },
-          "out": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Out"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "to": {
-            "title": "To",
-            "type": "string"
-          },
-          "wait": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Wait"
-          }
-        },
-        "required": [
-          "t",
-          "to",
-          "at"
-        ],
-        "title": "Handoff",
-        "type": "object"
-      },
       "Health": {
         "properties": {
           "ok": {
@@ -1187,79 +786,6 @@
         "title": "Hello",
         "type": "object"
       },
-      "Hold": {
-        "description": "The holder: takes the long snap kneeling and puts the ball down for the kick.",
-        "properties": {
-          "kind": {
-            "const": "hold",
-            "default": "hold",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Hold",
-        "type": "object"
-      },
-      "Incomplete": {
-        "properties": {
-          "defended": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Defended"
-          },
-          "kind": {
-            "const": "incomplete",
-            "default": "incomplete",
-            "title": "Kind",
-            "type": "string"
-          },
-          "lands": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "Lands",
-            "type": "array"
-          }
-        },
-        "required": [
-          "lands"
-        ],
-        "title": "Incomplete",
-        "type": "object"
-      },
-      "Interception": {
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "interception",
-            "default": "interception",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "by"
-        ],
-        "title": "Interception",
-        "type": "object"
-      },
       "Join": {
         "properties": {
           "session": {
@@ -1277,288 +803,6 @@
           "session"
         ],
         "title": "Join",
-        "type": "object"
-      },
-      "Juggle": {
-        "description": "A failure: the catch's target `by` has it off his hands as he catches it at `t`,\nbobbles it and has it at `end`, going on slowed (JUGGLE_PACE) meanwhile, and a chaser\ncloses.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "end": {
-            "title": "End",
-            "type": "number"
-          },
-          "kind": {
-            "const": "juggle",
-            "default": "juggle",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "t",
-          "end"
-        ],
-        "title": "Juggle",
-        "type": "object"
-      },
-      "Kick": {
-        "description": "The kicker: a place kick off the hold, or the punter (the beats say which).",
-        "properties": {
-          "kind": {
-            "const": "kick",
-            "default": "kick",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Kick",
-        "type": "object"
-      },
-      "Kickoff": {
-        "description": "`by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it\nlands). With a `fumble` straight after it it is an onside kick: along the ground, a big\nhop and rolling, to `at`, where it is fallen on.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "kickoff",
-            "default": "kickoff",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at"
-        ],
-        "title": "Kickoff",
-        "type": "object"
-      },
-      "Kneel": {
-        "properties": {
-          "kind": {
-            "const": "kneel",
-            "default": "kneel",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t"
-        ],
-        "title": "Kneel",
-        "type": "object"
-      },
-      "Knockdown": {
-        "description": "A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he\nblocks), a `sack`, or a `hit` on the passer that spoils the throw. It has no time of\nits own: it lands when the beats and the line put the man down (choreo.ts finds it).",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "pancake",
-              "sack",
-              "hit"
-            ],
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "by"
-        ],
-        "title": "Knockdown",
-        "type": "object"
-      },
-      "LabCompleteIn": {
-        "description": "Dev only (lab_api.py): a partial call to complete, and the seed.",
-        "properties": {
-          "partial": {
-            "$ref": "#/components/schemas/PartialCall"
-          },
-          "seed": {
-            "default": "lab",
-            "title": "Seed",
-            "type": "string"
-          }
-        },
-        "required": [
-          "partial"
-        ],
-        "title": "LabCompleteIn",
-        "type": "object"
-      },
-      "LabCompleted": {
-        "properties": {
-          "call": {
-            "$ref": "#/components/schemas/PlayCall"
-          },
-          "length": {
-            "title": "Length",
-            "type": "number"
-          },
-          "notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Notes",
-            "type": "array"
-          },
-          "people": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "People",
-            "type": "object"
-          }
-        },
-        "required": [
-          "call",
-          "length",
-          "notes",
-          "people"
-        ],
-        "title": "LabCompleted",
-        "type": "object"
-      },
-      "Lateral": {
-        "description": "The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not\ndowned) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "lateral",
-            "default": "lateral",
-            "title": "Kind",
-            "type": "string"
-          },
-          "lands": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "Lands",
-            "type": "array"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "to": {
-            "title": "To",
-            "type": "string"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "to",
-          "at",
-          "lands"
-        ],
-        "title": "Lateral",
-        "type": "object"
-      },
-      "LeadBlock": {
-        "description": "A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of\nthe carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`\ngets up and chases on. A fill: no record names one.",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "leadBlock",
-            "default": "leadBlock",
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
-            "title": "On",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "on",
-          "t",
-          "at"
-        ],
-        "title": "LeadBlock",
         "type": "object"
       },
       "Leave": {
@@ -1580,25 +824,6 @@
         "title": "Leave",
         "type": "object"
       },
-      "Likely": {
-        "description": "An event both calls make likely on the down, and its chance.",
-        "properties": {
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "p": {
-            "title": "P",
-            "type": "number"
-          }
-        },
-        "required": [
-          "kind",
-          "p"
-        ],
-        "title": "Likely",
-        "type": "object"
-      },
       "Look": {
         "description": "What the charting saw before and at the snap (participation, FTN).",
         "properties": {
@@ -1611,6 +836,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Backfield"
           },
           "blitzers": {
@@ -1622,6 +848,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Blitzers"
           },
           "box": {
@@ -1633,6 +860,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Box"
           },
           "coverage": {
@@ -1644,6 +872,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Coverage"
           },
           "defense_personnel": {
@@ -1655,6 +884,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Defense Personnel"
           },
           "formation": {
@@ -1671,6 +901,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Formation"
           },
           "linemen": {
@@ -1682,6 +913,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Linemen"
           },
           "man": {
@@ -1693,6 +925,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Man"
           },
           "motion": {
@@ -1704,6 +937,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Motion"
           },
           "no_huddle": {
@@ -1715,6 +949,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "No Huddle"
           },
           "offense_personnel": {
@@ -1726,6 +961,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Offense Personnel"
           },
           "rushers": {
@@ -1737,615 +973,15 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Rushers"
-          },
-          "set": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Set"
           }
         },
         "title": "Look",
         "type": "object"
       },
       "Man": {
-        "properties": {
-          "kind": {
-            "const": "man",
-            "default": "man",
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
-            "title": "On",
-            "type": "string"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "Man",
-        "type": "object"
-      },
-      "Mesh": {
-        "properties": {
-          "jab": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Jab"
-          },
-          "kind": {
-            "const": "mesh",
-            "default": "mesh",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Mesh",
-        "type": "object"
-      },
-      "Moment": {
-        "description": "A feat the record names, at a beat the call already has: `by` makes a leaping catch\n(a contested ball), a diving catch (a created reception, down where he caught it), a\none-handed catch (a created reception he ran on with), a toe tap (caught at the\nsideline, out of bounds within a yard after), a breakup (a contested ball he broke up;\nlaid out for it, a divingBreakup, is a fill), a pick (a leapingPick on a contested\nball), an escape (a throw out of the pocket under pressure), or a dive (a touchdown run\npunched in from the goal line).",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "leapingCatch",
-              "divingCatch",
-              "oneHandedCatch",
-              "toeTap",
-              "breakup",
-              "divingBreakup",
-              "pick",
-              "leapingPick",
-              "escape",
-              "dive"
-            ],
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "by"
-        ],
-        "title": "Moment",
-        "type": "object"
-      },
-      "Muff": {
-        "description": "The kick comes down at `at` at `t` onto the returner `by`, and off his hands: a\n`fumble` follows (where it bounces, who falls on it).",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "muff",
-            "default": "muff",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at"
-        ],
-        "title": "Muff",
-        "type": "object"
-      },
-      "Offense": {
-        "properties": {
-          "formation": {
-            "title": "Formation",
-            "type": "string"
-          },
-          "pattern": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pattern"
-          },
-          "personnel": {
-            "title": "Personnel",
-            "type": "string"
-          },
-          "players": {
-            "items": {
-              "$ref": "#/components/schemas/Alignment"
-            },
-            "title": "Players",
-            "type": "array"
-          }
-        },
-        "required": [
-          "personnel",
-          "formation",
-          "players"
-        ],
-        "title": "Offense",
-        "type": "object"
-      },
-      "OutOfBounds": {
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "kind": {
-            "const": "outOfBounds",
-            "default": "outOfBounds",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "via": {
-            "anyOf": [
-              {
-                "items": {
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "type": "array"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Via"
-          }
-        },
-        "required": [
-          "t",
-          "at"
-        ],
-        "title": "OutOfBounds",
-        "type": "object"
-      },
-      "PartialBeat": {
-        "description": "A beat the record shows. `who` is the person (or people) the call.ts\nbeat names in `to` or `by`; everything unset is for completion.",
-        "properties": {
-          "at": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Spot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "dead": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dead"
-          },
-          "foul": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Foul"
-          },
-          "how": {
-            "anyOf": [
-              {
-                "enum": [
-                  "downed",
-                  "outOfBounds",
-                  "touchback"
-                ],
-                "type": "string"
-              },
-              {
-                "const": "lost",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "How"
-          },
-          "kind": {
-            "enum": [
-              "handoff",
-              "throw",
-              "catch",
-              "incomplete",
-              "interception",
-              "scramble",
-              "sack",
-              "kneel",
-              "spike",
-              "tackle",
-              "outOfBounds",
-              "touchdown",
-              "attempt",
-              "punt",
-              "kickoff",
-              "fielded",
-              "fairCatch",
-              "muff",
-              "blocked",
-              "bobble",
-              "lateral",
-              "dead",
-              "fumble",
-              "foul"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "result": {
-            "anyOf": [
-              {
-                "enum": [
-                  "good",
-                  "wide",
-                  "upright",
-                  "crossbar",
-                  "short"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result"
-          },
-          "t": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "T"
-          },
-          "who": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Who",
-            "type": "array"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "PartialBeat",
-        "type": "object"
-      },
-      "PartialCall": {
-        "description": "One down as the record has it: the facts, and nothing else.",
-        "properties": {
-          "beats": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/PartialBeat"
-            },
-            "title": "Beats",
-            "type": "array"
-          },
-          "chain": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/PartialBeat"
-            },
-            "title": "Chain",
-            "type": "array"
-          },
-          "concept": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Concept"
-          },
-          "contested": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contested"
-          },
-          "created": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created"
-          },
-          "distance": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Distance"
-          },
-          "down": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Down"
-          },
-          "drop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Drop"
-          },
-          "dropback": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dropback"
-          },
-          "gap": {
-            "anyOf": [
-              {
-                "enum": [
-                  "end",
-                  "tackle",
-                  "guard"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gap"
-          },
-          "hash": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hash"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "length": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
-          },
-          "look": {
-            "$ref": "#/components/schemas/Look",
-            "default": {}
-          },
-          "out_of_pocket": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Out Of Pocket"
-          },
-          "players": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/PartialPlayer"
-            },
-            "title": "Players",
-            "type": "array"
-          },
-          "pressure": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pressure"
-          },
-          "qb_hit": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Qb Hit",
-            "type": "array"
-          },
-          "route": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Route"
-          },
-          "snapped": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Snapped"
-          },
-          "throwaway": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Throwaway"
-          },
-          "two_point": {
-            "default": false,
-            "title": "Two Point",
-            "type": "boolean"
-          },
-          "wiped": {
-            "default": false,
-            "title": "Wiped",
-            "type": "boolean"
-          },
-          "yardline": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yardline"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "title": "PartialCall",
-        "type": "object"
-      },
-      "PartialPlayer": {
+        "description": "One of the men on the field. `person` is who he is (a gsis id in a PartialDown, a\nref in a Down), or None for a man the record does not name (fill.py).",
         "properties": {
           "height": {
             "anyOf": [
@@ -2356,11 +992,19 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Height"
           },
           "person": {
-            "title": "Person",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
           },
           "pos": {
             "anyOf": [
@@ -2371,6 +1015,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Pos"
           },
           "unit": {
@@ -2390,6 +1035,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Weight"
           }
         },
@@ -2397,7 +1043,7 @@
           "person",
           "unit"
         ],
-        "title": "PartialPlayer",
+        "title": "Man",
         "type": "object"
       },
       "Ping": {
@@ -2417,441 +1063,6 @@
           "t"
         ],
         "title": "Ping",
-        "type": "object"
-      },
-      "PlayCall": {
-        "properties": {
-          "assignments": {
-            "additionalProperties": {
-              "discriminator": {
-                "mapping": {
-                  "block": "#/components/schemas/Block",
-                  "cover": "#/components/schemas/Cover",
-                  "hold": "#/components/schemas/Hold",
-                  "kick": "#/components/schemas/Kick",
-                  "man": "#/components/schemas/Man",
-                  "mesh": "#/components/schemas/Mesh",
-                  "protect": "#/components/schemas/Protect",
-                  "qb": "#/components/schemas/Qb",
-                  "read": "#/components/schemas/Read",
-                  "return": "#/components/schemas/Return",
-                  "route": "#/components/schemas/Route",
-                  "rush": "#/components/schemas/Rush",
-                  "stay": "#/components/schemas/Stay",
-                  "zone": "#/components/schemas/Zone"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Block"
-                },
-                {
-                  "$ref": "#/components/schemas/Protect"
-                },
-                {
-                  "$ref": "#/components/schemas/Route"
-                },
-                {
-                  "$ref": "#/components/schemas/Qb"
-                },
-                {
-                  "$ref": "#/components/schemas/Mesh"
-                },
-                {
-                  "$ref": "#/components/schemas/Rush"
-                },
-                {
-                  "$ref": "#/components/schemas/Man"
-                },
-                {
-                  "$ref": "#/components/schemas/Zone"
-                },
-                {
-                  "$ref": "#/components/schemas/Read"
-                },
-                {
-                  "$ref": "#/components/schemas/Stay"
-                },
-                {
-                  "$ref": "#/components/schemas/Hold"
-                },
-                {
-                  "$ref": "#/components/schemas/Kick"
-                },
-                {
-                  "$ref": "#/components/schemas/Cover"
-                },
-                {
-                  "$ref": "#/components/schemas/Return"
-                }
-              ]
-            },
-            "title": "Assignments",
-            "type": "object"
-          },
-          "beats": {
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "attempt": "#/components/schemas/Attempt",
-                  "blocked": "#/components/schemas/Blocked",
-                  "bobble": "#/components/schemas/Bobble",
-                  "catch": "#/components/schemas/Catch",
-                  "dead": "#/components/schemas/Dead",
-                  "fairCatch": "#/components/schemas/FairCatch",
-                  "fielded": "#/components/schemas/Fielded",
-                  "foul": "#/components/schemas/Foul",
-                  "fumble": "#/components/schemas/Fumble",
-                  "handoff": "#/components/schemas/Handoff",
-                  "incomplete": "#/components/schemas/Incomplete",
-                  "interception": "#/components/schemas/Interception",
-                  "kickoff": "#/components/schemas/Kickoff",
-                  "kneel": "#/components/schemas/Kneel",
-                  "lateral": "#/components/schemas/Lateral",
-                  "muff": "#/components/schemas/Muff",
-                  "outOfBounds": "#/components/schemas/OutOfBounds",
-                  "pressure": "#/components/schemas/Pressure",
-                  "punt": "#/components/schemas/Punt",
-                  "sack": "#/components/schemas/Sack",
-                  "scramble": "#/components/schemas/Scramble",
-                  "spike": "#/components/schemas/Spike",
-                  "tackle": "#/components/schemas/Tackle",
-                  "throw": "#/components/schemas/Throw",
-                  "touchdown": "#/components/schemas/Touchdown"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Handoff"
-                },
-                {
-                  "$ref": "#/components/schemas/Throw"
-                },
-                {
-                  "$ref": "#/components/schemas/Catch"
-                },
-                {
-                  "$ref": "#/components/schemas/Incomplete"
-                },
-                {
-                  "$ref": "#/components/schemas/Interception"
-                },
-                {
-                  "$ref": "#/components/schemas/Scramble"
-                },
-                {
-                  "$ref": "#/components/schemas/Sack"
-                },
-                {
-                  "$ref": "#/components/schemas/Pressure"
-                },
-                {
-                  "$ref": "#/components/schemas/Kneel"
-                },
-                {
-                  "$ref": "#/components/schemas/Spike"
-                },
-                {
-                  "$ref": "#/components/schemas/Tackle"
-                },
-                {
-                  "$ref": "#/components/schemas/OutOfBounds"
-                },
-                {
-                  "$ref": "#/components/schemas/Touchdown"
-                },
-                {
-                  "$ref": "#/components/schemas/Attempt"
-                },
-                {
-                  "$ref": "#/components/schemas/Punt"
-                },
-                {
-                  "$ref": "#/components/schemas/Kickoff"
-                },
-                {
-                  "$ref": "#/components/schemas/Fielded"
-                },
-                {
-                  "$ref": "#/components/schemas/FairCatch"
-                },
-                {
-                  "$ref": "#/components/schemas/Muff"
-                },
-                {
-                  "$ref": "#/components/schemas/Blocked"
-                },
-                {
-                  "$ref": "#/components/schemas/Bobble"
-                },
-                {
-                  "$ref": "#/components/schemas/Lateral"
-                },
-                {
-                  "$ref": "#/components/schemas/Dead"
-                },
-                {
-                  "$ref": "#/components/schemas/Fumble"
-                },
-                {
-                  "$ref": "#/components/schemas/Foul"
-                }
-              ]
-            },
-            "title": "Beats",
-            "type": "array"
-          },
-          "chain": {
-            "default": [],
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "attempt": "#/components/schemas/Attempt",
-                  "blocked": "#/components/schemas/Blocked",
-                  "bobble": "#/components/schemas/Bobble",
-                  "catch": "#/components/schemas/Catch",
-                  "dead": "#/components/schemas/Dead",
-                  "fairCatch": "#/components/schemas/FairCatch",
-                  "fielded": "#/components/schemas/Fielded",
-                  "foul": "#/components/schemas/Foul",
-                  "fumble": "#/components/schemas/Fumble",
-                  "handoff": "#/components/schemas/Handoff",
-                  "incomplete": "#/components/schemas/Incomplete",
-                  "interception": "#/components/schemas/Interception",
-                  "kickoff": "#/components/schemas/Kickoff",
-                  "kneel": "#/components/schemas/Kneel",
-                  "lateral": "#/components/schemas/Lateral",
-                  "muff": "#/components/schemas/Muff",
-                  "outOfBounds": "#/components/schemas/OutOfBounds",
-                  "pressure": "#/components/schemas/Pressure",
-                  "punt": "#/components/schemas/Punt",
-                  "sack": "#/components/schemas/Sack",
-                  "scramble": "#/components/schemas/Scramble",
-                  "spike": "#/components/schemas/Spike",
-                  "tackle": "#/components/schemas/Tackle",
-                  "throw": "#/components/schemas/Throw",
-                  "touchdown": "#/components/schemas/Touchdown"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Handoff"
-                },
-                {
-                  "$ref": "#/components/schemas/Throw"
-                },
-                {
-                  "$ref": "#/components/schemas/Catch"
-                },
-                {
-                  "$ref": "#/components/schemas/Incomplete"
-                },
-                {
-                  "$ref": "#/components/schemas/Interception"
-                },
-                {
-                  "$ref": "#/components/schemas/Scramble"
-                },
-                {
-                  "$ref": "#/components/schemas/Sack"
-                },
-                {
-                  "$ref": "#/components/schemas/Pressure"
-                },
-                {
-                  "$ref": "#/components/schemas/Kneel"
-                },
-                {
-                  "$ref": "#/components/schemas/Spike"
-                },
-                {
-                  "$ref": "#/components/schemas/Tackle"
-                },
-                {
-                  "$ref": "#/components/schemas/OutOfBounds"
-                },
-                {
-                  "$ref": "#/components/schemas/Touchdown"
-                },
-                {
-                  "$ref": "#/components/schemas/Attempt"
-                },
-                {
-                  "$ref": "#/components/schemas/Punt"
-                },
-                {
-                  "$ref": "#/components/schemas/Kickoff"
-                },
-                {
-                  "$ref": "#/components/schemas/Fielded"
-                },
-                {
-                  "$ref": "#/components/schemas/FairCatch"
-                },
-                {
-                  "$ref": "#/components/schemas/Muff"
-                },
-                {
-                  "$ref": "#/components/schemas/Blocked"
-                },
-                {
-                  "$ref": "#/components/schemas/Bobble"
-                },
-                {
-                  "$ref": "#/components/schemas/Lateral"
-                },
-                {
-                  "$ref": "#/components/schemas/Dead"
-                },
-                {
-                  "$ref": "#/components/schemas/Fumble"
-                },
-                {
-                  "$ref": "#/components/schemas/Foul"
-                }
-              ]
-            },
-            "title": "Chain",
-            "type": "array"
-          },
-          "concept": {
-            "title": "Concept",
-            "type": "string"
-          },
-          "defense": {
-            "$ref": "#/components/schemas/Defense"
-          },
-          "facts": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Facts",
-            "type": "array"
-          },
-          "failures": {
-            "default": [],
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "juggle": "#/components/schemas/Juggle",
-                  "stumble": "#/components/schemas/Stumble"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Stumble"
-                },
-                {
-                  "$ref": "#/components/schemas/Juggle"
-                }
-              ]
-            },
-            "title": "Failures",
-            "type": "array"
-          },
-          "feats": {
-            "default": [],
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "breakup": "#/components/schemas/Moment",
-                  "brokenTackle": "#/components/schemas/Evasion",
-                  "burst": "#/components/schemas/Burst",
-                  "dive": "#/components/schemas/Moment",
-                  "divingBreakup": "#/components/schemas/Moment",
-                  "divingCatch": "#/components/schemas/Moment",
-                  "escape": "#/components/schemas/Moment",
-                  "hit": "#/components/schemas/Knockdown",
-                  "hurdle": "#/components/schemas/Evasion",
-                  "juke": "#/components/schemas/Evasion",
-                  "leadBlock": "#/components/schemas/LeadBlock",
-                  "leapingCatch": "#/components/schemas/Moment",
-                  "leapingPick": "#/components/schemas/Moment",
-                  "oneHandedCatch": "#/components/schemas/Moment",
-                  "pancake": "#/components/schemas/Knockdown",
-                  "pick": "#/components/schemas/Moment",
-                  "reach": "#/components/schemas/Reach",
-                  "sack": "#/components/schemas/Knockdown",
-                  "spin": "#/components/schemas/Evasion",
-                  "stiffArm": "#/components/schemas/Evasion",
-                  "toeTap": "#/components/schemas/Moment"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Burst"
-                },
-                {
-                  "$ref": "#/components/schemas/Knockdown"
-                },
-                {
-                  "$ref": "#/components/schemas/Evasion"
-                },
-                {
-                  "$ref": "#/components/schemas/Moment"
-                },
-                {
-                  "$ref": "#/components/schemas/LeadBlock"
-                },
-                {
-                  "$ref": "#/components/schemas/Reach"
-                }
-              ]
-            },
-            "title": "Feats",
-            "type": "array"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "likely": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/Likely"
-            },
-            "title": "Likely",
-            "type": "array"
-          },
-          "offense": {
-            "$ref": "#/components/schemas/Offense"
-          },
-          "qb": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Drop"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "situation": {
-            "$ref": "#/components/schemas/Situation"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "situation",
-          "offense",
-          "defense",
-          "concept",
-          "assignments",
-          "beats",
-          "facts"
-        ],
-        "title": "PlayCall",
         "type": "object"
       },
       "PlayEvent": {
@@ -3161,285 +1372,6 @@
         "title": "Pong",
         "type": "object"
       },
-      "Pressure": {
-        "description": "`by` beats his man and reaches the passer at `t`, as the ball goes; with `hit` he\nknocks him down once it has gone.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "hit": {
-            "title": "Hit",
-            "type": "boolean"
-          },
-          "kind": {
-            "const": "pressure",
-            "default": "pressure",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "hit"
-        ],
-        "title": "Pressure",
-        "type": "object"
-      },
-      "Protect": {
-        "description": "Pass protection on `on`; on a screen he lets him by at `release` (seconds) and leads\nthe catch from `lead`.",
-        "properties": {
-          "kind": {
-            "const": "protect",
-            "default": "protect",
-            "title": "Kind",
-            "type": "string"
-          },
-          "lead": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Lead"
-          },
-          "on": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "On"
-          },
-          "release": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Release"
-          }
-        },
-        "title": "Protect",
-        "type": "object"
-      },
-      "Punt": {
-        "description": "`by` punts at `t`; the ball comes down at `at` (caught there, or where it lands).",
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "punt",
-            "default": "punt",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at"
-        ],
-        "title": "Punt",
-        "type": "object"
-      },
-      "Qb": {
-        "properties": {
-          "kind": {
-            "const": "qb",
-            "default": "qb",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Qb",
-        "type": "object"
-      },
-      "Reach": {
-        "description": "A feat: the carrier `by` is met at the goal line by `on` at `t` (the touchdown) and\nstretches the ball over as he is taken down. A fill: no record names one.",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "reach",
-            "default": "reach",
-            "title": "Kind",
-            "type": "string"
-          },
-          "on": {
-            "title": "On",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "on",
-          "t"
-        ],
-        "title": "Reach",
-        "type": "object"
-      },
-      "Read": {
-        "properties": {
-          "kind": {
-            "const": "read",
-            "default": "read",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Read",
-        "type": "object"
-      },
-      "Return": {
-        "description": "The punt returner, deep.",
-        "properties": {
-          "kind": {
-            "const": "return",
-            "default": "return",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Return",
-        "type": "object"
-      },
-      "Route": {
-        "properties": {
-          "kind": {
-            "const": "route",
-            "default": "route",
-            "title": "Kind",
-            "type": "string"
-          },
-          "path": {
-            "items": {
-              "maxItems": 2,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            "title": "Path",
-            "type": "array"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "title": "Route",
-        "type": "object"
-      },
-      "Rush": {
-        "properties": {
-          "kind": {
-            "const": "rush",
-            "default": "rush",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Rush",
-        "type": "object"
-      },
-      "Sack": {
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "kind": {
-            "const": "sack",
-            "default": "sack",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at"
-        ],
-        "title": "Sack",
-        "type": "object"
-      },
       "SaveIn": {
         "properties": {
           "payload": {
@@ -3502,25 +1434,6 @@
           "updated_at"
         ],
         "title": "SaveWritten",
-        "type": "object"
-      },
-      "Scramble": {
-        "properties": {
-          "kind": {
-            "const": "scramble",
-            "default": "scramble",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t"
-        ],
-        "title": "Scramble",
         "type": "object"
       },
       "ServerMessage": {
@@ -3654,17 +1567,6 @@
             ],
             "default": null
           },
-          "drawn": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DownOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
           "plays": {
             "items": {
               "$ref": "#/components/schemas/PlayOut"
@@ -3752,34 +1654,6 @@
         "title": "SessionPatch",
         "type": "object"
       },
-      "Situation": {
-        "properties": {
-          "distance": {
-            "title": "Distance",
-            "type": "integer"
-          },
-          "down": {
-            "title": "Down",
-            "type": "integer"
-          },
-          "hash": {
-            "title": "Hash",
-            "type": "number"
-          },
-          "yardline": {
-            "title": "Yardline",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "down",
-          "distance",
-          "yardline",
-          "hash"
-        ],
-        "title": "Situation",
-        "type": "object"
-      },
       "SnapEvent": {
         "description": "A down about to be snapped: the field draws it (DownOut).",
         "properties": {
@@ -3828,25 +1702,6 @@
         "title": "SpeedChanged",
         "type": "object"
       },
-      "Spike": {
-        "properties": {
-          "kind": {
-            "const": "spike",
-            "default": "spike",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "t"
-        ],
-        "title": "Spike",
-        "type": "object"
-      },
       "Spot": {
         "description": "Where something happened, as far as the record says.",
         "properties": {
@@ -3864,6 +1719,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Lane"
           },
           "x": {
@@ -3875,196 +1731,11 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "X"
-          },
-          "y": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Y"
           }
         },
         "title": "Spot",
-        "type": "object"
-      },
-      "Stay": {
-        "properties": {
-          "kind": {
-            "const": "stay",
-            "default": "stay",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Stay",
-        "type": "object"
-      },
-      "Stumble": {
-        "description": "A failure: the carrier `by` stumbles at `t`. With an `end` he keeps his feet, off\nbalance and slowed (STUMBLE_PACE) until then, and a chaser closes; with none he goes down\nuntouched (a chain's tackle by nobody).",
-        "properties": {
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "End"
-          },
-          "kind": {
-            "const": "stumble",
-            "default": "stumble",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          }
-        },
-        "required": [
-          "by",
-          "t"
-        ],
-        "title": "Stumble",
-        "type": "object"
-      },
-      "Tackle": {
-        "description": "The carrier is brought down at `t`, the ball spotted at `at`, having run through\n`via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point),\nor `after` yards short of it along his way (yards after contact: he drives him on to\n`at`), and he is held up and driven until `t`, to `down` if he is driven back (forward\nprogress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.",
-        "properties": {
-          "after": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "After"
-          },
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "by": {
-            "items": {
-              "type": "string"
-            },
-            "title": "By",
-            "type": "array"
-          },
-          "contact": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Contact"
-          },
-          "down": {
-            "anyOf": [
-              {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Down"
-          },
-          "kind": {
-            "const": "tackle",
-            "default": "tackle",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "via": {
-            "anyOf": [
-              {
-                "items": {
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "type": "array"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Via"
-          },
-          "whistle": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Whistle"
-          }
-        },
-        "required": [
-          "t",
-          "by",
-          "at"
-        ],
-        "title": "Tackle",
         "type": "object"
       },
       "TeamOut": {
@@ -4088,126 +1759,6 @@
           "abbr"
         ],
         "title": "TeamOut",
-        "type": "object"
-      },
-      "Throw": {
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "flight": {
-            "enum": [
-              "bullet",
-              "touch",
-              "lob"
-            ],
-            "title": "Flight",
-            "type": "string"
-          },
-          "kind": {
-            "const": "throw",
-            "default": "throw",
-            "title": "Kind",
-            "type": "string"
-          },
-          "pace": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pace"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "to": {
-            "title": "To",
-            "type": "string"
-          }
-        },
-        "required": [
-          "t",
-          "to",
-          "flight",
-          "at"
-        ],
-        "title": "Throw",
-        "type": "object"
-      },
-      "Touchdown": {
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "kind": {
-            "const": "touchdown",
-            "default": "touchdown",
-            "title": "Kind",
-            "type": "string"
-          },
-          "t": {
-            "title": "T",
-            "type": "number"
-          },
-          "via": {
-            "anyOf": [
-              {
-                "items": {
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "type": "array"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Via"
-          }
-        },
-        "required": [
-          "t",
-          "at"
-        ],
-        "title": "Touchdown",
         "type": "object"
       },
       "ValidationError": {
@@ -4248,35 +1799,6 @@
           "type"
         ],
         "title": "ValidationError",
-        "type": "object"
-      },
-      "Zone": {
-        "properties": {
-          "at": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "At",
-            "type": "array"
-          },
-          "kind": {
-            "const": "zone",
-            "default": "zone",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "at"
-        ],
-        "title": "Zone",
         "type": "object"
       }
     }
@@ -4325,105 +1847,6 @@
           }
         },
         "summary": "Health"
-      }
-    },
-    "/api/lab/complete": {
-      "post": {
-        "operationId": "complete_one_api_lab_complete_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LabCompleteIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LabCompleted"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Complete One"
-      }
-    },
-    "/api/lab/partials": {
-      "get": {
-        "operationId": "partials_api_lab_partials_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PartialCall"
-                  },
-                  "title": "Response Partials Api Lab Partials Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Partials"
-      }
-    },
-    "/api/lab/sample/{down}": {
-      "get": {
-        "operationId": "sample_down_api_lab_sample__down__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "down",
-            "required": true,
-            "schema": {
-              "title": "Down",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LabCompleted"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Sample Down"
       }
     },
     "/api/saves": {

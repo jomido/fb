@@ -9,10 +9,10 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from fb.nfl.call import PartialCall
+from fb.nfl.down import PartialDown
 
 PARTIALS = Path(__file__).with_name("contract.json")
 
 
-def partials() -> list[PartialCall]:
-    return TypeAdapter(list[PartialCall]).validate_json(PARTIALS.read_text())
+def partials() -> list[PartialDown]:
+    return TypeAdapter(list[PartialDown]).validate_json(PARTIALS.read_text())

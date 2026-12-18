@@ -35,57 +35,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lab/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Complete One */
-        post: operations["complete_one_api_lab_complete_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/lab/partials": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Partials */
-        get: operations["partials_api_lab_partials_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/lab/sample/{down}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Sample Down */
-        get: operations["sample_down_api_lab_sample__down__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/saves": {
         parameters: {
             query?: never;
@@ -160,180 +109,49 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Alignment */
-        Alignment: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * Build
-             * @enum {string}
-             */
-            build: "light" | "normal" | "heavy";
-            /**
-             * Player
-             * @default null
-             */
-            player: string | null;
-            /** Pos */
-            pos: string;
-            /** Skin */
-            skin: number;
-            /** Slot */
-            slot: string;
-            /**
-             * Speed
-             * @default null
-             */
-            speed: number | null;
-            /**
-             * Stance
-             * @enum {string}
-             */
-            stance: "stance3" | "stance2" | "underCenter" | "shotgun" | "idle" | "holdReady";
-        };
         /**
-         * Attempt
-         * @description A kick at the posts (a field goal or an extra point): `by` kicks it off the hold at
-         *     `t`, and it ends as `result` says, reaching `at` (where it passes the end line, meets
-         *     the post, or comes down short).
+         * Beat
+         * @description A moment of the down: `who` is the person (or people) it names (the ball's man, the
+         *     tacklers, the kicker...).
          */
-        Attempt: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
+        Beat: {
+            /** @default null */
+            at: components["schemas"]["Spot"] | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * Dead
+             * @default null
+             */
+            dead: boolean | null;
+            /**
+             * Foul
+             * @default null
+             */
+            foul: string | null;
+            /**
+             * How
+             * @default null
+             */
+            how: ("downed" | "outOfBounds" | "touchback") | "lost" | null;
+            /**
+             * Kind
              * @enum {string}
              */
-            kind: "attempt";
+            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "kickoff" | "fielded" | "fairCatch" | "muff" | "blocked" | "bobble" | "lateral" | "dead" | "fumble" | "foul";
             /**
              * Result
-             * @enum {string}
-             */
-            result: "good" | "wide" | "upright" | "crossbar" | "short";
-            /** T */
-            t: number;
-        };
-        /** Block */
-        Block: {
-            /**
-             * Drive
              * @default null
              */
-            drive: [
-                number,
-                number
-            ] | null;
+            result: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
             /**
-             * Finish
+             * T
              * @default null
              */
-            finish: "pancake" | null;
+            t: number | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Who
+             * @default []
              */
-            kind: "block";
-            /**
-             * On
-             * @default null
-             */
-            on: string | null;
-            /**
-             * Pull
-             * @default null
-             */
-            pull: [
-                number,
-                number
-            ] | null;
-        };
-        /**
-         * Blocked
-         * @description The kick (at the posts, or a punt) meets the hands of `by`, a rusher come free, at `at`
-         *     at `t`, just off the foot: a `fumble` follows (where it bounces, who falls on it). It
-         *     stands in for a kick at the posts' `attempt`; a punt's `at` is where it is blocked.
-         */
-        Blocked: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "blocked";
-            /** T */
-            t: number;
-        };
-        /**
-         * Bobble
-         * @description The snap comes off the quarterback `by`'s hands as it reaches him at `t` and drops at
-         *     `at`, a step from him; he bends and has it again at `gathered`, then drops back as on
-         *     any pass. Not a fumble: nobody else plays it, and the down goes on.
-         */
-        Bobble: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /** Gathered */
-            gathered: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "bobble";
-            /** T */
-            t: number;
-        };
-        /**
-         * Burst
-         * @description A feat: `by` runs flat out, quicker than before and after, from `start` to `end`
-         *     (seconds). It shapes his pace between beats, never where or when they land. A chase-down
-         *     may end in a `shoestring` tackle: he dives at the carrier's ankles (a fill).
-         */
-        Burst: {
-            /** By */
-            by: string;
-            /** End */
-            end: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "burst";
-            /**
-             * Shoestring
-             * @default false
-             */
-            shoestring: boolean;
-            /** Start */
-            start: number;
-        };
-        /** Catch */
-        Catch: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "catch";
+            who: string[];
         };
         ClientMessage: components["schemas"]["Ping"] | components["schemas"]["Join"] | components["schemas"]["Leave"];
         /**
@@ -365,69 +183,157 @@ export interface components {
             running: boolean;
         };
         /**
-         * Cover
-         * @description Down the field after a punt: a gunner from the snap, the shield once it is away.
+         * Down
+         * @description One down as the record has it, filled to look like one from the newest data
+         *     (fill.py): its `id` is the play's seq, people are the game's refs, and `filled` names
+         *     each field a true fill made (`hash`, `look.box`, `players`, `beats.2.t`, `length`...).
          */
-        Cover: {
+        Down: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Beats
+             * @default []
              */
-            kind: "cover";
-        };
-        /**
-         * Dead
-         * @description A kick nobody runs back dies at `at` at `t`: a punt bounces on from where it lands,
-         *     downed by `by`, out of bounds, or in the end zone; a kickoff goes out of bounds, or is
-         *     a touchback, through the end zone or caught in it by `by`, who takes a knee.
-         */
-        Dead: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
+            beats: components["schemas"]["Beat"][];
             /**
-             * By
+             * Chain
+             * @default []
+             */
+            chain: components["schemas"]["Beat"][];
+            /**
+             * Concept
              * @default null
              */
-            by: string | null;
+            concept: string | null;
             /**
-             * How
-             * @enum {string}
+             * Contested
+             * @default null
              */
-            how: "downed" | "outOfBounds" | "touchback";
+            contested: boolean | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Created
+             * @default null
              */
-            kind: "dead";
-            /** T */
-            t: number;
-        };
-        /** Defense */
-        Defense: {
-            /** Coverage */
-            coverage: string;
-            /** Front */
-            front: string;
-            /** Personnel */
-            personnel: string;
-            /** Players */
-            players: components["schemas"]["Alignment"][];
+            created: boolean | null;
+            /**
+             * Distance
+             * @default null
+             */
+            distance: number | null;
+            /**
+             * Down
+             * @default null
+             */
+            down: number | null;
+            /**
+             * Drop
+             * @default null
+             */
+            drop: boolean | null;
+            /**
+             * Dropback
+             * @default null
+             */
+            dropback: boolean | null;
+            /**
+             * Filled
+             * @default []
+             */
+            filled: string[];
+            /**
+             * Gap
+             * @default null
+             */
+            gap: ("end" | "tackle" | "guard") | null;
+            /**
+             * Hash
+             * @default null
+             */
+            hash: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Length
+             * @default null
+             */
+            length: number | null;
+            /**
+             * @default {
+             *       "backfield": null,
+             *       "blitzers": null,
+             *       "box": null,
+             *       "coverage": null,
+             *       "defense_personnel": null,
+             *       "formation": null,
+             *       "linemen": null,
+             *       "man": null,
+             *       "motion": null,
+             *       "no_huddle": null,
+             *       "offense_personnel": null,
+             *       "rushers": null
+             *     }
+             */
+            look: components["schemas"]["Look"];
+            /**
+             * Out Of Pocket
+             * @default null
+             */
+            out_of_pocket: boolean | null;
+            /**
+             * Players
+             * @default []
+             */
+            players: components["schemas"]["Man"][];
+            /**
+             * Pressure
+             * @default null
+             */
+            pressure: boolean | null;
+            /**
+             * Qb Hit
+             * @default []
+             */
+            qb_hit: string[];
+            /**
+             * Route
+             * @default null
+             */
+            route: string | null;
+            /**
+             * Snapped
+             * @default null
+             */
+            snapped: string | null;
+            /**
+             * Throwaway
+             * @default null
+             */
+            throwaway: boolean | null;
+            /**
+             * Two Point
+             * @default false
+             */
+            two_point: boolean;
+            /**
+             * Wiped
+             * @default false
+             */
+            wiped: boolean;
+            /**
+             * Yardline
+             * @default null
+             */
+            yardline: number | null;
         };
         /**
          * DownOut
          * @description A down as it is snapped, for the field to draw: sent `lead` session
          *     seconds before the snap (or, on a join mid-down, negative: since it). Its
-         *     call holds the outcome, so it goes out only once the down is under way;
-         *     the play's text and result still land at the whistle. A down with no call
-         *     is one the field cannot draw yet: it marks the `live` seconds instead. A drawn down
-         *     longer than the record (`whistle` past `live`) has its text and score held by the
-         *     client till its drawn whistle.
+         *     `down` holds the outcome, so it goes out only once the down is under way;
+         *     the play's text and result still land at the whistle. With no `down`, the
+         *     record cannot tell it as one yet: only its `live` seconds.
          */
         DownOut: {
-            call: components["schemas"]["PlayCall"] | null;
+            down: components["schemas"]["Down"] | null;
             /** Lead */
             lead: number;
             /** Live */
@@ -438,11 +344,6 @@ export interface components {
             qtr: number | null;
             /** Seq */
             seq: number;
-            /**
-             * Whistle
-             * @default null
-             */
-            whistle: number | null;
         };
         /**
          * DowntimeEvent
@@ -482,31 +383,6 @@ export interface components {
              */
             side: ("home" | "away") | null;
         };
-        /**
-         * Drop
-         * @description The passer sets at `set` by `t`; with `out` he then leaves the pocket, rolling out to
-         *     it by the throw, and throws from there (the record's out-of-pocket throw). With `fake`
-         *     he first fakes a handoff (play action, an RPO thrown).
-         */
-        Drop: {
-            /** @default null */
-            fake: components["schemas"]["Fake"] | null;
-            /**
-             * Out
-             * @default null
-             */
-            out: [
-                number,
-                number
-            ] | null;
-            /** Set */
-            set: [
-                number,
-                number
-            ];
-            /** T */
-            t: number;
-        };
         /** ErrorMessage */
         ErrorMessage: {
             /** Message */
@@ -516,119 +392,6 @@ export interface components {
              * @enum {string}
              */
             type: "error";
-        };
-        /**
-         * Evasion
-         * @description A feat: the carrier `by` meets `on` on his way at `t` (seconds) and gets by him: a
-         *     stiff arm (`on` trips and falls), a spin (`on` grabs at air and stumbles), a juke (`on`
-         *     dives and misses), a hurdle (`on` dives at his legs and he leaps over) or a broken
-         *     tackle (`on` wraps him up, is dragged and slides off: for `drag` seconds, slowed, when
-         *     it has one); `on` gets up and chases on. A fill: no record names one.
-         */
-        Evasion: {
-            /** By */
-            by: string;
-            /**
-             * Drag
-             * @default null
-             */
-            drag: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "brokenTackle" | "hurdle" | "juke" | "spin" | "stiffArm";
-            /** On */
-            on: string;
-            /** T */
-            t: number;
-        };
-        /**
-         * FairCatch
-         * @description The returner `by` waves for a fair catch and catches the kick where it comes down.
-         */
-        FairCatch: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "fairCatch";
-        };
-        /**
-         * Fake
-         * @description A fake handoff: the passer holds the ball out to `to` at `at`, at `t`, and has it back
-         *     and moves on at `kept`.
-         */
-        Fake: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** Kept */
-            kept: number;
-            /** T */
-            t: number;
-            /** To */
-            to: string;
-        };
-        /**
-         * Fielded
-         * @description The returner `by` catches the kick where it comes down and runs it back.
-         */
-        Fielded: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "fielded";
-        };
-        /** Foul */
-        Foul: {
-            /** By */
-            by: string;
-            /** Dead */
-            dead: boolean;
-            /** Foul */
-            foul: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "foul";
-            /** T */
-            t: number;
-        };
-        /**
-         * Fumble
-         * @description The ball comes out as the carrier goes down (the play's tackle, sack or push out of
-         *     bounds), off a man's hands (a muff), or off the tee (an onside kick), and bounces loose to
-         *     `lands`, where `by` (either side's) has fallen on it by `t`; with no `by` it bounces out
-         *     of bounds there. The whistle follows: it follows the end beat (an onside kick has none),
-         *     and ends the play itself.
-         */
-        Fumble: {
-            /**
-             * By
-             * @default null
-             */
-            by: string | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "fumble";
-            /** Lands */
-            lands: [
-                number,
-                number
-            ];
-            /** T */
-            t: number;
         };
         /**
          * GameOut
@@ -659,41 +422,6 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /**
-         * Handoff
-         * @description The ball handed to `to` at `at` at `t`. With `out`, he first fakes going out there,
-         *     then comes back to take it; with `wait`, he waits that long behind the line (at the
-         *     run's first via point) for his hole.
-         */
-        Handoff: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "handoff";
-            /**
-             * Out
-             * @default null
-             */
-            out: [
-                number,
-                number
-            ] | null;
-            /** T */
-            t: number;
-            /** To */
-            to: string;
-            /**
-             * Wait
-             * @default null
-             */
-            wait: number | null;
-        };
         /** Health */
         Health: {
             /** Ok */
@@ -712,45 +440,6 @@ export interface components {
              */
             type: "hello";
         };
-        /**
-         * Hold
-         * @description The holder: takes the long snap kneeling and puts the ball down for the kick.
-         */
-        Hold: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "hold";
-        };
-        /** Incomplete */
-        Incomplete: {
-            /**
-             * Defended
-             * @default null
-             */
-            defended: string | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "incomplete";
-            /** Lands */
-            lands: [
-                number,
-                number
-            ];
-        };
-        /** Interception */
-        Interception: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "interception";
-        };
         /** Join */
         Join: {
             /** Session */
@@ -760,159 +449,6 @@ export interface components {
              * @enum {string}
              */
             type: "join";
-        };
-        /**
-         * Juggle
-         * @description A failure: the catch's target `by` has it off his hands as he catches it at `t`,
-         *     bobbles it and has it at `end`, going on slowed (JUGGLE_PACE) meanwhile, and a chaser
-         *     closes.
-         */
-        Juggle: {
-            /** By */
-            by: string;
-            /** End */
-            end: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "juggle";
-            /** T */
-            t: number;
-        };
-        /**
-         * Kick
-         * @description The kicker: a place kick off the hold, or the punter (the beats say which).
-         */
-        Kick: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "kick";
-        };
-        /**
-         * Kickoff
-         * @description `by` kicks off the tee at `t`; the ball comes down at `at` (caught there, or where it
-         *     lands). With a `fumble` straight after it it is an onside kick: along the ground, a big
-         *     hop and rolling, to `at`, where it is fallen on.
-         */
-        Kickoff: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "kickoff";
-            /** T */
-            t: number;
-        };
-        /** Kneel */
-        Kneel: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "kneel";
-            /** T */
-            t: number;
-        };
-        /**
-         * Knockdown
-         * @description A feat: `by` puts a man down, and so makes the play: a `pancake` (the man he
-         *     blocks), a `sack`, or a `hit` on the passer that spoils the throw. It has no time of
-         *     its own: it lands when the beats and the line put the man down (choreo.ts finds it).
-         */
-        Knockdown: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "hit" | "pancake" | "sack";
-        };
-        /**
-         * LabCompleteIn
-         * @description Dev only (lab_api.py): a partial call to complete, and the seed.
-         */
-        LabCompleteIn: {
-            partial: components["schemas"]["PartialCall"];
-            /**
-             * Seed
-             * @default lab
-             */
-            seed: string;
-        };
-        /** LabCompleted */
-        LabCompleted: {
-            call: components["schemas"]["PlayCall"];
-            /** Length */
-            length: number;
-            /** Notes */
-            notes: string[];
-            /** People */
-            people: {
-                [key: string]: string;
-            };
-        };
-        /**
-         * Lateral
-         * @description The carrier `by` pitches it back at `t` from `at` (his run with it ends there, not
-         *     downed) to `to`, who has it at `lands`, behind him: `to` carries on to the play's end.
-         */
-        Lateral: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "lateral";
-            /** Lands */
-            lands: [
-                number,
-                number
-            ];
-            /** T */
-            t: number;
-            /** To */
-            to: string;
-        };
-        /**
-         * LeadBlock
-         * @description A feat: `by`, out ahead of the carrier, meets `on` at `at` at `t` (seconds), short of
-         *     the carrier's way, as `on` comes to cut him off, and drives him off it and down; `on`
-         *     gets up and chases on. A fill: no record names one.
-         */
-        LeadBlock: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "leadBlock";
-            /** On */
-            on: string;
-            /** T */
-            t: number;
         };
         /** Leave */
         Leave: {
@@ -925,265 +461,99 @@ export interface components {
             type: "leave";
         };
         /**
-         * Likely
-         * @description An event both calls make likely on the down, and its chance.
-         */
-        Likely: {
-            /** Kind */
-            kind: string;
-            /** P */
-            p: number;
-        };
-        /**
          * Look
          * @description What the charting saw before and at the snap (participation, FTN).
          */
         Look: {
-            /** Backfield */
-            backfield?: number | null;
-            /** Blitzers */
-            blitzers?: number | null;
-            /** Box */
-            box?: number | null;
-            /** Coverage */
-            coverage?: string | null;
-            /** Defense Personnel */
-            defense_personnel?: string | null;
-            /** Formation */
-            formation?: ("under center" | "shotgun" | "pistol") | null;
-            /** Linemen */
-            linemen?: number | null;
-            /** Man */
-            man?: boolean | null;
-            /** Motion */
-            motion?: boolean | null;
-            /** No Huddle */
-            no_huddle?: boolean | null;
-            /** Offense Personnel */
-            offense_personnel?: string | null;
-            /** Rushers */
-            rushers?: number | null;
-            /** Set */
-            set?: string | null;
+            /**
+             * Backfield
+             * @default null
+             */
+            backfield: number | null;
+            /**
+             * Blitzers
+             * @default null
+             */
+            blitzers: number | null;
+            /**
+             * Box
+             * @default null
+             */
+            box: number | null;
+            /**
+             * Coverage
+             * @default null
+             */
+            coverage: string | null;
+            /**
+             * Defense Personnel
+             * @default null
+             */
+            defense_personnel: string | null;
+            /**
+             * Formation
+             * @default null
+             */
+            formation: ("under center" | "shotgun" | "pistol") | null;
+            /**
+             * Linemen
+             * @default null
+             */
+            linemen: number | null;
+            /**
+             * Man
+             * @default null
+             */
+            man: boolean | null;
+            /**
+             * Motion
+             * @default null
+             */
+            motion: boolean | null;
+            /**
+             * No Huddle
+             * @default null
+             */
+            no_huddle: boolean | null;
+            /**
+             * Offense Personnel
+             * @default null
+             */
+            offense_personnel: string | null;
+            /**
+             * Rushers
+             * @default null
+             */
+            rushers: number | null;
         };
-        /** Man */
+        /**
+         * Man
+         * @description One of the men on the field. `person` is who he is (a gsis id in a PartialDown, a
+         *     ref in a Down), or None for a man the record does not name (fill.py).
+         */
         Man: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "man";
-            /** On */
-            on: string;
-        };
-        /** Mesh */
-        Mesh: {
-            /**
-             * Jab
+             * Height
              * @default null
              */
-            jab: [
-                number,
-                number
-            ] | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "mesh";
-        };
-        /**
-         * Moment
-         * @description A feat the record names, at a beat the call already has: `by` makes a leaping catch
-         *     (a contested ball), a diving catch (a created reception, down where he caught it), a
-         *     one-handed catch (a created reception he ran on with), a toe tap (caught at the
-         *     sideline, out of bounds within a yard after), a breakup (a contested ball he broke up;
-         *     laid out for it, a divingBreakup, is a fill), a pick (a leapingPick on a contested
-         *     ball), an escape (a throw out of the pocket under pressure), or a dive (a touchdown run
-         *     punched in from the goal line).
-         */
-        Moment: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "breakup" | "dive" | "divingBreakup" | "divingCatch" | "escape" | "leapingCatch" | "leapingPick" | "oneHandedCatch" | "pick" | "toeTap";
-        };
-        /**
-         * Muff
-         * @description The kick comes down at `at` at `t` onto the returner `by`, and off his hands: a
-         *     `fumble` follows (where it bounces, who falls on it).
-         */
-        Muff: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "muff";
-            /** T */
-            t: number;
-        };
-        /** Offense */
-        Offense: {
-            /** Formation */
-            formation: string;
-            /**
-             * Pattern
-             * @default null
-             */
-            pattern: string | null;
-            /** Personnel */
-            personnel: string;
-            /** Players */
-            players: components["schemas"]["Alignment"][];
-        };
-        /** OutOfBounds */
-        OutOfBounds: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "outOfBounds";
-            /** T */
-            t: number;
-            /**
-             * Via
-             * @default null
-             */
-            via: [
-                number,
-                number
-            ][] | null;
-        };
-        /**
-         * PartialBeat
-         * @description A beat the record shows. `who` is the person (or people) the call.ts
-         *     beat names in `to` or `by`; everything unset is for completion.
-         */
-        PartialBeat: {
-            at?: components["schemas"]["Spot"] | null;
-            /** Dead */
-            dead?: boolean | null;
-            /** Foul */
-            foul?: string | null;
-            /** How */
-            how?: ("downed" | "outOfBounds" | "touchback") | "lost" | null;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "handoff" | "throw" | "catch" | "incomplete" | "interception" | "scramble" | "sack" | "kneel" | "spike" | "tackle" | "outOfBounds" | "touchdown" | "attempt" | "punt" | "kickoff" | "fielded" | "fairCatch" | "muff" | "blocked" | "bobble" | "lateral" | "dead" | "fumble" | "foul";
-            /** Result */
-            result?: ("good" | "wide" | "upright" | "crossbar" | "short") | null;
-            /** T */
-            t?: number | null;
-            /**
-             * Who
-             * @default []
-             */
-            who: string[];
-        };
-        /**
-         * PartialCall
-         * @description One down as the record has it: the facts, and nothing else.
-         */
-        PartialCall: {
-            /**
-             * Beats
-             * @default []
-             */
-            beats: components["schemas"]["PartialBeat"][];
-            /**
-             * Chain
-             * @default []
-             */
-            chain: components["schemas"]["PartialBeat"][];
-            /** Concept */
-            concept?: string | null;
-            /** Contested */
-            contested?: boolean | null;
-            /** Created */
-            created?: boolean | null;
-            /** Distance */
-            distance?: number | null;
-            /** Down */
-            down?: number | null;
-            /** Drop */
-            drop?: boolean | null;
-            /** Dropback */
-            dropback?: boolean | null;
-            /** Gap */
-            gap?: ("end" | "tackle" | "guard") | null;
-            /** Hash */
-            hash?: number | null;
-            /** Id */
-            id: string;
-            /** Length */
-            length?: number | null;
-            /** @default {} */
-            look: components["schemas"]["Look"];
-            /** Out Of Pocket */
-            out_of_pocket?: boolean | null;
-            /**
-             * Players
-             * @default []
-             */
-            players: components["schemas"]["PartialPlayer"][];
-            /** Pressure */
-            pressure?: boolean | null;
-            /**
-             * Qb Hit
-             * @default []
-             */
-            qb_hit: string[];
-            /** Route */
-            route?: string | null;
-            /** Snapped */
-            snapped?: string | null;
-            /** Throwaway */
-            throwaway?: boolean | null;
-            /**
-             * Two Point
-             * @default false
-             */
-            two_point: boolean;
-            /**
-             * Wiped
-             * @default false
-             */
-            wiped: boolean;
-            /** Yardline */
-            yardline?: number | null;
-        };
-        /** PartialPlayer */
-        PartialPlayer: {
-            /** Height */
-            height?: number | null;
+            height: number | null;
             /** Person */
-            person: string;
-            /** Pos */
-            pos?: string | null;
+            person: string | null;
+            /**
+             * Pos
+             * @default null
+             */
+            pos: string | null;
             /**
              * Unit
              * @enum {string}
              */
             unit: "offense" | "defense";
-            /** Weight */
-            weight?: number | null;
+            /**
+             * Weight
+             * @default null
+             */
+            weight: number | null;
         };
         /** Ping */
         Ping: {
@@ -1194,48 +564,6 @@ export interface components {
              * @enum {string}
              */
             type: "ping";
-        };
-        /** PlayCall */
-        PlayCall: {
-            /** Assignments */
-            assignments: {
-                [key: string]: components["schemas"]["Block"] | components["schemas"]["Protect"] | components["schemas"]["Route"] | components["schemas"]["Qb"] | components["schemas"]["Mesh"] | components["schemas"]["Rush"] | components["schemas"]["Man"] | components["schemas"]["Zone"] | components["schemas"]["Read"] | components["schemas"]["Stay"] | components["schemas"]["Hold"] | components["schemas"]["Kick"] | components["schemas"]["Cover"] | components["schemas"]["Return"];
-            };
-            /** Beats */
-            beats: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Lateral"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
-            /**
-             * Chain
-             * @default []
-             */
-            chain: (components["schemas"]["Handoff"] | components["schemas"]["Throw"] | components["schemas"]["Catch"] | components["schemas"]["Incomplete"] | components["schemas"]["Interception"] | components["schemas"]["Scramble"] | components["schemas"]["Sack"] | components["schemas"]["Pressure"] | components["schemas"]["Kneel"] | components["schemas"]["Spike"] | components["schemas"]["Tackle"] | components["schemas"]["OutOfBounds"] | components["schemas"]["Touchdown"] | components["schemas"]["Attempt"] | components["schemas"]["Punt"] | components["schemas"]["Kickoff"] | components["schemas"]["Fielded"] | components["schemas"]["FairCatch"] | components["schemas"]["Muff"] | components["schemas"]["Blocked"] | components["schemas"]["Bobble"] | components["schemas"]["Lateral"] | components["schemas"]["Dead"] | components["schemas"]["Fumble"] | components["schemas"]["Foul"])[];
-            /** Concept */
-            concept: string;
-            defense: components["schemas"]["Defense"];
-            /** Facts */
-            facts: string[];
-            /**
-             * Failures
-             * @default []
-             */
-            failures: (components["schemas"]["Stumble"] | components["schemas"]["Juggle"])[];
-            /**
-             * Feats
-             * @default []
-             */
-            feats: (components["schemas"]["Burst"] | components["schemas"]["Knockdown"] | components["schemas"]["Evasion"] | components["schemas"]["Moment"] | components["schemas"]["LeadBlock"] | components["schemas"]["Reach"])[];
-            /** Id */
-            id: string;
-            /**
-             * Likely
-             * @default []
-             */
-            likely: components["schemas"]["Likely"][];
-            offense: components["schemas"]["Offense"];
-            /** @default null */
-            qb: components["schemas"]["Drop"] | null;
-            situation: components["schemas"]["Situation"];
-            /** Title */
-            title: string;
         };
         /** PlayEvent */
         PlayEvent: {
@@ -1329,157 +657,6 @@ export interface components {
              */
             type: "pong";
         };
-        /**
-         * Pressure
-         * @description `by` beats his man and reaches the passer at `t`, as the ball goes; with `hit` he
-         *     knocks him down once it has gone.
-         */
-        Pressure: {
-            /** By */
-            by: string;
-            /** Hit */
-            hit: boolean;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "pressure";
-            /** T */
-            t: number;
-        };
-        /**
-         * Protect
-         * @description Pass protection on `on`; on a screen he lets him by at `release` (seconds) and leads
-         *     the catch from `lead`.
-         */
-        Protect: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "protect";
-            /**
-             * Lead
-             * @default null
-             */
-            lead: [
-                number,
-                number
-            ] | null;
-            /**
-             * On
-             * @default null
-             */
-            on: string | null;
-            /**
-             * Release
-             * @default null
-             */
-            release: number | null;
-        };
-        /**
-         * Punt
-         * @description `by` punts at `t`; the ball comes down at `at` (caught there, or where it lands).
-         */
-        Punt: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "punt";
-            /** T */
-            t: number;
-        };
-        /** Qb */
-        Qb: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "qb";
-        };
-        /**
-         * Reach
-         * @description A feat: the carrier `by` is met at the goal line by `on` at `t` (the touchdown) and
-         *     stretches the ball over as he is taken down. A fill: no record names one.
-         */
-        Reach: {
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "reach";
-            /** On */
-            on: string;
-            /** T */
-            t: number;
-        };
-        /** Read */
-        Read: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "read";
-        };
-        /**
-         * Return
-         * @description The punt returner, deep.
-         */
-        Return: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "return";
-        };
-        /** Route */
-        Route: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "route";
-            /** Path */
-            path: [
-                number,
-                number
-            ][];
-        };
-        /** Rush */
-        Rush: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "rush";
-        };
-        /** Sack */
-        Sack: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "sack";
-            /** T */
-            t: number;
-        };
         /** SaveIn */
         SaveIn: {
             /** Payload */
@@ -1515,16 +692,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** Scramble */
-        Scramble: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "scramble";
-            /** T */
-            t: number;
         };
         ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SnapEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["DowntimeEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */
@@ -1564,8 +731,6 @@ export interface components {
             down: components["schemas"]["DownOut"] | null;
             /** @default null */
             downtime: components["schemas"]["DowntimeState"] | null;
-            /** @default null */
-            drawn: components["schemas"]["DownOut"] | null;
             /** Plays */
             plays: components["schemas"]["PlayOut"][];
             /** Roster */
@@ -1598,17 +763,6 @@ export interface components {
             /** Speed */
             speed: number;
         };
-        /** Situation */
-        Situation: {
-            /** Distance */
-            distance: number;
-            /** Down */
-            down: number;
-            /** Hash */
-            hash: number;
-            /** Yardline */
-            yardline: number;
-        };
         /**
          * SnapEvent
          * @description A down about to be snapped: the field draws it (DownOut).
@@ -1635,112 +789,21 @@ export interface components {
              */
             type: "speed";
         };
-        /** Spike */
-        Spike: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "spike";
-            /** T */
-            t: number;
-        };
         /**
          * Spot
          * @description Where something happened, as far as the record says.
          */
         Spot: {
-            /** Lane */
-            lane?: ("left" | "middle" | "right") | null;
-            /** X */
-            x?: number | null;
-            /** Y */
-            y?: number | null;
-        };
-        /** Stay */
-        Stay: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "stay";
-        };
-        /**
-         * Stumble
-         * @description A failure: the carrier `by` stumbles at `t`. With an `end` he keeps his feet, off
-         *     balance and slowed (STUMBLE_PACE) until then, and a chaser closes; with none he goes down
-         *     untouched (a chain's tackle by nobody).
-         */
-        Stumble: {
-            /** By */
-            by: string;
-            /**
-             * End
+             * Lane
              * @default null
              */
-            end: number | null;
+            lane: ("left" | "middle" | "right") | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "stumble";
-            /** T */
-            t: number;
-        };
-        /**
-         * Tackle
-         * @description The carrier is brought down at `t`, the ball spotted at `at`, having run through
-         *     `via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point),
-         *     or `after` yards short of it along his way (yards after contact: he drives him on to
-         *     `at`), and he is held up and driven until `t`, to `down` if he is driven back (forward
-         *     progress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.
-         */
-        Tackle: {
-            /**
-             * After
+             * X
              * @default null
              */
-            after: number | null;
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /** By */
-            by: string[];
-            /**
-             * Contact
-             * @default null
-             */
-            contact: number | null;
-            /**
-             * Down
-             * @default null
-             */
-            down: [
-                number,
-                number
-            ] | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "tackle";
-            /** T */
-            t: number;
-            /**
-             * Via
-             * @default null
-             */
-            via: [
-                number,
-                number
-            ][] | null;
-            /**
-             * Whistle
-             * @default null
-             */
-            whistle: number | null;
+            x: number | null;
         };
         /** TeamOut */
         TeamOut: {
@@ -1750,56 +813,6 @@ export interface components {
             city: string;
             /** Nickname */
             nickname: string;
-        };
-        /** Throw */
-        Throw: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * Flight
-             * @enum {string}
-             */
-            flight: "bullet" | "touch" | "lob";
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "throw";
-            /**
-             * Pace
-             * @default null
-             */
-            pace: number | null;
-            /** T */
-            t: number;
-            /** To */
-            to: string;
-        };
-        /** Touchdown */
-        Touchdown: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "touchdown";
-            /** T */
-            t: number;
-            /**
-             * Via
-             * @default null
-             */
-            via: [
-                number,
-                number
-            ][] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1813,19 +826,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /** Zone */
-        Zone: {
-            /** At */
-            at: [
-                number,
-                number
-            ];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "zone";
         };
     };
     responses: never;
@@ -1872,90 +872,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
-                };
-            };
-        };
-    };
-    complete_one_api_lab_complete_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LabCompleteIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LabCompleted"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    partials_api_lab_partials_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PartialCall"][];
-                };
-            };
-        };
-    };
-    sample_down_api_lab_sample__down__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                down: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LabCompleted"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

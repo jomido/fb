@@ -91,9 +91,9 @@ def test_naming_teams_saves_each_answer_and_apply_renames(
     assert "0 teams renamed" in runner.invoke(app, ["teams", "apply"]).output
 
 
-@pytest.mark.parametrize("undrawn", [False, True])
+@pytest.mark.parametrize("untold", [False, True])
 def test_candidates_are_marked_whether_select_would_take_them(
-    db: Path, monkeypatch: pytest.MonkeyPatch, undrawn: bool
+    db: Path, monkeypatch: pytest.MonkeyPatch, untold: bool
 ) -> None:
     from sqlmodel import Session
 
@@ -106,14 +106,14 @@ def test_candidates_are_marked_whether_select_would_take_them(
     with Session(engine) as s:
         ingest.refresh_catalog(s, [schedule_row(overtime=1)])  # a candidate
     engine.dispose()
-    monkeypatch.setattr(source, "season_rows", lambda _: pbp_rows(undrawn=undrawn))
+    monkeypatch.setattr(source, "season_rows", lambda _: pbp_rows(untold=untold))
     monkeypatch.setattr(source, "roster", lambda _: roster_rows())
 
     out = runner.invoke(app, ["candidates"]).output
     assert GAME in out
-    if undrawn:
+    if untold:
         assert "not selectable" in out
-        assert "Q1 15:00 (play 21): kick recovered (not drawn yet)" in out
+        assert "Q1 15:00 (play 21): kick recovered (the record cannot tell it)" in out
     else:
         assert "plays in full" in out and "not selectable" not in out
     unchecked = runner.invoke(app, ["candidates", "--no-check"]).output

@@ -69,7 +69,6 @@ const joined = (plays: Play[], extra: Partial<ServerMessage> = {}): ServerMessag
   clock: null,
   downtime: null,
   down: null,
-  drawn: null,
   ...(extra as object),
 });
 
@@ -266,16 +265,15 @@ describe('timeouts', () => {
 });
 
 describe('the down on the field', () => {
-  // The live state never looks inside a call: whether there is one is all it keeps.
-  const call = { id: 'a call' } as NonNullable<DownOut['call']>;
+  // The live state never looks inside a down: it keeps it for the field.
+  const down = { id: '2' } as NonNullable<DownOut['down']>;
   const out = (over: Partial<DownOut> = {}): DownOut => ({
     seq: 2,
     qtr: 1,
     offense: 'home',
-    call,
+    down,
     lead: 0.75,
     live: 5,
-    whistle: 5,
     ...over,
   });
   const snap = (down: DownOut): ServerMessage => ({ type: 'snap', session: 's1', down });
@@ -286,20 +284,6 @@ describe('the down on the field', () => {
     const late = applyMessage(EMPTY, joined([play(0)], { down: out({ lead: -1 }) }));
     expect(late.down?.out.lead).toBe(-1);
     expect(applyMessage(s, { type: 'snap', session: 'other', down: out({ seq: 9 }) })).toBe(s);
-  });
-
-  it('keeps the latest down drawn, for one with no call to be marked on', () => {
-    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
-    expect(s.drawn?.seq).toBe(2);
-    const kick = applyMessage(s, snap(out({ seq: 3, call: null })));
-    expect(kick.down?.out.seq).toBe(3);
-    expect(kick.drawn?.seq).toBe(2);
-    const late = applyMessage(
-      EMPTY,
-      joined([play(0)], { down: out({ seq: 3, call: null }), drawn: out() }),
-    );
-    expect(late.drawn?.seq).toBe(2);
-    expect(applyMessage(EMPTY, joined([play(0)], { down: out() })).drawn?.seq).toBe(2);
   });
 
   it('ages at the session speed, the clock running or not', () => {
@@ -316,26 +300,16 @@ describe('the down on the field', () => {
     expect(downTick({ out: out({ lead: -1 }), age: 0 })).toBe(SET + 60);
   });
 
-  it('holds its text and score till the drawn whistle when drawn past the record', () => {
-    const msg = (seq: number): ServerMessage => ({
+  it('lands its play when it comes: text and score at the record`s whistle', () => {
+    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
+    const msg: ServerMessage = {
       type: 'play',
       session: 's1',
-      play: play(seq, { text: `play ${seq}`, home_score: 7 }),
-    });
-    const long = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out({ whistle: 7 })));
-    // The record's whistle comes at 0.75 + 5 s; the drawing's at 0.75 + 7 s.
-    const early = applyMessage(tick(long, 5.75), msg(2));
-    expect(early.feed).not.toContain('play 2');
-    expect(early.homeScore).toBe(0);
-    expect(tick(early, 1.9).feed).not.toContain('play 2');
-    const landed = tick(early, 2);
+      play: play(2, { text: 'play 2', home_score: 7 }),
+    };
+    const landed = applyMessage(tick(s, 5.75), msg);
     expect(landed.feed.at(-1)).toBe('play 2');
     expect(landed.homeScore).toBe(7);
-    expect(landed.held).toEqual([]);
-    // The next snap lets it in at once, and a down within the record holds nothing.
-    expect(applyMessage(early, snap(out({ seq: 3 }))).feed.at(-1)).toBe('play 2');
-    const short = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
-    expect(applyMessage(tick(short, 5.75), msg(2)).feed.at(-1)).toBe('play 2');
   });
 
   it('goes left for home in the second and fourth quarters, the visitors the others', () => {

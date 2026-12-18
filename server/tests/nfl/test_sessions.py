@@ -18,7 +18,7 @@ from fb.nfl.build import SNAP_LEAD
 from fb.nfl.timeline import SnapMoment
 from tests.nfl.fixtures import timeline
 
-TIMELINE = timeline(undrawn=True)  # with downs not drawn, as an older build may have
+TIMELINE = timeline(untold=True)  # with downs the record cannot tell, as an older build may have
 
 
 def new(speed: float = 1.0, origin: float = 0.0, now: float = 0.0, trim: bool = False):
@@ -74,16 +74,14 @@ def test_a_down_goes_out_before_its_snap_and_its_play_at_the_whistle() -> None:
     landed = order[at + 1]
     assert isinstance(landed, PlayEvent) and landed.play.seq == 2
     assert snap.down.lead == pytest.approx(SNAP_LEAD)  # the run is snapped at 40 s
-    assert snap.down.call is not None and snap.down.call.id == "2"
+    assert snap.down.down is not None and snap.down.down.id == "2"
     assert snap.down.offense == "away" and snap.down.qtr == 1
 
 
 def test_a_join_gets_the_latest_down_under_way_or_over() -> None:
     before, during = sessions.joined(new(now=39.0), 39.0), sessions.joined(new(now=41.0), 41.0)
-    assert before.down is not None and before.down.seq == 1  # the kickoff, not drawn
-    assert before.down.call is None and before.down.live > 0
-    assert before.drawn is None  # no down drawn yet
-    assert during.drawn is None  # the latest is drawn itself
+    assert before.down is not None and before.down.seq == 1  # the kickoff the record can't tell
+    assert before.down.down is None and before.down.live > 0
     assert during.down is not None and during.down.seq == 2
     assert during.down.lead == pytest.approx(-1.0)  # snapped a second ago
     after = sessions.joined(new(now=50.0), 50.0).down  # the run has landed: its end held
@@ -178,15 +176,12 @@ def test_eviction_drops_oldest_ended() -> None:
     assert "s0" not in live.by_id and "s5" in live.by_id
 
 
-def test_a_join_during_a_down_not_drawn_gets_the_last_one_drawn_too() -> None:
+def test_a_join_during_a_down_the_record_cannot_tell_gets_it_without_one() -> None:
     snaps = [m for m in TIMELINE.moments if isinstance(m, SnapMoment)]
-    k = next(k for k, m in enumerate(snaps) if m.call is None and k > 0 and snaps[k - 1].call)
-    marked, last = snaps[k], snaps[k - 1]
-    joined = sessions.joined(new(now=marked.snap + 0.5), marked.snap + 0.5)
-    assert joined.down is not None and joined.down.call is None
-    assert joined.down.seq == TIMELINE.plays[marked.play].seq
-    assert joined.drawn is not None and joined.drawn.call is not None
-    assert joined.drawn.seq == TIMELINE.plays[last.play].seq
+    blank = next(m for m in snaps if m.down is None)
+    joined = sessions.joined(new(now=blank.snap + 0.5), blank.snap + 0.5)
+    assert joined.down is not None and joined.down.down is None
+    assert joined.down.seq == TIMELINE.plays[blank.play].seq and joined.down.live > 0
 
 
 def test_at_speed_shortened_down_time_keeps_its_real_seconds() -> None:
@@ -240,22 +235,9 @@ def pacing_due(s: sessions.LiveSession, now: float) -> int:
 
 def test_a_kickoff_goes_out_from_the_kicking_side() -> None:
     s = new()
-    kicks = [m for m in TIMELINE.moments if isinstance(m, SnapMoment) and m.call is not None]
-    kick = next(m for m in kicks if m.call is not None and m.call.concept == "kickoff")
-    run = next(m for m in kicks if m.call is not None and m.call.concept != "kickoff")
+    kicks = [m for m in TIMELINE.moments if isinstance(m, SnapMoment) and m.down is not None]
+    kick = next(m for m in kicks if m.down is not None and m.down.concept == "kickoff")
+    run = next(m for m in kicks if m.down is not None and m.down.concept != "kickoff")
     receiving = TIMELINE.plays[kick.play].possession
     assert sessions.down_of(s, kick, 0.0).offense not in (receiving, None)
     assert sessions.down_of(s, run, 0.0).offense == TIMELINE.plays[run.play].possession
-
-
-def test_a_drawn_down_carries_its_drawn_whistle() -> None:
-    from fb.nfl.complete import length
-
-    s = new()
-    snaps = [m for m in TIMELINE.moments if isinstance(m, SnapMoment)]
-    drawn = next(m for m in snaps if m.call is not None)
-    assert drawn.call is not None
-    assert sessions.down_of(s, drawn, 0.0).whistle == length(drawn.call)
-    blank = next((m for m in snaps if m.call is None), None)
-    if blank is not None:
-        assert sessions.down_of(s, blank, 0.0).whistle is None

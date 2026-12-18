@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from fb.nfl.call import PartialCall, PlayCall
+from fb.nfl.down import Down
 
 Side = Literal["home", "away"]
 Stage = Literal["regular", "playoff", "championship"]
@@ -70,21 +70,16 @@ class PlayOut(BaseModel):
 class DownOut(BaseModel):
     """A down as it is snapped, for the field to draw: sent `lead` session
     seconds before the snap (or, on a join mid-down, negative: since it). Its
-    call holds the outcome, so it goes out only once the down is under way;
-    the play's text and result still land at the whistle. A down with no call
-    is one the field cannot draw yet: it marks the `live` seconds instead. A drawn down
-    longer than the record (`whistle` past `live`) has its text and score held by the
-    client till its drawn whistle."""
+    `down` holds the outcome, so it goes out only once the down is under way;
+    the play's text and result still land at the whistle. With no `down`, the
+    record cannot tell it as one yet: only its `live` seconds."""
 
     seq: int  # the PlayOut this down becomes
     qtr: int | None
-    offense: Side | None  # who has the ball
-    call: PlayCall | None
+    offense: Side | None  # who has the ball: on a kickoff, the kicking team (down.py)
+    down: Down | None
     lead: float
     live: float  # seconds the ball was live, by the record
-    # seconds from the snap to the drawn whistle (complete.length), with a call: past
-    # `live`, the client holds the play's text and score till then (the story first)
-    whistle: float | None = None
 
 
 class SessionIn(BaseModel):
@@ -105,17 +100,3 @@ class SessionOut(BaseModel):
     plays_total: int
     emitted: int
     ended: bool
-
-
-class LabCompleteIn(BaseModel):
-    """Dev only (lab_api.py): a partial call to complete, and the seed."""
-
-    partial: PartialCall
-    seed: str = "lab"
-
-
-class LabCompleted(BaseModel):
-    call: PlayCall
-    length: float  # seconds from the snap to the whistle
-    notes: list[str]  # facts the drawing could not meet exactly
-    people: dict[str, str]  # slot -> the partial's person, for those it names

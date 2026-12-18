@@ -80,9 +80,11 @@ Milestone 1 checks this list against the sources and settles each line.
 
 1. Read this file. The old plan is in `plans/retired/` for reference only:
    don't carry its rules or milestones over.
-2. Milestone 1's inventory is written (under milestone 1); Jon is
-   answering Q1-Q7 there. Milestone 2 is done, awaiting Jon's look.
-3. Next: milestone 3, once Q1-Q7 are answered.
+2. Milestones 1 and 2 are done and committed; Jon approved milestone 1's
+   table and all of Q1-Q7 as recommended. Milestone 3 landed green and
+   awaits Jon's look and commit; live games need `fb build --all`.
+3. Next: this plan is done once Jon commits milestone 3; retire it, and
+   Jon picks the next plan (see After this plan).
 
 ## Milestones
 
@@ -101,7 +103,7 @@ needs one), the 22 men where participation is missing, coverage and
 personnel where uncharted. Write the result into this plan as a table; Jon
 reviews it before milestone 3.
 
-**Result (2026-12-18), awaiting Jon's review.** Measured by running
+**Result (2026-12-18); the table approved by Jon the same day.** Measured by running
 `evidence.partial` over every down of 2005, 2008, 2012, 2016 and 2018-2025
 (a scratch script, not kept). Which source holds what:
 
@@ -176,7 +178,7 @@ roster files use codes `franchise_of` does not know (CLV, BLT): the audit's
 `unsaved_roster` raises on them, and old games may lose those teams' roster
 facts.
 
-Questions for Jon (recommendations first):
+Questions for Jon (recommendations first; Jon approved all seven as written, 2026-12-18):
 
 - **Q1, a kick's hash.** No source charts one. Recommend: the middle, except
   a punt or field goal snapped after a chained hash, which keeps the chain's.
@@ -235,7 +237,35 @@ As landed, where it differs from the above:
   px per yard when the camera is clamped near a sideline (the field's top
   and bottom margins differ). Not fixed; the old examples never went there.
 
-### 3. `Down` and `PartialDown` (server, then the wire)
+### 3. `Down` and `PartialDown` (server, then the wire) (done, 2026-12-18)
+
+Landed differently from the list below:
+
+- `call.py` became `down.py` and `call.ts` became `plays/down.ts`, named
+  for what they hold. `Down` subclasses `PartialDown` and adds `filled`
+  (each true fill by name); `test_architecture.py` now counts a subclass of
+  a data shape as data.
+- The fills are `fill.py` (one down) and `downs.py` (a game in order, the
+  hash chained); `plan.py`, `complete.py`, `calls.py`, `formations.py`,
+  `sample.py`, `lab_api.py`, `fb sample`, the lab routes and `FB_DEV` are
+  gone. The set left `Look`, `tendencies.py` and `era.json`; `def.blitzers`
+  and `def.pressure` joined them.
+- Lengths are `lengths.py` and `lengths.json` (`fb lengths`, 2022-2025,
+  35 kind-and-yards cells of 20 downs or more), replacing `DEFAULT_PLAY`.
+- The hash chain was measured against FTN 2023 before it was kept: a
+  lane left or right goes to that hash, anything else stays (83.5% right;
+  a middle tackle stays 55% of the time, moves to the middle 24%).
+- Personnel is shaped only past 11 men (ends, then backs, then linemen
+  shed; an unreadable defense is 4-2-5), so a real 3-2-5 or four-linemen
+  look stays as the record has it.
+- A kick's result the record cannot tell is None, not good.
+- Left as they are, false fills still: `evidence._chain`'s soft middle
+  spots (a kick at 40, a pick at 10, a sack at -6 or less, a return lead
+  of 4); an interception's end x before 2006 stays None.
+- Found, not this plan's: `evidence._chain` raises IndexError on one down
+  each in 2012, 2020 and 2021; pre-2016 roster codes (CLV, BLT) are
+  unknown to `franchise_of`.
+
 
 - Rename `PartialCall` to `PartialDown` (and its parts) in `call.py`.
 - Define `Down`: the record's shape filled to the newest data's, people as
@@ -270,3 +300,7 @@ page rewired to it.
   choreographer, rules, contract test, sweep and Downs page are deleted;
   `docs/choreographer.md` and `docs/rules.md` written; the live field draws
   no downs. Differences from the plan listed under milestone 2.
+- 2026-12-18: milestone 2 committed; Jon approved milestone 1's table.
+- 2026-12-18: milestone 3 landed (green: web 428 tests, server 232). The
+  snap sends a `Down`: the record and its true fills, people as refs.
+  `build.VERSION` 77. Differences from the plan listed under milestone 3.

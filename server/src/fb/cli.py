@@ -6,10 +6,9 @@ first, quietly.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -22,6 +21,7 @@ from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
 from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies, transform
 from fb.nfl.audit import Downs
+from fb.nfl.down import PartialDown
 from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource, RosterEntry
 
@@ -221,6 +221,30 @@ def measure_season(session: Session, season: int, rows: list[capture.Row]) -> No
     typer.echo(f"{season}: tendencies for {len(styles) - 1} teams ({plays} downs)")
 
 
+@app.command("lengths")
+def measure_lengths(
+    seasons: Annotated[
+        list[int] | None, typer.Argument(help="Seasons to measure (default: lengths.SEASONS).")
+    ] = None,
+) -> None:
+    """Rewrite lengths.json: how long the ball is live, by the kind of down (from timed
+    downs), for a down the record does not time."""
+    from fb.nfl import evidence, lengths, source
+
+    def downs() -> Iterator[PartialDown]:
+        for season in seasons or lengths.SEASONS:
+            rows = [capture.clean_row(r) for r in source.season_rows(season)]
+            for row, after in zip(rows, evidence.following(rows), strict=True):
+                p = evidence.partial(row, {}, after)
+                if p is not None and not isinstance(p, evidence.Skip):
+                    yield p
+
+    table = lengths.measure(downs())
+    lengths.FILE.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
+    typer.echo(f"wrote {lengths.FILE.name}: {len(table['by'])} kinds by yards, all {table['all']}s")
+    warn_stale()
+
+
 @app.command("tendencies")
 def measure_tendencies(
     seasons: Annotated[list[int] | None, typer.Argument(help="Seasons to measure.")] = None,
@@ -228,7 +252,7 @@ def measure_tendencies(
         bool, typer.Option("--era", help="Rewrite the fallback league (era.json) instead.")
     ] = False,
 ) -> None:
-    """Measure each team's real tendencies for whole seasons (completion picks from them)."""
+    """Measure each team's real tendencies for whole seasons (filling a down picks from them)."""
     from fb.nfl import source
 
     if era:
@@ -349,54 +373,15 @@ def read_season(season: int) -> Season:
     )
 
 
-@app.command()
-def sample(
-    season: Annotated[int, typer.Option("--season", "-s", help="The season to sample.")],
-    out: Annotated[Path, typer.Option("--out", "-o", help="The file to write, outside the repo.")],
-    games: Annotated[int, typer.Option("--games", "-g", help="How many games.")] = 24,
-    seed: Annotated[int, typer.Option("--seed", help="Which games.")] = 7,
-) -> None:
-    """Complete a seeded sample of a season's downs (in memory) and write them,
-    a call a line, for the web's sweep (`node web/scripts/sweep.ts <file>`)."""
-    from fb.nfl import sample as sampling
-    from fb.nfl.audit import plan
-
-    where = out.resolve()
-    if where.is_relative_to(SERVER_DIR.parent.resolve()):
-        raise SystemExit(f"{out} is inside the repo: a sample is never committed")
-    s = read_season(season)
-    picked = sampling.pick((g for g in s.rows_by_game if g in s.schedule), games, seed)
-    written = []
-    for i, gid in enumerate(picked):
-        game, raw, roster = game_of(s, gid)
-        _, plans, _ = plan(game, capture.source_rows(raw, gid), roster, PLACEHOLDER_TEAMS, s.styles)
-        written.append(sampling.lines(i, plans))
-        typer.echo(f"game {i + 1}/{len(picked)}: {len(plans)} downs", err=True)
-    where.write_text(sampling.joined(written))
-    typer.echo(f"{sum(map(len, written))} downs of {len(picked)} games to {where}")
-    warn_stale()
-
-
 def downs_report(d: Downs) -> list[str]:
     def pct(n: int, of: int) -> str:
         return f"{100 * n / max(1, of):.1f}%"
 
-    out = [
-        f"downs: {d.total} real, {d.drawn} drawn ({pct(d.drawn, d.total)}), "
-        f"{d.clean} clean ({pct(d.clean, d.drawn)} of drawn)",
-        f"  {d.noted} noted, {d.failed} failed, {sum(d.skipped.values())} skipped",
-    ]
-    sections = (
-        ("skipped", d.skipped),
-        ("notes", d.notes),
-        ("failed", d.errors),
-        ("feats", d.feats),
-    )
-    for title, counts in sections:
+    out = [f"downs: {d.total} real, {d.made} made ({pct(d.made, d.total)})"]
+    for title, counts in (("skipped", d.skipped), ("filled", d.filled)):
         if counts:
             out.append(f"{title}:")
-            top = counts.most_common(None if title == "feats" else 8)  # feats: few kinds, all
-            out += [f"  {n:5d}  {k}" for k, n in top]
+            out += [f"  {n:5d}  {k} ({pct(n, d.made)})" for k, n in counts.most_common(16)]
     return out
 
 

@@ -51,7 +51,6 @@ class SessionJoined(BaseModel):
     clock: ClockState | None = None
     downtime: DowntimeState | None = None  # down time under way
     down: DownOut | None = None  # the latest down sent: under way, or its end held
-    drawn: DownOut | None = None  # when `down` has no call, the latest down that has
 
 
 class ClockEvent(BaseModel):

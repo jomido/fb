@@ -1,15 +1,35 @@
 {
- "def.blitz|early|pass": {
-  "no": 11989,
-  "yes": 3533
+ "def.blitzers|early|pass": {
+  "0": 11989,
+  "1": 2935,
+  "2": 525,
+  "3": 67,
+  "4": 6
  },
- "def.blitz|long|pass": {
-  "no": 3214,
-  "yes": 1185
+ "def.blitzers|early|run": {
+  "0": 11418,
+  "1": 2
  },
- "def.blitz|short|pass": {
-  "no": 1048,
-  "yes": 373
+ "def.blitzers|long|pass": {
+  "0": 3214,
+  "1": 850,
+  "2": 272,
+  "3": 61,
+  "4": 2
+ },
+ "def.blitzers|long|run": {
+  "0": 364
+ },
+ "def.blitzers|short|pass": {
+  "0": 1048,
+  "1": 259,
+  "2": 96,
+  "3": 15,
+  "4": 2,
+  "6": 1
+ },
+ "def.blitzers|short|run": {
+  "0": 2264
  },
  "def.box|early|pass": {
   "1": 1,
@@ -381,6 +401,18 @@
   "7-2-2": 1,
   "7-3-1": 1
  },
+ "def.pressure|early|pass": {
+  "no": 9732,
+  "yes": 3993
+ },
+ "def.pressure|long|pass": {
+  "no": 2070,
+  "yes": 1430
+ },
+ "def.pressure|short|pass": {
+  "no": 867,
+  "yes": 314
+ },
  "def.rushers|early|pass": {
   "0": 16,
   "1": 69,
@@ -669,46 +701,6 @@
   "right end": 120,
   "right guard": 243,
   "right tackle": 139
- },
- "off.set|early|pass": {
-  "empty": 1880,
-  "i form": 891,
-  "jumbo": 7,
-  "singleback": 2757,
-  "wildcat": 5
- },
- "off.set|early|run": {
-  "empty": 33,
-  "i form": 1870,
-  "jumbo": 76,
-  "singleback": 4522,
-  "wildcat": 40
- },
- "off.set|long|pass": {
-  "empty": 566,
-  "i form": 8,
-  "singleback": 17,
-  "wildcat": 1
- },
- "off.set|long|run": {
-  "empty": 6,
-  "i form": 32,
-  "jumbo": 3,
-  "singleback": 52
- },
- "off.set|short|pass": {
-  "empty": 183,
-  "i form": 69,
-  "jumbo": 51,
-  "singleback": 228,
-  "wildcat": 4
- },
- "off.set|short|run": {
-  "empty": 22,
-  "i form": 301,
-  "jumbo": 213,
-  "singleback": 709,
-  "wildcat": 30
  },
  "off.tempo|early|pass": {
   "huddle": 13458,

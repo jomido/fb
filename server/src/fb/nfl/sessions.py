@@ -28,7 +28,6 @@ from fb.messages import (
     SpeedChanged,
 )
 from fb.nfl import pacing
-from fb.nfl.complete import length
 from fb.nfl.timeline import (
     ClockMoment,
     DowntimeMoment,
@@ -169,15 +168,10 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
             downtime = DowntimeState(key=m.key, side=m.side) if m.started else None
     # The latest down sent, landed or not: the field holds its end until the next snap.
     snapped = [(i, m) for i, m in enumerate(moments) if isinstance(m, SnapMoment)]
-    down = drawn = None
+    down = None
     if snapped:
         i, m = snapped[-1]
         down = down_of(s, m, s.snaps[i] - position_of(s, now))
-    # And, when that one is not drawn, the last that was: the field marks it on that.
-    called = [(i, m) for i, m in snapped if m.call is not None]
-    if down is not None and down.call is None and called:
-        i, m = called[-1]
-        drawn = down_of(s, m, s.snaps[i] - position_of(s, now))
     return SessionJoined(
         session=session_out(s),
         roster=s.timeline.roster,
@@ -185,22 +179,17 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
         clock=clock,
         downtime=downtime,
         down=down,
-        drawn=drawn,
     )
 
 
 def down_of(s: LiveSession, m: SnapMoment, lead: float) -> DownOut:
-    """A down as a client draws it: its `offense` is the call's, so on a kickoff (drawn
+    """A down as a client draws it: its `offense` is the down's, so on a kickoff (seen
     from the kicking side) the team the record's possession is not."""
     play = s.timeline.plays[m.play]
     offense = play.possession
-    if m.call is not None and m.call.concept == "kickoff" and offense is not None:
+    if m.down is not None and m.down.concept == "kickoff" and offense is not None:
         offense = "away" if offense == "home" else "home"
-    whistle = length(m.call) if m.call is not None else None
-    return DownOut(
-        seq=play.seq, qtr=play.qtr, offense=offense, call=m.call, lead=lead, live=m.live,
-        whistle=whistle,
-    )  # fmt: skip
+    return DownOut(seq=play.seq, qtr=play.qtr, offense=offense, down=m.down, lead=lead, live=m.live)
 
 
 def message(s: LiveSession, i: int) -> ServerMessage:

@@ -79,11 +79,11 @@ def test_session_plays_out_live_over_the_socket(live_client: TestClient, wall: W
         kickoff, snap, _, start, run = got
         assert kickoff["type"] == "play" and kickoff["play"]["kind"] == "kick_off"
         assert start == {"type": "clock", "session": sid, "qtr": 1, "clock": 900.0, "running": True}
-        # The run goes out as it is snapped, with its call; its play lands at the whistle.
+        # The run goes out as it is snapped, with its down; its play lands at the whistle.
         assert snap["type"] == "snap" and snap["down"]["seq"] == 2
-        assert snap["down"]["call"]["offense"]["players"]
+        assert len(snap["down"]["down"]["players"]) == 22
         assert (
-            run["play"]["seq"] == 2 and run["play"]["kind"] == "rush" and "call" not in run["play"]
+            run["play"]["seq"] == 2 and run["play"]["kind"] == "rush" and "beats" not in run["play"]
         )
 
         wall.at = timeline().end + 1

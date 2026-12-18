@@ -1,7 +1,7 @@
 """Each team's real tendencies for a season, as counts. Pure.
 
-Completion (complete.py) picks what the record leaves open (personnel,
-formation, where a run goes, the coverage...) from how this team really
+Filling a down (fill.py) takes what an older source leaves open (personnel,
+the QB's alignment, the box, the coverage...) from how this team really
 played that season. It keeps counts (`Counts`), not rates, so a thin sample can be
 blended with the league's (`shares`).
 
@@ -11,12 +11,12 @@ team on offense or on defense), situation `short`, `long` or `early`
 `run`. The outcome is known when completion runs, so it asks for the look
 given the kind, e.g. `off.personnel|long|pass`. Values are short codes:
 personnel '11' (backs, tight ends) or '4-2-5' (linemen, linebackers, backs),
-formation 'shotgun', coverage 'cover 3', 'yes'/'no'.
+formation 'shotgun', coverage 'cover 3', counts '4', 'yes'/'no'.
 
 Sources by season: play-by-play for formation (shotgun or not), tempo, run
 gaps and pass depth and side (depth from 2006); participation (2016+) for
-personnel, box and rushers, the set (2016-22 only) and coverage (2018+);
-FTN (2022+) for play action, screens, RPOs, motion and blitzes. Where a
+personnel, box, rushers and pressure, and coverage (2018+); FTN (2022+) for
+play action, screens, RPOs, motion and blitzers. Where a
 season lacks a source, the league's share falls back to `ERA`, measured
 over the whole league in 2018 (and, for FTN features, 2022).
 """
@@ -65,8 +65,6 @@ def offense_features(row: Row, k: Kind) -> dict[str, str]:
         out["linemen"] = str(n)
     if formation := evidence.alignment(row):
         out["formation"] = formation
-    if offense_set := evidence.offense_set(row):
-        out["set"] = offense_set
     if row.get("no_huddle") is not None:
         out["tempo"] = "no huddle" if row["no_huddle"] else "huddle"
     if "ftn_motion" in row:
@@ -92,6 +90,8 @@ def defense_features(row: Row, k: Kind) -> dict[str, str]:
         out["dbs"] = personnel.rsplit("-", 1)[1]
     if row.get("part_defenders_in_box") is not None:
         out["box"] = str(int(row["part_defenders_in_box"]))
+    if row.get("ftn_n_blitzers") is not None:
+        out["blitzers"] = str(int(row["ftn_n_blitzers"]))
     if k == "pass":
         if row.get("part_number_of_pass_rushers") is not None:
             out["rushers"] = str(int(row["part_number_of_pass_rushers"]))
@@ -103,8 +103,8 @@ def defense_features(row: Row, k: Kind) -> dict[str, str]:
         )
         if man:
             out["man"] = man
-        if "ftn_n_blitzers" in row:
-            out["blitz"] = "yes" if row["ftn_n_blitzers"] else "no"
+        if row.get("part_was_pressure") is not None:
+            out["pressure"] = "yes" if row["part_was_pressure"] else "no"
     return out
 
 
@@ -152,7 +152,7 @@ def _norm(counts: Mapping[str, float]) -> dict[str, float]:
     return {v: c / total for v, c in sorted(counts.items())} if total else {}
 
 
-FTN_FEATURES = ("off.motion", "off.concept", "def.blitz")
+FTN_FEATURES = ("off.motion", "off.concept", "def.blitzers")
 ERA_SEASONS = (2018, 2022)  # participation with coverage; FTN
 ERA_FILE = Path(__file__).with_name("era.json")
 

@@ -19,7 +19,7 @@ import { ramp } from '../gfx/palette';
 import { type Pixmap, parsePixmap } from '../gfx/pixmap';
 import { layoutText } from '../gfx/text';
 import { OUTLINE } from '../players/kit';
-import type { Feat } from './call';
+import type { FeatKind } from './strip';
 
 type Point = readonly [x: number, y: number];
 
@@ -80,7 +80,7 @@ export const POP = 8;
 const PULSE = 12;
 
 /** A feat's name over the star: a burst that makes the tackle runs the carrier down. */
-export const featLabel = (kind: Feat['kind'], chase: boolean, shoestring = false): string =>
+export const featLabel = (kind: FeatKind, chase: boolean, shoestring = false): string =>
   ({
     burst: shoestring ? 'SHOESTRING TACKLE' : chase ? 'CHASE-DOWN' : 'BREAKAWAY',
     pancake: 'PANCAKE',
