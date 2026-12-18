@@ -51,6 +51,7 @@ from fb.nfl.call import (
 )
 from fb.nfl.complete import (
     BEND,
+    DRIVE_PACE,
     HASH,
     KICK_SCRAMBLE,
     POST,
@@ -128,7 +129,10 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     # Time to spare: met, held up and driven, down, the pile till the record's whistle.
     assert tackle.contact is not None and tackle.whistle is not None
     assert 5.5 - BEND <= tackle.whistle <= 5.5  # its own length, bent to the record's
-    assert tackle.contact < tackle.t <= tackle.contact + 1.0
+    # Met short of the spot, he drives the tackler on to it, no faster than a drive.
+    after = tackle.after or 0.0
+    assert tackle.contact < tackle.t <= tackle.contact + 1.0 + after / DRIVE_PACE
+    assert after <= DRIVE_PACE * (tackle.t - tackle.contact) + 0.02
     assert tackle.whistle - tackle.t <= 1.5 + 12 / 60 + 1e-6
     assert length(call) == pytest.approx(tackle.whistle)
     assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to",

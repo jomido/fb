@@ -36,18 +36,19 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    record's tacklers no longer shadow the carrier, receivers stalk a man
    on runs, and the facts are looser (Jon's decision "How strict the
    facts are": the record's tackler takes part; time bends a second).
-   **Next: milestone 4a**, reassessing what the strict facts built, with
-   Jon choosing the order. Its first entries are what is left of R4: the
-   record's tacklers there early, waiting beside the carrier (yards after
-   contact, or a miss first and then the tackle). Then the
-   first tackler met early (213 on catches, 125 on runs, mostly a lineman
-   who won his bout into the backfield), then `shade` and `bring` to the
-   client.
+   **Milestone 4a is under way**, reassessing what the strict facts built,
+   with Jon choosing the order. Yards after contact is in (log): the
+   record's first tackler there early takes hold where he meets him and is
+   driven on to the spot. **Next:** what is left of R4 (on runs mostly
+   unnamed men, 157 downs; on catches still 144 first tacklers early, most
+   in a zone, cast or met just after the catch, where the server's 0.25 s
+   margin keeps contact off the catch itself), then the first tackler met
+   early, then `shade` and `bring` to the client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 74):
-   R1 284, R2 1, R3 502, R4 771, R5 1926, R6 39, R7 0, R8 18, R9 3821,
-   R10 486, R11 222, R12 26, R13 25, R14 16, R15 0, R16 34, R17 58.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 75):
+   R1 283, R2 1, R3 446, R4 570, R5 1925, R6 37, R7 0, R8 18, R9 3821,
+   R10 330, R11 191, R12 26, R13 25, R14 13, R15 0, R16 35, R17 59.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -648,6 +649,35 @@ sweep. A first guess is given with each entry; nothing here is decided.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4a, yards after contact. R4 broken down first
+  (VERSION 74 sample): of its stretches, the record's first tackler at
+  the carrier early on a held-up tackle, 139 on runs and 219 on catches,
+  median 4 yd and 0.6 to 0.7 s before contact, keeping pace beside him
+  (his last leg went straight to the hit spot, the carrier's way too).
+  Now (`complete.py` `yards_after`, after the run is timed, so nothing
+  before it moves): on a held-up tackle, the furthest point back along
+  the run, AFTER_MIN to AFTER_MAX (1 to 5 yd), where the first tackler
+  can be by the time the carrier gets there; clear of the run's stops by
+  AFTER_MIN and after a burst; driven on to the spot by the down no
+  faster than DRIVE_PACE (3 yd/s). For a zone man cast on the throw,
+  straight from his spot (`meets`), as the client runs him. `Tackle.after`
+  (yards) on both sides; contact moves there; no `down` with it;
+  evasions and lead blocks only before it. Client (`choreo.ts`):
+  `metWay`/`metAt` (`shortOf`), the run to there by contact, then
+  `heldUp` driven on to the spot; the first tackler's hit, hold and cast
+  aim there; a cast with no time for its spot goes straight to the hit
+  (it had made one-tick legs: jumps to 315 yd/s). Fires on 588 of 1,601
+  held-up tackles at first (median 3 yd). Tried: a man on him met as he
+  catches it (no margin): contact on the catch tick, his legs not yet
+  done, jumps in the contract; dropped. Sample: R4 773 to 570 (runs 278
+  to 157, catches 365 to 286), R10 486 to 330, R3 503 to 446, R11 222 to
+  191, R14 16 to 13; R16 34 to 35, R17 58 to 59. First tacklers early on
+  runs 139 to 32. Men with a one-tick jump over 12 yd/s: 24 to 18. Tests:
+  a run's contact to down allows the drive; the held-up pile counts a man
+  still `tackled` at the whistle as down in it (the drive gives the
+  others time to wrap him). VERSION 75, completed.json and the API types
+  regenerated.
 
 - 2026-12-17: milestone 4, the looser facts (decision above). Server:
   `bent` draws the end of a run or catch at its natural time (the last

@@ -159,9 +159,10 @@ export type Beat =
   | { readonly kind: 'spike'; readonly t: number }
   /**
    * The ball carrier is brought down at `t`, the ball spotted at `at`, having run through
-   * `via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point)
-   * and he is held up and driven until `t`, to `down` if he is driven back (forward progress
-   * keeps the ball at `at`); the pile then lies until `whistle`, when it is set.
+   * `via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point),
+   * or `after` yards short of it along his way (yards after contact: he drives him on to
+   * `at`), and he is held up and driven until `t`, to `down` if he is driven back (forward
+   * progress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.
    */
   | {
       readonly kind: 'tackle';
@@ -170,6 +171,7 @@ export type Beat =
       readonly at: Point;
       readonly via?: readonly Point[] | null;
       readonly contact?: number | null;
+      readonly after?: number | null;
       readonly down?: Point | null;
       readonly whistle?: number | null;
     }

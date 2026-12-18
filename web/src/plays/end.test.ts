@@ -45,7 +45,9 @@ describe('the end of a down', () => {
     expect(near(down, 1.6).length).toBeGreaterThan(1 + tackle.by.length);
     expect(near(s.whistle - 1, 3.6).length).toBeGreaterThan(5);
     const piled = s.tracks.filter(
-      (x) => !tackle.by.includes(x.actor.id) && x.poses[s.whistle - 1]!.state === 'down',
+      (x) =>
+        !tackle.by.includes(x.actor.id) &&
+        ['tackled', 'down'].includes(x.poses[s.whistle - 1]!.state),
     );
     expect(piled.length).toBeGreaterThan(0);
     // Held, the carrier covers the ball till he goes down.

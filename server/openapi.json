@@ -3942,8 +3942,20 @@
         "type": "object"
       },
       "Tackle": {
-        "description": "The carrier is brought down at `t`, the ball spotted at `at`, having run through\n`via`. With `contact`, the first of `by` takes hold of him there at `at` (his furthest\npoint) and he is held up and driven until `t`, to `down` if he is driven back (forward\nprogress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.",
+        "description": "The carrier is brought down at `t`, the ball spotted at `at`, having run through\n`via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point),\nor `after` yards short of it along his way (yards after contact: he drives him on to\n`at`), and he is held up and driven until `t`, to `down` if he is driven back (forward\nprogress keeps the ball at `at`); the pile then lies until `whistle`, when it is set.",
         "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "After"
+          },
           "at": {
             "maxItems": 2,
             "minItems": 2,

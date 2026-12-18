@@ -242,8 +242,9 @@ class Spike(BaseModel):
 
 class Tackle(BaseModel):
     """The carrier is brought down at `t`, the ball spotted at `at`, having run through
-    `via`. With `contact`, the first of `by` takes hold of him there at `at` (his furthest
-    point) and he is held up and driven until `t`, to `down` if he is driven back (forward
+    `via`. With `contact`, the first of `by` takes hold of him at `at` (his furthest point),
+    or `after` yards short of it along his way (yards after contact: he drives him on to
+    `at`), and he is held up and driven until `t`, to `down` if he is driven back (forward
     progress keeps the ball at `at`); the pile then lies until `whistle`, when it is set."""
 
     kind: Literal["tackle"] = "tackle"
@@ -252,6 +253,7 @@ class Tackle(BaseModel):
     at: Point
     via: list[Point] | None = None
     contact: float | None = None
+    after: float | None = None
     down: Point | None = None
     whistle: float | None = None
 

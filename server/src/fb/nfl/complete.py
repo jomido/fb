@@ -196,6 +196,11 @@ HOLD_FREE = (0.3, 0.7)  # held up this long when the record has no time
 DRIVEN_HOLD = 0.4  # seconds held up at least before he can be driven back...
 DRIVEN_CATCH, DRIVEN_RUN = 0.6, 0.35  # ...as often as this, met at a catch or on a run...
 DRIVEN_MAX = 2.0  # ...as far as this, yards, over a whole HOLD_MAX
+# Yards after contact: the first tackler, there before the carrier reaches the spot, takes
+# hold where he meets him, up to AFTER_MAX yards short of it (in AFTER_STEP steps, AFTER_MIN
+# at least), and is driven on to the spot no faster than DRIVE_PACE yards a second.
+AFTER_MIN, AFTER_MAX, AFTER_STEP = 1.0, 5.0, 0.25
+DRIVE_PACE = 3.0
 WAIT_MIN, WAIT_MAX = 0.15, 1.0  # seconds a back with time to spare waits behind the line
 DRAG_MIN, DRAG_MAX = 0.3, 0.8  # seconds then spent dragging a man through a broken tackle...
 DRAG_PACE = 1.5  # ...going on this many yards a second meanwhile (choreo.ts DRAG_PACE)
@@ -603,6 +608,18 @@ def point_along(path: list[Point], far: float) -> Point:
             return (a[0] + (b[0] - a[0]) * far / d, a[1] + (b[1] - a[1]) * far / d)
         far -= d
     return path[-1]
+
+
+def cut(path: list[Point], far: float) -> list[Point]:
+    """A path's first `far` yards."""
+    out, gone = [path[0]], 0.0
+    for a, b in itertools.pairwise(path):
+        d = dist(a, b)
+        if gone + d >= far:
+            return [*out, point_along([a, b], far - gone)]
+        out.append(b)
+        gone += d
+    return out
 
 
 def nearest_on(path: list[Point], q: Point) -> tuple[Point, float, float]:
@@ -1116,6 +1133,7 @@ def complete(
     def end_beat(
         kind_: str, t: float, at: Point, by: list[str], via: list[Point],
         held: tuple[float, float | None] | None = None, down: Point | None = None,
+        after: float | None = None,
     ) -> Beat:  # fmt: skip
         via_ = [r2(v) for v in via] or None
         if kind_ == "touchdown":
@@ -1128,6 +1146,7 @@ def complete(
                 return Tackle(t=round(t, 2), by=by, at=r2(at), via=via_, whistle=whistle)
             return Tackle(
                 t=round(down_t, 2), by=by, at=r2(at), via=via_, contact=round(t, 2),
+                after=None if after is None else round(after, 2),
                 down=None if down is None else r2(down),
                 whistle=None if whistle is None else round(whistle, 2),
             )  # fmt: skip
@@ -1241,40 +1260,49 @@ def complete(
         run = path_length([start, *via, at])
         t = start_t + run / (speed_of[carrier] * CARRY)
 
-        def ready_from(s: str, post: Point) -> float:
-            """When this pursuer can be at the spot, his job having taken him to
+        def ready_from(s: str, post: Point, to: Point = at) -> float:
+            """When this pursuer can be at the spot (or `to`), his job having taken him to
             `post`. The choreographer's pursuers keep to their jobs until the ball
             changes hands, then chase; one being blocked wins his bout and is let go
             in time to get there (`freed`)."""
             held = freed(s)
             if held is not None:
                 free_t, spot = held
-                run_t = max(TACKLE_LEAD, dist(spot, at) / (speed_of[s] * TACKLE_PACE))
-                return max(reach(s, at, CLOSE), free_t + run_t) + 0.25
-            from_job = start_t + dist(post, at) / (speed_of[s] * CLOSE)
+                run_t = max(TACKLE_LEAD, dist(spot, to) / (speed_of[s] * TACKLE_PACE))
+                return max(reach(s, to, CLOSE), free_t + run_t) + 0.25
+            from_job = start_t + dist(post, to) / (speed_of[s] * CLOSE)
             # A pass rusher a protector has sheds him once the ball is caught.
             shed = (
                 PASS_SHED
                 if any(isinstance(j, Protect) and j.on == s for j in jobs.values())
                 else 0.0
             )
-            return max(reach(s, at, CLOSE), from_job) + shed + 0.25
+            return max(reach(s, to, CLOSE), from_job) + shed + 0.25
 
         thrown = next((b for b in beats if isinstance(b, Throw) and b.to == carrier), None)
 
-        def ready(s: str) -> float:
+        def ready(s: str, to: Point = at) -> float:
             job = jobs.get(s)
             # A man defender on the carrier shadows him to where he takes the ball.
             on_him = isinstance(job, Man) and job.on == carrier
             post = start if on_him else posted(s)
-            plain = ready_from(s, post)
+            plain = ready_from(s, post, to)
             if s in known and thrown is not None and isinstance(job, Zone):
                 # The record's tackler in a zone is cast on the throw (choreo.ts): he can be
                 # there by the time he runs from his spot by way of the catch.
-                run_ = dist(post, start) + dist(start, at)
+                run_ = dist(post, start) + dist(start, to)
                 broke = thrown.t + BREAK_AFTER + run_ / (speed_of[s] * CLOSE)
-                return min(plain, max(reach(s, at, CLOSE), broke) + 0.25)
+                return min(plain, max(reach(s, to, CLOSE), broke) + 0.25)
             return plain
+
+        def meets(s: str, to: Point) -> float:
+            """When the first tackler can meet him at `to` on his way: `ready`, or for one cast
+            on the throw, straight there from his spot as choreo.ts runs him."""
+            job = jobs.get(s)
+            if thrown is None or not isinstance(job, Zone):
+                return ready(s, to)
+            straight = thrown.t + BREAK_AFTER + dist(posted(s), to) / (speed_of[s] * CLOSE)
+            return min(ready(s, to), max(reach(s, to, CLOSE), straight) + 0.25)
 
         by = known or (
             sorted(defenders, key=ready)[: 1 if x < 8 else 2] if kind_ == "tackle" else []
@@ -1442,14 +1470,47 @@ def complete(
             if rest >= speed_of[carrier] * CARRY * WEAVE_PACE:
                 feats.append(Burst(by=carrier, start=round(b0, 2), end=round(b1, 2)))
         clock = run_clock([start, *via, at], start_t, t, stops)
+        # Held up with the first man there early: he takes hold where he meets him, and is
+        # driven on to the spot (yards after contact). The run up to there keeps its clock.
+        met = (
+            yards_after([start, *via, at], clock, held[0], stops, lambda q: meets(by[0], q))
+            if held is not None and held[0] > t and by
+            else None
+        )
+        before = [start, *via, at] if met is None else cut(path=[start, *via, at], far=met[1])
         if run >= STIFF_RUN:
-            evade(carrier, [start, *via, at], start_t, defenders, by, clock)
+            evade(carrier, before, start_t, defenders, by, clock)
         if run >= LEAD_RUN:
-            lead_block(carrier, [start, *via, at], start_t, defenders, by, clock)
+            lead_block(carrier, before, start_t, defenders, by, clock)
         if kind_ == "touchdown" and run >= REACH_RUN:
             goal_line(carrier, t, defenders, ready)
+        if met is not None:
+            after, _, t = met
+            return end_beat(kind_, t, at, by, via, held, None, after)
         down = driven_back(carrier, at, held[0] - t) if held is not None else None
         return end_beat(kind_, t, at, by, via, held, down)
+
+    def yards_after(
+        path: list[Point], clock: Callable[[float], float], down_t: float,
+        stops: list[tuple[float, float, float]], ready_at: Callable[[Point], float],
+    ) -> tuple[float, float, float] | None:  # fmt: skip
+        """Yards after contact: as far short of the spot as AFTER_MAX, the first point on the
+        run where the first tackler can be by the time the carrier gets there (`ready_at`),
+        AFTER_MIN past the run's stops, after a burst, and from where he drives him on to the
+        spot by `down_t` no faster than DRIVE_PACE. The yards, how far along the run, and
+        when; None if under AFTER_MIN."""
+        total = path_length(path)
+        clear = max((w + y + AFTER_MIN for w, _, y in stops), default=0.0)
+        burst = max((f.end for f in feats if isinstance(f, Burst)), default=0.0)
+        after = min(AFTER_MAX, total - clear)
+        while after >= AFTER_MIN - 1e-9:
+            gone = total - after
+            m = clock(gone)
+            pace = after / max(1e-6, down_t - m)
+            if m >= burst and pace <= DRIVE_PACE and ready_at(point_along(path, gone)) <= m:
+                return after, gone, m
+            after -= AFTER_STEP
+        return None
 
     def goal_line(carrier: str, t: float, men: list[str], ready: Callable[[str], float]) -> None:
         """A man free to be at the goal line when the carrier gets there (not blocked, not

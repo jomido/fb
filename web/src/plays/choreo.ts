@@ -517,6 +517,19 @@ const along = (
   });
 };
 
+/** A way through `points` from `from`, cut `yards` short of its end, back along it. */
+export const shortOf = (from: Point, points: readonly Point[], yards: number): Point[] => {
+  const all = [from, ...points];
+  let left = yards;
+  for (let i = all.length - 1; i > 0; i--) {
+    const [a, b] = [all[i - 1]!, all[i]!];
+    const d = dist(a, b);
+    if (left < d) return [...all.slice(1, i), lerp(b, a, left / d)];
+    left -= d;
+  }
+  return points.length ? [from] : [];
+};
+
 /** A broken tackle's drag: he goes on this many yards a second (complete.py DRAG_PACE). */
 const DRAG_PACE = 1.5;
 /** A stumble he keeps his feet in: he goes on this many yards a second (complete.py STUMBLE_PACE). */
@@ -1272,6 +1285,19 @@ const drawDown = (
           : null;
   /** When the carrier is met: a tackle's first man takes hold (`contact`), else at the end. */
   const hitTick = end?.kind === 'tackle' && end.contact != null ? tickOf(end.contact) : endTick;
+  /**
+   * The carrier's way from when he has it to where he is met: the end's spot, or `after`
+   * yards short of it (yards after contact: from there he drives the first man on to it).
+   */
+  const metWay: readonly Point[] =
+    carrier && end && 'at' in end
+      ? shortOf(
+          carrier.at,
+          [...('via' in end && end.via ? end.via : []), end.at],
+          end.kind === 'tackle' && end.contact != null ? (end.after ?? 0) : 0,
+        )
+      : [];
+  const metAt: Point | null = metWay.at(-1) ?? null;
   /** How a punt return ends. */
   const returnEnd = fielded ? end : undefined;
   const landTick =
@@ -1838,8 +1864,7 @@ const drawDown = (
     /** The carrier's average pace on his run, yd/s (null with no run). */
     const carrierPace = ((): number | null => {
       if (!carrier || !end || !('at' in end) || hitTick === null) return null;
-      const via = 'via' in end && end.via ? end.via : [];
-      const pts = [carrier.at, ...via, end.at];
+      const pts = [carrier.at, ...metWay];
       const len = pts.slice(1).reduce((acc, p, i) => acc + dist(pts[i]!, p), 0);
       // Up to the hit: held up after it, he is going nowhere, but the rest still come.
       return Math.max(FOLLOW_MIN, (len / Math.max(1, hitTick - carrier.from)) * HZ);
@@ -1918,20 +1943,19 @@ const drawDown = (
       ];
       const run =
         waits.length || drags.length
-          ? profiled(carrier.at, [...via, end.at], carrier.from, hitTick, waits, drags, {
-              ball: true,
-            })
+          ? profiled(carrier.at, metWay, carrier.from, hitTick, waits, drags, { ball: true })
           : burst
             ? paced(
                 carrier.at,
-                [...via, end.at],
+                metWay,
                 carrier.from,
                 hitTick,
                 [tickOf(burst.start), tickOf(burst.end)],
                 { ball: true },
               )
-            : along(carrier.at, [...via, end.at], carrier.from, hitTick, { ball: true });
-      // Met at his furthest point: held up and driven till he goes down (back, if `down`).
+            : along(carrier.at, metWay, carrier.from, hitTick, { ball: true });
+      // Met at his furthest point, or short of it: held up and driven till he goes down
+      // (on to his furthest point, or back, if `down`).
       if (end.kind !== 'tackle' || hitTick >= endTick) return run;
       return [...run, { end: endTick, to: end.down ?? end.at, ball: true }];
     };
@@ -2886,14 +2910,16 @@ const drawDown = (
 
       if (casts && end?.kind === 'tackle' && endTick !== null) {
         // Cast: from the throw, to CAST_OFF short of where he meets the catch, there a beat
-        // before he does; he comes the rest of the way at him.
+        // before he does; he comes the rest of the way at him (met soon, straight there).
         const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
-        const there = Math.max(jobEnd + 1, met - CAST_LEAD);
-        plan.legs.push({
-          end: there,
-          to: add(end.at, scale(unit(sub(a.at, end.at)), CAST_OFF)),
-          face: 'travel',
-        });
+        const there = met - CAST_LEAD;
+        const metHim = tackler === 0 ? (metAt ?? end.at) : end.at;
+        if (there >= jobEnd + CAST_LEAD)
+          plan.legs.push({
+            end: there,
+            to: add(metHim, scale(unit(sub(a.at, metHim)), CAST_OFF)),
+            face: 'travel',
+          });
       } else if (jobEnd < upTo && pass) {
         // The ball is thrown: the few meant to be nearest it break on it flat out; the rest
         // drift toward it, eyes on it.
@@ -2914,11 +2940,12 @@ const drawDown = (
         // The first man takes hold as he is met; the rest join as he goes down.
         const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
         // (The rest join him where he goes down: driven back, there.)
-        const hit = hitPoint(tackler, a.at, met < endTick ? end.at : (end.down ?? end.at));
+        const metHim = met < endTick ? (metAt ?? end.at) : (end.down ?? end.at);
+        const hit = hitPoint(tackler, a.at, metHim);
         chaseThenHit(plan, plan.legs.at(-1)?.end ?? s, hit, met);
         if (met < endTick) {
           // Held on to him, driven with him.
-          const off = sub(hit, end.at);
+          const off = sub(hit, metHim);
           plan.legs.push({ end: endTick, to: add(end.down ?? end.at, off) });
         }
         plan.acts.push(...tackleActs(a.build, met, endTick));
@@ -2998,10 +3025,11 @@ const drawDown = (
         const tackler = tacklers.indexOf(a.slot);
         if (tackler >= 0 && end?.kind === 'tackle' && endTick !== null) {
           const met = tackler === 0 ? (hitTick ?? endTick) : endTick;
-          const hit = add(end.at, scale(unit(sub(a.at, end.at)), 0.7));
+          const metHim = met < endTick ? (metAt ?? end.at) : end.at;
+          const hit = add(metHim, scale(unit(sub(a.at, metHim)), 0.7));
           chaseThenHit(plan, plan.legs.at(-1)?.end ?? from, hit, met);
           if (met < endTick)
-            plan.legs.push({ end: endTick, to: add(end.down ?? end.at, sub(hit, end.at)) });
+            plan.legs.push({ end: endTick, to: add(end.down ?? end.at, sub(hit, metHim)) });
           plan.acts.push(...tackleActs(a.build, met, endTick));
           plan.legs.push({ end: ticks });
           continue;
