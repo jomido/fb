@@ -1,0 +1,88 @@
+/**
+ * What every kind of down shares: the setting (the down, its men, where they stand, the
+ * seed) and the plan a kind makes of it (when the snap and the whistle come, what each man
+ * means to do, who has the ball). `choreograph.ts` runs a plan through the simulation.
+ */
+
+import type { Rng } from '../core/rng';
+import type { Down } from './down';
+import type { Spot } from './lineup';
+import type { Player } from './men';
+import type { Signal } from './crew';
+import type { Body, Intent } from './sim';
+import type { BallPose, Point, StripEvent } from './strip';
+
+export type Setting = {
+  readonly down: Down;
+  readonly men: readonly Player[];
+  readonly spots: ReadonlyMap<string, Spot>;
+  readonly rng: Rng;
+  /** The man under center or in the shotgun, if any. */
+  readonly qb: Player | undefined;
+  readonly center: Player;
+  readonly hash: number;
+  readonly yardline: number;
+};
+
+/** A man's mind for a kind of down: null when he has nothing of his own to do (he holds
+ * his place before the whistle, and eases off after it). */
+export type KindMind = (t: number, me: Body, all: ReadonlyMap<string, Body>) => Intent | null;
+
+/** Where each man is at a tick, during the simulation or after it. */
+export type Where = (id: string) => Point | undefined;
+
+export type Plan = {
+  readonly snap: number | null;
+  readonly whistle: number;
+  readonly minds: ReadonlyMap<string, KindMind>;
+  /** The ball at a tick, given where the men are then. */
+  readonly ball: (t: number, where: Where) => BallPose;
+  /** Where the ball died: the officials come in to it. */
+  readonly dead: Point;
+  readonly signal?: Signal;
+  readonly events?: readonly StripEvent[];
+};
+
+/** A man's stance at the set, held still (the center's on its first frame). */
+export const stance = (spot: Spot): Intent => ({
+  act: { state: spot.stance, since: 0, frame: spot.stance === 'snap' ? 0 : undefined },
+});
+
+/** Ticks into the center's snap drawing that the ball goes back (players/poses.ts `snap`). */
+export const SNAP_BACK = 30;
+
+/**
+ * What a man does at the set: his stance until the snap, the center's snap through it.
+ * Null once he is past it.
+ */
+export const atSet = (s: Setting, m: Player, t: number, snap: number | null): Intent | null => {
+  const spot = s.spots.get(m.id)!;
+  if (m === s.center && snap !== null && t >= snap - SNAP_BACK && t < snap + 26)
+    return { act: { state: 'snap', since: snap - SNAP_BACK } };
+  if (snap === null || t < snap) return stance(spot);
+  return null;
+};
+
+/** The ball held by whoever `holder` names at a tick, where he is. */
+export const held = (holder: string, where: Where): BallPose => {
+  const at = where(holder) ?? [0, 0];
+  return { x: at[0], y: at[1], height: 0, holder, flight: null };
+};
+
+/**
+ * Following appointments: be at each point by its tick, in order, at the pace that gets him
+ * there (at most `top`). Null once the last is kept.
+ */
+export type Leg = { readonly to: Point; readonly by: number };
+
+export const keep = (legs: readonly Leg[], t: number, top: number): Intent | null => {
+  const leg = legs.find((l) => l.by > t);
+  if (!leg) return null;
+  const i = legs.indexOf(leg);
+  const from = i > 0 ? legs[i - 1]! : null;
+  // A leg to the same place as the last is a wait there.
+  if (from && from.to[0] === leg.to[0] && from.to[1] === leg.to[1]) return { to: leg.to, pace: 0 };
+  const next = legs[i + 1];
+  const through = next !== undefined && (next.to[0] !== leg.to[0] || next.to[1] !== leg.to[1]);
+  return { to: leg.to, pace: top, by: leg.by, through };
+};

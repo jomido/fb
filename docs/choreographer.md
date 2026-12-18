@@ -40,10 +40,19 @@ All in `web/src/plays/`, pure:
 4. **The officials** (`crew.ts`): seven in their places, wing judges level
    with the ball, everyone walking in after the whistle; the nearest throws
    the flag for a foul, and the referee signals.
-5. **The kind of down** (`choreograph.ts`): what each man's mind does after
-   the snap. Drawn so far: kneels, spikes, fouls that stop play before the
-   snap, and fouls after the whistle on those. Any other down gives no strip,
-   and the field draws nothing for it.
+5. **The kind of down**: a plan (`script.ts`: the snap, the whistle, each
+   man's mind, the ball, where it is dead) made by the kind's module, which
+   may first recast who stands where (`run.castRun` swaps a named tackler
+   with a mate at his position nearer the spot). `snapped.ts` makes kneels,
+   spikes and fouls that stop play before the snap; `run.ts` makes runs
+   that end in a tackle: the hole from the lane and gap, blocks a man each,
+   the back's patience, the tacklers named by the record met short of the
+   spot and driven to it, everyone else to the ball. Each plan is timed
+   backwards from where and when the record ends it, and the carrier's legs
+   allow for his speeding up (`run.runTicks`). `choreograph.ts` adds what
+   every kind shares: fouls after the whistle, men easing off, the
+   officials. Any other down gives no strip, and the field draws nothing for
+   it.
 
 The strip is the set (`SET` ticks), the snap, the down to its whistle, then
 `AFTER` ticks of the men easing off.
@@ -56,5 +65,6 @@ second of it (`facts.BEND`). The game clock is always the server's.
 ## Looking at a down
 
 `node web/scripts/sheet.ts` draws a down's frames side by side to a PNG
-(`--lineup` for just the set of any down). What it may need to be judged by
+(`--lineup` for just the set of any down, `--from`/`--to` for a span of
+ticks). What it may need to be judged by
 is in `docs/rules.md`.

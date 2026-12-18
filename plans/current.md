@@ -111,7 +111,9 @@ From earlier plans and still his (memory: story fits facts):
 2. Q1-Q5 are decided as recommended.
 3. Milestone 1 landed; Jon's look at lineups is its last box (contact
    sheets: `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live
-   games need `fb build --all` for VERSION 78). Next: milestone 2, runs.
+   games need `fb build --all` for VERSION 78). Milestone 2 landed (runs
+   ending in a tackle); Jon looks at them on the live field. Next:
+   milestone 3, passes.
 
 ## The shape
 
@@ -239,9 +241,33 @@ As landed:
 - [ ] The run game: a scheme from the gap and the lane (zone, power,
       draw, sneak), blocks that hold with a man each, the back's patience,
       the carrier at his natural pace to the record's spot.
-- [ ] Defenders to the ball, by the angle that meets him; the record's
+- [x] Defenders to the ball, by the angle that meets him; the record's
       tackler in the tackle; contact, held up and driven, the pile.
-- [ ] Draw: runs that end in a tackle in the field of play.
+- [x] Draw: runs that end in a tackle in the field of play.
+
+As landed:
+
+- `script.ts` (a kind's plan: minds, ball, dead point; timed legs),
+  `snapped.ts` (kneels, spikes, dead-ball fouls moved out of
+  `choreograph.ts`), `run.ts` (`castRun`, `planRun`); `sim.ts` intents
+  gained an arrive-by tick, a through point and the carry gait;
+  `lineup.nearer`. 17 of 228 fixture downs drawn (the six handoff tackles,
+  with and without a foul after the whistle).
+- One scheme only so far (so the first box stays open): the hole from the lane and gap (guard, tackle,
+  end outside the last man on the line), the back's mesh by the formation,
+  his patience and the drive from the time the record leaves. Zone, power,
+  draw and sneak as distinct schemes are not drawn yet; nor is a QB run.
+- Defenders: the named tacklers (recast nearer the spot when far) meet the
+  carrier short of it and drive him to it; the rest keep off the ball then
+  close in to make a pile. Angles are straight to the contact point.
+- Timing that ignored acceleration left the back late and the tackler
+  waiting behind him; legs are now timed with `run.runTicks`.
+- Facts added: the named carrier holds the ball from the handoff to the
+  whistle; the ball dies within a yard of the record's spot, on the
+  lane's side; each named tackler is within 2 yd of it at the whistle.
+- Cost: median 2.3 ms a down, worst 9 ms.
+- [ ] Jon looks at runs on the live field (and the fixture sheets:
+      `--fixture '2019 handoff tackle' --from 45 --to 400`).
 
 ### 3. Passes
 
@@ -316,3 +342,6 @@ page).
 - 2026-12-18: milestone 1 landed: lineups, the simulation, the officials;
   kneels, spikes and dead-ball fouls drawn (10 of 228); plays held till
   the drawn whistle; a repeated participation id dropped (VERSION 78).
+- 2026-12-18: milestone 2 landed: runs that end in a tackle (17 of 228
+  drawn); the kinds' plans split out of `choreograph.ts`. One run scheme
+  so far.

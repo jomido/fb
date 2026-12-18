@@ -44,6 +44,12 @@ export type Intent = {
   readonly to?: Point | null;
   /** Yards per second he means to go there at, at most his top speed. */
   readonly pace?: number;
+  /** The tick he means to be there by: his pace is what gets him there (at most his top). */
+  readonly by?: number;
+  /** He goes on past `to` (a point on his way), so does not slow to stop there. */
+  readonly through?: boolean;
+  /** He runs with the ball tucked (a carrier's run). */
+  readonly carry?: boolean;
   /** A facing, or a point to look at; else he faces where he goes. */
   readonly face?: Facing | Point | null;
   readonly act?: Act | null;
@@ -91,7 +97,10 @@ const step = (r: Running, t: number, all: ReadonlyMap<string, Body>): Body => {
   if (want.to) {
     const gap = sub(want.to, body.at);
     const d = Math.hypot(gap[0], gap[1]);
-    const speed = Math.min(want.pace ?? agent.top, agent.top, Math.sqrt(2 * agent.accel * d));
+    let speed = Math.min(want.pace ?? agent.top, agent.top);
+    if (want.by !== undefined)
+      speed = Math.min(agent.top, d / Math.max(1 / HZ, (want.by - t) / HZ));
+    if (!want.through) speed = Math.min(speed, Math.sqrt(2 * agent.accel * d));
     if (d > 0.02) desired = scale(gap, speed / d);
   }
   const dv = sub(desired, body.v);
@@ -134,6 +143,7 @@ const step = (r: Running, t: number, all: ReadonlyMap<string, Body>): Body => {
     else {
       const gait = gaitFor(r.head.facing, v[0], v[1]);
       state = official && gait.state === 'shuffle' ? 'run' : gait.state;
+      if (state === 'run' && want.carry) state = 'carry';
       hand = gait.hand;
     }
     const isStride = official || (STATES[state as StateName].stride ?? false);

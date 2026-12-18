@@ -12,11 +12,12 @@ export type Sheet = {
   readonly pixels: Uint32Array;
 };
 
-/** The ticks a sheet shows: every `every` from 0, and the last. */
-export const sheetTicks = (ticks: number, every: number): number[] => {
+/** The ticks a sheet shows: every `every` from `from`, and the last (before `to`). */
+export const sheetTicks = (ticks: number, every: number, from = 0, to = ticks): number[] => {
+  const last = Math.min(ticks, to) - 1;
   const out: number[] = [];
-  for (let t = 0; t < ticks; t += every) out.push(t);
-  if (out.at(-1) !== ticks - 1) out.push(ticks - 1);
+  for (let t = Math.max(0, from); t <= last; t += every) out.push(t);
+  if (out.at(-1) !== last) out.push(last);
   return out;
 };
 
@@ -26,9 +27,11 @@ export const sheetOf = (
   zoom: Zoom,
   every: number,
   columns: number,
+  from = 0,
+  to = view.strip.ticks,
 ): Sheet => {
   const [w, h] = size;
-  const ticks = sheetTicks(view.strip.ticks, every);
+  const ticks = sheetTicks(view.strip.ticks, every, from, to);
   const across = Math.min(columns, ticks.length);
   const width = w * across;
   const height = h * Math.ceil(ticks.length / across);

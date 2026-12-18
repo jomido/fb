@@ -14,6 +14,7 @@ describe('a contact sheet', () => {
   it('shows every few ticks and the last', () => {
     expect(sheetTicks(100, 30)).toEqual([0, 30, 60, 90, 99]);
     expect(sheetTicks(91, 30)).toEqual([0, 30, 60, 90]);
+    expect(sheetTicks(100, 30, 40, 80)).toEqual([40, 70, 79]);
   });
 
   it('lays the frames out in rows, left to right', () => {

@@ -12,6 +12,10 @@
  * - the center holds the ball from the set to the snap;
  * - a kneel: an offensive man is down on a knee with the ball at the whistle;
  * - a spike: an offensive man spikes it, and it lies on the ground at the whistle;
+ * - a handoff: the man it names has the ball from it to the whistle;
+ * - a tackle: the ball dies at the record's spot, to `SPOT_NEAR` yards downfield and on
+ *   its side of the ball (left, right, or within `MIDDLE` of it), with every man the record
+ *   names as tackler within `TACKLER_NEAR` yards of it;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
  *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
@@ -21,6 +25,12 @@ import { type ActionStrip, HZ, SET } from './strip';
 
 /** How far a strip's length may be from the record's timed length, seconds. */
 export const BEND = 1;
+/** How near the record's spot the ball dies, yards downfield. */
+export const SPOT_NEAR = 1;
+/** How far across from the snap a run up the middle may end, yards. */
+export const MIDDLE = 3;
+/** How near the ball a named tackler is at the whistle, yards. */
+export const TACKLER_NEAR = 2;
 /** How near the man a flag must land, yards. */
 export const FLAG_NEAR = 1.5;
 
@@ -75,6 +85,31 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (!b || b.holder !== null || b.flight !== null || b.height > 0)
       broken.push('the ball is not on the ground at the whistle');
   }
+  const handoff = down.beats.find((b) => b.kind === 'handoff');
+  if (handoff && handoff.who.length > 0) {
+    const to = handoff.who[0]!;
+    const first = strip.ball.findIndex((b) => b.holder === to);
+    const kept = first >= 0 && strip.ball.slice(first, end + 1).every((b) => b.holder === to);
+    if (!kept) broken.push(`${to} does not have the ball from the handoff to the whistle`);
+  }
+  const tackle = down.beats.find((b) => b.kind === 'tackle');
+  const ball = strip.ball[end];
+  if (tackle?.at?.x !== undefined && tackle.at.x !== null && ball) {
+    if (Math.abs(ball.x - tackle.at.x) > SPOT_NEAR)
+      broken.push(`the ball dies at ${ball.x.toFixed(1)}, not ${tackle.at.x}`);
+    const lane = tackle.at.lane;
+    const wrong =
+      (lane === 'left' && ball.y > 0) ||
+      (lane === 'right' && ball.y < 0) ||
+      (lane === 'middle' && Math.abs(ball.y) > MIDDLE);
+    if (wrong) broken.push(`the ball dies at ${ball.y.toFixed(1)} across, not ${lane}`);
+  }
+  if (tackle && ball)
+    for (const w of tackle.who) {
+      const p = poseOf(w, end);
+      if (p && Math.hypot(p.x - ball.x, p.y - ball.y) > TACKLER_NEAR)
+        broken.push(`${w}, who made the tackle, is not at the ball`);
+    }
   const fouls = down.beats.filter((b) => b.kind === 'foul');
   if (strip.flags.length < fouls.length)
     broken.push(`${strip.flags.length} flags for ${fouls.length} fouls`);

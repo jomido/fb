@@ -300,3 +300,35 @@ export const lineup = (down: Down, men: readonly Player[]): Spot[] => {
     return { id: m.id, at: p.at, facing: m.team === 'offense' ? 'E' : 'W', stance: p.stance };
   });
 };
+
+/**
+ * The lineup with the named men moved nearer a point: each trades spots with the man of his
+ * side and position whose spot is nearest it (which of two corners stands left is the
+ * choreographer's choice; that one of them makes the tackle is the record's).
+ */
+export const nearer = (
+  spots: ReadonlyMap<string, Spot>,
+  men: readonly Player[],
+  ids: readonly string[],
+  point: Point,
+): Map<string, Spot> => {
+  const out = new Map(spots);
+  const far = (id: string) => {
+    const at = out.get(id)!.at;
+    return Math.hypot(at[0] - point[0], at[1] - point[1]);
+  };
+  for (const id of ids) {
+    const m = men.find((p) => p.id === id);
+    if (!m || !out.has(id)) continue;
+    const mates = men.filter((p) => p.team === m.team && p.pos === m.pos && !ids.includes(p.id));
+    const best = mates.reduce<Player | null>(
+      (a, b) => (far(b.id) < (a ? far(a.id) : far(id)) ? b : a),
+      null,
+    );
+    if (!best) continue;
+    const [mine, theirs] = [out.get(id)!, out.get(best.id)!];
+    out.set(id, { ...theirs, id });
+    out.set(best.id, { ...mine, id: best.id });
+  }
+  return out;
+};

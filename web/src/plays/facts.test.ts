@@ -5,11 +5,19 @@ import { factsBroken } from './facts';
 import { FIXTURE } from './fixture';
 import { type ActionStrip, HZ, type Pose, SET, type Track } from './strip';
 
-const STILL: Pose<'idle'> = { x: 0, y: 0, facing: 'E', state: 'idle', frame: 0, hand: 'right' };
+/** Where a stand-in strip's ball dies: the record's tackle spot, else the snap. */
+const spotOf = (down: Down): [number, number] => {
+  const at = down.beats.find((b) => b.kind === 'tackle')?.at;
+  const y = at?.lane === 'left' ? -1 : at?.lane === 'right' ? 1 : 0;
+  return [at?.x ?? 0, y];
+};
 
 /** Everyone standing still: the down's men (an unnamed one as `u<i>`) and seven officials. */
 const standing = (down: Down, over: Partial<ActionStrip> = {}): ActionStrip => {
   const ticks = SET + 5 * HZ;
+  const [x, y] = spotOf(down);
+  const STILL: Pose<'idle'> = { x, y, facing: 'E', state: 'idle', frame: 0, hand: 'right' };
+  const given = down.beats.find((b) => b.kind === 'handoff')?.who[0];
   const men: Track[] = down.players.map((m, i) => ({
     actor: {
       kind: 'player',
@@ -31,11 +39,11 @@ const standing = (down: Down, over: Partial<ActionStrip> = {}): ActionStrip => {
     snap: SET,
     whistle: SET + Math.round((down.length ?? 4) * HZ),
     tracks: [...men, ...officials],
-    ball: Array.from({ length: ticks }, () => ({
-      x: 0,
-      y: 0,
+    ball: Array.from({ length: ticks }, (_, t) => ({
+      x,
+      y,
       height: 0,
-      holder: center,
+      holder: given && t > SET + 30 ? given : center,
       flight: null,
     })),
     flags: down.beats

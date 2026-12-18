@@ -8,7 +8,7 @@
  *
  * `--file` reads `fb downs` output. Options: --seed N (else the down's own), --zoom 5|8|16
  * (8), --every N ticks (30), --columns N (4), --left (the offense going left), --lineup
- * (just the set, for any down with a scrimmage lineup, drawn or not).
+ * (just the set, for any down with a scrimmage lineup, drawn or not), --from N --to N (ticks).
  */
 
 import './resolve.ts';
@@ -27,6 +27,8 @@ const { values: a } = parseArgs({
     columns: { type: 'string', default: '4' },
     left: { type: 'boolean', default: false },
     lineup: { type: 'boolean', default: false },
+    from: { type: 'string', default: '0' },
+    to: { type: 'string' },
     out: { type: 'string' },
   },
 });
@@ -82,6 +84,14 @@ const view = createDownView({
     ),
   left: a.left,
 });
-const sheet = sheetOf(view, size, zoom, Number(a.every), Number(a.columns));
+const sheet = sheetOf(
+  view,
+  size,
+  zoom,
+  Number(a.every),
+  Number(a.columns),
+  Number(a.from),
+  a.to === undefined ? undefined : Number(a.to),
+);
 writeFileSync(out, encodePng(sheet.width, sheet.height, new Uint8Array(sheet.pixels.buffer)));
 console.info(`${strip!.ticks} ticks, ${sheet.width}x${sheet.height}, to ${out}`);

@@ -52,8 +52,8 @@ export type Signal = {
 export type CrewPlan = {
   readonly hash: number;
   readonly yardline: number;
-  /** The ball at a tick (the strip's ball). */
-  readonly ball: (t: number) => Point;
+  /** The ball at a tick, given where everyone is. */
+  readonly ball: (t: number, all: ReadonlyMap<string, Body>) => Point;
   readonly snap: number | null;
   readonly whistle: number;
   /** Where the ball died. */
@@ -76,14 +76,14 @@ export const crew = (plan: CrewPlan): Agent[] =>
       post.role === 'wing'
         ? [plan.dead[0], post.at[1]]
         : add(plan.dead, scale(sub(post.at, plan.dead), 5 / Math.max(5, dist(post.at, plan.dead))));
-    const mind = (t: number, me: Body) => {
+    const mind = (t: number, me: Body, all: ReadonlyMap<string, Body>) => {
       const flag = throws.find((f) => t >= f.tick - FLAG_RELEASE && t < f.tick + 16);
       const act: Act | null = flag
         ? { state: 'throwFlag', since: flag.tick - FLAG_RELEASE }
         : plan.signal && post.id === 'R' && t >= plan.signal.from && t < plan.signal.to
           ? { state: plan.signal.state, since: plan.signal.from }
           : null;
-      const ball = plan.ball(t);
+      const ball = plan.ball(t, all);
       if (act) return { act, face: ball };
       if (t >= plan.whistle + 20) return { to: inward, pace: 2.5, face: plan.dead };
       if (plan.snap !== null && t >= plan.snap && post.role === 'wing')
