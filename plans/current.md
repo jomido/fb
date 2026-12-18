@@ -43,16 +43,19 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    catch. The open field has a last resort (Jon, 2026-12-18: detect it in
    our code, then change the story to suit): a man on the carrier with
    nothing to explain it slips, or the carrier jukes him. The contract
-   caps R4 (`CEILING`, 47 calls): lower it as R4 falls, never raise it.
-   **Next:** what is left of R4. Most of it is downs whose one slip and
-   one juke are spent; more kinds of last resort (a spin, a stiff arm, an
-   unlabelled stumble), not a higher R15 limit. Then trailing, the first
-   tackler met early, `shade` and `bring`.
+   caps each rule (`CEILING`): lower one as it falls, never raise it.
+   The contract caps every rule but R9; out of bounds has a presser; the
+   last resort has a spin and a stumble too (first log entry).
+   **Next:** the repair pass (Jon's third of three, not started): draw,
+   run the rules, turn each break into a story event, redraw just those
+   men, timed against the budget. Start with R4 where there is no open
+   field (scrambles, kick returns); the log has the breakdown. Then
+   trailing, the first tackler met early, `shade` and `bring`.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 76):
-   R1 290, R2 1, R3 385, R4 443, R5 1925, R6 36, R7 0, R8 18, R9 3821,
-   R10 297, R11 192, R12 26, R13 25, R14 12, R15 0, R16 35, R17 60.
+   R1 245, R2 1, R3 376, R4 424, R5 1925, R6 37, R7 0, R8 18, R9 3821,
+   R10 297, R11 193, R12 27, R13 25, R14 12, R15 0, R16 35, R17 51.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -655,6 +658,31 @@ sweep. A first guess is given with each entry; nothing here is decided.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-18: milestone 4a, the method applied wider (Jon: do all three;
+  ceilings, R1 and more of R4, a repair pass). (1) The contract caps
+  every rule but R9 (`CEILING`), lowered to what it breaks now: R1 27,
+  R12 2, R17 7. (2) `open.ts`: out of bounds, a free defender presses him
+  to the sideline: the man already within 3 yd in the last PUSH_TICKS,
+  else the one with least to spare who can be PRESS_OFF inside him
+  PRESS_LEAD before he goes out, not running from him to get there, sent
+  no sooner than PRESS_WINDOW (240 ticks; 90 cost most of the gain, no
+  window broke the contract's crowding on 2023 handoff outOfBounds). He
+  runs to the first place inside him he can reach in time, and inside
+  PUSH_NEAR shoves him out (`tackle`). Blockers may still take him. Two
+  more last resorts after the juke or slip: a spin (a feat, SPINS_MAX 1:
+  the carrier turns a full circle, the man grabs air, then `offBalance`)
+  and an unlabelled stumble (STUMBLES_MAX 2, once a man: `offBalance`,
+  slowing on his way); both need room for the man (`roomFor`). Sample:
+  R1 290 to 245, R4 443 to 424, R3 385 to 376, R17 60 to 51; R6, R11, R12
+  up 1. Draw median 23.9 ms. R1 left: mostly nobody can get there at
+  0.9 of his pace; scrambles (48) and kick returns (23) have no open
+  field. (3) The repair pass is not started. What it would reach, from
+  R4's 424 downs by where the break is: in the open field about 370
+  stretches (the last resorts spent, or the man scripted or boxed in);
+  with no open field about 230 (scrambles 137, kick returns 53, loose
+  balls 22, picks 8). The second group has no tick-by-tick redraw, so it
+  is the case for a pass after the draw.
 
 - 2026-12-18: milestone 4a, the last resort (Jon: if our code does not
   detect it, it is worthless; once detected, change the story to suit).

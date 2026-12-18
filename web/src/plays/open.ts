@@ -39,6 +39,7 @@
  */
 
 import type { Facing } from '../players/body';
+import { turnBy } from '../players/motion';
 import type { BuildName, StateName } from '../players/poses';
 import type { Beat, PlayCall, Point } from './call';
 import { featLabel } from './feats';
@@ -160,9 +161,39 @@ const FAILURES = 3;
  * cuts away, and he bites and dives JUKE_WIDE yards to his own side of the carrier's way.
  */
 const LAST_NEAR = 2;
+/**
+ * Out of bounds (rules.ts R1): a free defender presses him to the sideline. A man already
+ * within 3 yards of him in the last PUSH_TICKS is the one; else the one with least to spare
+ * who can be PRESS_OFF yards inside him PRESS_LEAD ticks before he goes out, at PRESS_PACE of
+ * his top speed, without running from him to get there. He is sent once he must go (with
+ * PRESS_SLACK ticks to spare at most), so he never waits for him there, and no sooner than
+ * PRESS_WINDOW ticks before (till then he goes after him like the rest). He runs to the first
+ * place inside him he can get to in time, and keeps with him there to the end.
+ */
+const PRESS_PACE = 0.9;
+const PRESS_OFF = 2.7;
+const PRESS_LEAD = 12;
+const PRESS_SLACK = 15;
+const PRESS_WINDOW = 240;
+/** Within PUSH_NEAR yards of him and PUSH_TICKS of the sideline, he shoves him out, PUSH_ON off him. */
+const PUSH_NEAR = 1.8;
+const PUSH_TICKS = 45;
+const PUSH_ON = 0.9;
 const SLIP_SKID = 12;
 const JUKES_MAX = 1;
 const JUKE_WIDE = 1.8;
+/**
+ * ...or a spin (a feat, SPINS_MAX a down): the carrier spins out of his reach, a facing every
+ * SPIN_STEP ticks, a full turn; the man grabs at air (REACH_FOR ticks) and stumbles past,
+ * off balance, for OFF_FOR. Last of all, no label (STUMBLES_MAX a down, once a man): he
+ * loses his footing and stumbles on, off balance, OFF_FOR ticks, slowing to STUMBLE_ON of his pace.
+ */
+const SPINS_MAX = 1;
+const SPIN_STEP = 3;
+const REACH_FOR = 12;
+const OFF_FOR = 24;
+const STUMBLES_MAX = 2;
+const STUMBLE_ON = 0.4;
 /** Between a blocker and his man, yards (choreo.ts GAP); they engage this much further out. */
 const GAP = 1.4;
 const ENGAGE = 0.35;
@@ -238,6 +269,7 @@ const PINNED: ReadonlySet<string> = new Set([
 
 const sub = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
 const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]];
+const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1];
 const scale = (a: Point, k: number): Point => [a[0] * k, a[1] * k];
 const dist = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const len = (a: Point): number => Math.hypot(a[0], a[1]);
@@ -503,6 +535,10 @@ export const openField = (
   const sheds: { from: number; to: number }[] = [];
   /** ...and cutting away on a juke, to which hand. */
   const cuts: { from: number; to: number; hand: 'right' | 'left' }[] = [];
+  /** ...and spinning out of a man's reach, which way round. */
+  const spins: { from: number; to: number; dir: number }[] = [];
+  /** Those who lost their footing (the last resort, no label). */
+  const stumbled = new Set<string>();
   const play = (id: string, list: { from: number; to: number; state: string; since?: number }[]) =>
     acts.set(id, [...(acts.get(id) ?? []), ...list]);
   const fail = (id: string, kind: FailureSpan['kind'], from: number, to: number): void => {
@@ -651,7 +687,7 @@ export const openField = (
     const poses = tracks.get(carrier)!.poses;
     for (let u = t; u < t + Math.max(n, SLIDE); u++)
       if (!RUNNING.has(poses[Math.min(u, ticks - 1)]!.state)) return false;
-    if (sheds.some((x) => x.to > t && x.from < t + n)) return false;
+    if (moving_(t, t + n)) return false;
     const way = unit(sub(him(t + 6), him(t - 6)));
     const across: Point = [-way[1], way[0]];
     const off = sub(here, c);
@@ -668,6 +704,56 @@ export const openField = (
     // Away from him: his cut is to the other hand.
     cuts.push({ from: t, to: t + n, hand: own > 0 ? 'right' : 'left' });
     feats.push({ kind: 'juke', label: featLabel('juke', false), by: carrier, from: t, to: t + n });
+    return true;
+  };
+  /** Room for `id` going from `a` at `t` to `b` at `u`: nobody where he passes, nor where he ends. */
+  const roomFor = (id: string, a: Point, b: Point, t: number, u: number): boolean =>
+    [0.5, 1].every((k) => {
+      const p = add(a, scale(sub(b, a), k));
+      const w = Math.round(t + (u - t) * k);
+      return clearAt(id, p, t, w) && clearOf(id, p, t, w, u);
+    });
+  /** The carrier's own moves here so far, from `t` to `u`: none may overlap another. */
+  const moving_ = (t: number, u: number): boolean =>
+    [...sheds, ...cuts, ...spins].some((x) => x.to > t && x.from < u);
+  /**
+   * A spin (the last resort, a feat): the carrier, at `c`, spins out of the reach of `id`, at
+   * `here`, who grabs at air and stumbles on past, off balance. False when the carrier is not
+   * running with it all through the spin, or is already making a move.
+   */
+  const spin = (id: string, here: Point, t: number, c: Point): boolean => {
+    const n = 8 * SPIN_STEP;
+    if (feats.filter((f) => f.kind === 'spin').length >= SPINS_MAX || moving_(t, t + n))
+      return false;
+    const poses = tracks.get(carrier)!.poses;
+    for (let u = t; u < t + n; u++)
+      if (!RUNNING.has(poses[Math.min(u, ticks - 1)]!.state)) return false;
+    const way = unit(sub(him(t + 6), him(t - 6)));
+    const off = sub(here, c);
+    const own = off[0] * -way[1] + off[1] * way[0] >= 0 ? 1 : -1;
+    const lost = t + REACH_FOR + OFF_FOR;
+    const past = add(c, scale(way, 1.5));
+    if (!roomFor(id, here, past, t, lost)) return false;
+    play(id, [
+      { from: t, to: t + REACH_FOR, state: 'tackle', since: t },
+      { from: t + REACH_FOR, to: lost, state: 'offBalance', since: t + REACH_FOR },
+    ]);
+    scripted.set(id, { at: slide(here, past, t, REACH_FOR + OFF_FOR), lands: past, until: lost });
+    spins.push({ from: t, to: t + n, dir: own > 0 ? -1 : 1 });
+    feats.push({ kind: 'spin', label: featLabel('spin', false), by: carrier, from: t, to: t + n });
+    return true;
+  };
+  /**
+   * Losing his footing (the last resort, no label): `id`, at `here` going `v`, stumbles on
+   * off balance for OFF_FOR ticks, slowing to STUMBLE_ON of his pace, and keeps his feet.
+   */
+  const stumble = (id: string, here: Point, t: number, v: Point): boolean => {
+    if (stumbled.size >= STUMBLES_MAX || stumbled.has(id)) return false;
+    const on = add(here, scale(v, ((1 + STUMBLE_ON) / 2) * (OFF_FOR / HZ)));
+    if (!roomFor(id, here, on, t, t + OFF_FOR)) return false;
+    play(id, [{ from: t, to: t + OFF_FOR, state: 'offBalance', since: t }]);
+    scripted.set(id, { at: slide(here, on, t, OFF_FOR), lands: on, until: t + OFF_FOR });
+    stumbled.add(id);
     return true;
   };
   /** Where each man joining the tackle takes hold, off the carrier as he goes down. */
@@ -713,6 +799,12 @@ export const openField = (
     return true;
   };
   const meets = new Map<string, { t: number; m: { at: Point; tick: number } }>();
+  /** The man who presses him out of bounds, once chosen, and where he takes him to. */
+  let presser: string | null = null;
+  const inside = (t: number): Point => {
+    const p = him(t);
+    return add(p, [0, -Math.sign(him(endTick)[1] || 1) * PRESS_OFF]);
+  };
   /** A blocker and a man he has let go of: he never takes him again. */
   const parted = new Set<string>();
   const ringOf = new Map(ids.map((id, i) => [id, RING + (i % 5) * RING_STEP]));
@@ -785,6 +877,47 @@ export const openField = (
       if (!isFree.has(b) || !isFree.has(m) || blockedBy.has(m) || scripted.has(m) || !live)
         going.delete(b);
     for (const [id] of charging) if (!isFree.has(id) || blockedBy.has(id)) charging.delete(id);
+    // Out of bounds: the nearest free defender who can get there in time presses him out.
+    if (
+      end.kind === 'outOfBounds' &&
+      live &&
+      presser === null &&
+      endTick - PRESS_LEAD - t <= PRESS_WINDOW
+    ) {
+      const due = endTick - PRESS_LEAD;
+      const spot = inside(due);
+      const can = freeNow
+        .filter(
+          (d) =>
+            teamOf(d) !== teamOf(carrier) &&
+            t >= sees.get(d)! &&
+            !scripted.has(d) &&
+            !blockedBy.has(d) &&
+            !charging.has(d) &&
+            // (Not one who would run from him to get there.)
+            dot(sub(spot, at(d, t - 1)), sub(c, at(d, t - 1))) >= 0,
+        )
+        .map((d) => ({
+          d,
+          spare: due - t - (dist(at(d, t - 1), spot) / (topOf(d) * PRESS_PACE)) * HZ,
+        }))
+        .filter((x) => x.spare >= 0)
+        .sort((a, b) => a.spare - b.spare);
+      // The man on him already, near the end; else the one with least to spare, once he must go.
+      const on = freeNow
+        .filter(
+          (d) =>
+            teamOf(d) !== teamOf(carrier) &&
+            !scripted.has(d) &&
+            !blockedBy.has(d) &&
+            dist(at(d, t - 1), c) < 3,
+        )
+        .sort((a, b) => dist(at(a, t - 1), c) - dist(at(b, t - 1), c));
+      if (on.length) {
+        if (endTick - t <= PUSH_TICKS) presser = on[0]!;
+      } else if (can[0] && can[0].spare <= PRESS_SLACK) presser = can[0].d;
+    }
+    if (presser !== null && (!isFree.has(presser) || blockedBy.has(presser))) presser = null;
 
     // ---- who goes to whom: the most dangerous first ----
     const defenders = freeNow.filter((id) => teamOf(id) !== teamOf(carrier) && !scripted.has(id));
@@ -875,6 +1008,26 @@ export const openField = (
         aim = dist(here, spot) > r || inside ? add(spot, scale(unit(sub(here, spot)), r)) : here;
         const easing = Math.max(0, Math.min(top * JOG, 6 - ((t - endTick) / HZ) * 3));
         pace = inside ? Math.max(easing, WALK_OUT) : easing;
+      } else if (id === presser) {
+        // Near him and the sideline: he shoves him out, alongside him until he is.
+        if (dist(here, c) < PUSH_NEAR && endTick - t <= PUSH_TICKS) {
+          const off = scale(unit(sub(here, c)), PUSH_ON);
+          play(id, [{ from: t, to: endTick, state: 'tackle', since: t }]);
+          const pushed = (u: number): Point => add(him(Math.min(u, endTick)), off);
+          scripted.set(id, { at: pushed, lands: pushed(endTick), until: endTick });
+          const face = faces.get(id) ?? new Map<number, string>();
+          for (let u = t; u < endTick; u++) face.set(u, carrier);
+          faces.set(id, face);
+          want.set(id, pushed(t));
+          vel.set(id, [0, 0]);
+          moving.add(id);
+          continue;
+        }
+        // To the first place inside him he can get to in time; then with him there.
+        let u = t + 6;
+        while (u < endTick && (dist(here, inside(u)) / (top * PRESS_PACE)) * HZ > u - t) u++;
+        aim = inside(Math.min(u, endTick));
+        pace = top;
       } else if (teamOf(id) !== teamOf(carrier)) {
         const m = danger.get(id)!;
         aim = m.at;
@@ -975,9 +1128,12 @@ export const openField = (
         if (!charging.has(id) && t < hitTick && dist(here, c) < LAST_NEAR) {
           const v = vel.get(id)!;
           const jukeFirst = seedOf(`${call.id}|${id}|last`) % 2 === 0;
-          const done = jukeFirst
-            ? juke(id, here, t, c) || slip(id, here, t, v)
-            : slip(id, here, t, v) || juke(id, here, t, c);
+          const done =
+            (jukeFirst
+              ? juke(id, here, t, c) || slip(id, here, t, v)
+              : slip(id, here, t, v) || juke(id, here, t, c)) ||
+            spin(id, here, t, c) ||
+            stumble(id, here, t, v);
           if (done) {
             trails.delete(id);
             want.set(id, scripted.get(id)!.at(t));
@@ -1212,6 +1368,9 @@ export const openField = (
       if (!RUNNING.has(p.state)) return p;
       const s = sheds.find((x) => t >= x.from && t < x.to);
       if (s) return { ...p, state: 'shed' as const, frame: Math.floor((t - s.from) / 6) % 4 };
+      const sp = spins.find((x) => t >= x.from && t < x.to);
+      if (sp)
+        return { ...p, facing: turnBy(p.facing, sp.dir * Math.floor((t - sp.from) / SPIN_STEP)) };
       const k = cuts.find((x) => t >= x.from && t < x.to);
       if (k)
         return {
@@ -1225,7 +1384,9 @@ export const openField = (
     return { ...track, poses } as Track;
   };
   const tracksOut =
-    sheds.length || cuts.length ? out.map((t) => (t.actor.id === carrier ? shedding(t) : t)) : out;
+    sheds.length || cuts.length || spins.length
+      ? out.map((t) => (t.actor.id === carrier ? shedding(t) : t))
+      : out;
   return {
     ...strip,
     tracks: tracksOut,

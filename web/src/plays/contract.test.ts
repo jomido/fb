@@ -42,10 +42,27 @@ const enforced = (r: RuleId, call: PlayCall): boolean =>
 /** Calls breaking each rule not yet enforced. */
 const counted = new Map<RuleId, number>();
 /**
- * Rules not yet kept everywhere that may break on no more calls than this: lower each as it
- * falls, never raise it. R4: the open field's last resort (open.ts) is meant to drive it to 0.
+ * Rules not yet kept everywhere, each on no more calls than this: lower one as it falls,
+ * never raise it (a rule at 0 here may move to ENFORCED). All but R9, which breaks on every
+ * call (its corners: not yet a measure of anything).
  */
-const CEILING: Partial<Record<RuleId, number>> = { R4: 47 };
+const CEILING: Partial<Record<RuleId, number>> = {
+  R1: 27,
+  R2: 8,
+  R3: 58,
+  R4: 47,
+  R5: 152,
+  R6: 8,
+  R7: 4,
+  R8: 6,
+  R10: 21,
+  R11: 42,
+  R12: 2,
+  R13: 37,
+  R14: 1,
+  R15: 0,
+  R17: 7,
+};
 
 afterAll(() => {
   const lines = RULE_IDS.filter((r) => counted.has(r)).map(

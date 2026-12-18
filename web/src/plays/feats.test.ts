@@ -174,7 +174,9 @@ describe('the star', () => {
 
   it('a chase-down is named so, a breakaway so', () => {
     const run = choreograph(EXAMPLES.find((e) => e.id === 'run-down')!);
-    expect(run.feats.map((f) => f.label)).toEqual(['PANCAKE', 'STIFF ARM', 'CHASE-DOWN']);
+    // (The server's: the open field may add a move of the carrier's own.)
+    const called = run.feats.filter((f) => f.kind !== 'spin' && f.kind !== 'juke');
+    expect(called.map((f) => f.label)).toEqual(['PANCAKE', 'STIFF ARM', 'CHASE-DOWN']);
     const breakaway = choreograph({
       ...EXAMPLES.find((e) => e.id === 'run-down')!,
       feats: [{ kind: 'burst', by: 'RB', start: 2, end: 3 }],

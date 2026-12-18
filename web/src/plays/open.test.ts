@@ -5,7 +5,7 @@ import { SET, choreograph } from './choreo';
 import COMPLETED from './completed.json';
 import { EXAMPLES } from './examples';
 import { opening } from './open';
-import { r4, r14, r15 } from './rules';
+import { r1, r4, r14, r15 } from './rules';
 
 const real = (id: string): PlayCall =>
   (COMPLETED as unknown as { call: PlayCall }[]).find((c) => c.call.id === id)!.call;
@@ -107,6 +107,30 @@ describe('the open field on a run', () => {
   });
 });
 
+describe('out of bounds', () => {
+  // A catch run out at the sideline: the nickel back takes him there and shoves him out.
+  const call = real('2012 throw catch outOfBounds');
+  const s = choreograph(call);
+  const out = SET + Math.round(call.beats.find((b) => b.kind === 'outOfBounds')!.t * 60);
+  const carrier = s.ball[out - 1]!.holder!;
+  const him = s.tracks.find((t) => t.actor.id === carrier)!;
+  const nb = s.tracks.find((t) => t.actor.id === 'NB')!;
+
+  it('has a man on him as he goes out, shoving him, and breaks no rule for it', () => {
+    expect(r1(s, call)).toEqual([]);
+    expect(nb.poses[out - 2]!.state).toBe('tackle');
+    const [p, c] = [nb.poses[out - 2]!, him.poses[out - 2]!];
+    expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeLessThan(1.8);
+    const his = (b: { who: string }) => b.who === 'NB';
+    expect([...r4(s, call), ...r14(s, call)].filter(his)).toEqual([]);
+  });
+
+  it('keeps him inside, between him and the field', () => {
+    const side = Math.sign(him.poses[out]!.y);
+    expect(Math.sign(him.poses[out - 2]!.y - nb.poses[out - 2]!.y)).toBe(side);
+  });
+});
+
 describe('failures in the open field', () => {
   /** A down, the failure of `kind` on it, and its man's track. */
   const failing = (id: string, kind: FailureSpan['kind']) => {
@@ -173,6 +197,39 @@ describe('failures in the open field', () => {
     expect(diver).toBeDefined();
     const his = (b: { who: string }) => b.who === diver!.actor.id;
     expect([...r4(s, call), ...r14(s, call)].filter(his)).toEqual([]);
+  });
+
+  it('a spin: the carrier turns a full circle, and the man grabs at air and stumbles past', () => {
+    const call = real('2023 throw catch outOfBounds foul');
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'spin')!;
+    expect(f.label).toBe('SPIN MOVE');
+    const carrier = s.tracks.find((t) => t.actor.id === f.by)!;
+    const facings = new Set(carrier.poses.slice(f.from, f.to).map((p) => p.facing));
+    expect(facings.size).toBe(8);
+    const reached = s.tracks.find((t) => t.poses[f.from]!.state === 'tackle')!;
+    const st = reached.poses.slice(f.from, f.to).map((p) => p.state);
+    expect(st[0]).toBe('tackle');
+    expect(st.at(-1)).toBe('offBalance');
+    const his = (b: { who: string }) => b.who === reached.actor.id;
+    expect([...r4(s, call), ...r14(s, call)].filter(his)).toEqual([]);
+  });
+
+  it('last of all, a man near him with nothing else to do stumbles on, and keeps his feet', () => {
+    const call = real('2023 screen to the back, across behind the passer');
+    const s = choreograph(call);
+    const cb = s.tracks.find((t) => t.actor.id === 'CB1')!;
+    const from = cb.poses.findIndex((p, t) => t > SET && p.state === 'offBalance');
+    const st = cb.poses.slice(from, from + 24).map((p) => p.state);
+    expect(st.every((x) => x === 'offBalance')).toBe(true);
+    expect(cb.poses.slice(from, from + 40).some((p) => p.state === 'down')).toBe(false);
+    // On the way he was going, slowing.
+    const [was, at, later] = [from - 3, from, from + 20].map((t) => cb.poses[t]!);
+    const going = [at!.x - was!.x, at!.y - was!.y];
+    const on = [later!.x - at!.x, later!.y - at!.y];
+    expect(going[0]! * on[0]! + going[1]! * on[1]!).toBeGreaterThan(0);
+    expect(Math.hypot(on[0]!, on[1]!)).toBeLessThan((Math.hypot(going[0]!, going[1]!) * 20) / 3);
+    expect([...r4(s, call), ...r14(s, call)].filter((b) => b.who === 'CB1')).toEqual([]);
   });
 
   it('a missed tackle and an arm tackle fall where nobody else is', () => {
