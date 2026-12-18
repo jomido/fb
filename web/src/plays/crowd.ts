@@ -101,9 +101,10 @@ export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[]
     const rank = bodies.map((b, i) =>
       t < b.pinned || t >= (b.pinnedFrom ?? Infinity) ? 2 : FIXED.has(base[i]!.state) ? 1 : 0,
     );
+    // Back toward his path, and no further off it than REACH: then the pushes, which win.
     const start = off.map(([x, y]) => {
       const r = Math.hypot(x, y);
-      const k = r > DRIFT ? (r - DRIFT) / r : 0;
+      const k = r > DRIFT ? Math.min(r - DRIFT, REACH) / r : 0;
       return [x * k, y * k] as [number, number];
     });
     for (let i = 0; i < n; i++) off[i] = [start[i]![0], start[i]![1]];
@@ -127,16 +128,13 @@ export const separate = (bodies: readonly Body[], ticks: number): Pose<string>[]
           off[i] = [off[i]![0] - ux * gap * wi, off[i]![1] - uy * gap * wi];
           off[j] = [off[j]![0] + ux * gap * wj, off[j]![1] + uy * gap * wj];
         }
-      // No body moves more than GIVE from where his last offset left him, nor beyond REACH.
+      // No body moves more than GIVE from where his last offset left him.
       for (let i = 0; i < n; i++) {
         const [sx, sy] = start[i]!;
         let [mx, my] = [off[i]![0] - sx, off[i]![1] - sy];
         const m = Math.hypot(mx, my);
         if (m > GIVE) [mx, my] = [(mx * GIVE) / m, (my * GIVE) / m];
-        let [ox, oy] = [sx + mx, sy + my];
-        const r = Math.hypot(ox, oy);
-        if (r > REACH) [ox, oy] = [(ox * REACH) / r, (oy * REACH) / r];
-        off[i] = [ox, oy];
+        off[i] = [sx + mx, sy + my];
       }
     }
     // One pinned from now eases back onto his own path.

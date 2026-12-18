@@ -9,6 +9,11 @@ the situation and the kind of play the outcome needs. Facts are never
 changed: a fact the drawing cannot meet exactly (a tackle too soon for
 anyone to reach it) is kept, and noted in `notes`.
 
+Time is a looser fact: a down is drawn at its own natural length, bent
+toward the record's only as far as it must to land within BEND of it (`bent`): the feed's
+stamps are good to about half a second and the clock reads whole seconds. The clock still
+keeps the record's (build.py).
+
 Timing keeps the strip physical: a planned run uses `PACE` of the player's
 top speed (`top_speed`: his position's, by weight and who he is; on the call, so
 the choreographer uses the same), a pass flies at its flight's speed
@@ -177,9 +182,11 @@ FLIGHT_SPEED = {"bullet": 24.0, "touch": 19.0, "lob": 16.0}  # ball.ts FLIGHTS
 # A touch pass's or lob's pace, yd/s (Throw.pace): the fastest in its range he still runs under.
 PACES = {"touch": (19.0, 22.0), "lob": (16.0, 21.0)}
 HASH = evidence.HASH
-# The record's length is two feed stamps, snap and whistle, good to about this: a down drawn
-# within it of the record's time keeps to the record, and is not noted.
-ON_TIME = 0.5
+# The record's length is two feed stamps, snap and whistle, good to about half a second, and
+# the clock reads whole seconds: a down is drawn at its own natural length, bent toward the
+# record's only as far as it must to land within this (`bent`). Further off is noted.
+BEND = 1.0
+TACKLE_NATURAL = 0.8  # seconds a tackle takes on its own, met to the whistle: a hold, a pile
 HOLD_MIN = 0.25  # seconds to spare at least, for a tackle to hold him up...
 HOLD_MAX = 1.0  # ...held up and driven no longer than this...
 PILE_MAX = 1.5  # ...the pile then lies down to the whistle no longer than this
@@ -611,6 +618,11 @@ def nearest_on(path: list[Point], q: Point) -> tuple[Point, float, float]:
                 best = (pt, gone + seg * u, dist(pt, q))
         gone += seg
     return best
+
+
+def bent(record: float, natural: float) -> float:
+    """When a beat is drawn: at its natural time, bent to within BEND of the record's."""
+    return clamp(natural, record - BEND, record + BEND)
 
 
 def clamp(v: float, lo: float, hi: float) -> float:
@@ -1266,22 +1278,28 @@ def complete(
             sorted(defenders, key=ready)[: 1 if x < 8 else 2] if kind_ == "tackle" else []
         )
         timed_ = p.length is not None and not invented
-        want = (p.length or 0.0) - whistle_after(kind_)
-        if timed_ and t > want:  # the record has him quicker: flat out, as far as it takes
+        record = (p.length or 0.0) - whistle_after(kind_)
+        # The end on its own: the last man there, then a tackle's hold and pile.
+        own = TACKLE_NATURAL if kind_ == "tackle" else 0.0
+        latest = record + BEND - own  # the latest he may be met, for the record
+        if timed_ and t > latest:  # the record has him quicker: flat out, as far as it takes
             flat_out = start_t + run / (speed_of[carrier] * CLOSE)
-            t = max(want, flat_out)
+            t = max(latest, flat_out)
         for s in known if timed_ else []:
-            if ready(s) > max(t, want):
-                bring(s, at, start_t, lambda q, s=s: ready_from(s, q) <= max(t, want), carrier)
+            if ready(s) > max(t, latest):
+                bring(s, at, start_t, lambda q, s=s: ready_from(s, q) <= max(t, latest), carrier)
         for s in by:
             t = max(t, ready(s))
         if timed_:
-            if want >= t - 1 / HZ:  # within a tick is the record's time
+            want = bent(record, t + own)
+            if want >= t - 1 / HZ:
                 t = want
-                facts.append(f"beats.{kind_}.t")
-            elif want < t - ON_TIME:
+                if abs(want - record) < 1 / HZ:  # within a tick is the record's time
+                    facts.append(f"beats.{kind_}.t")
+            else:
                 notes.append(
-                    f"the play runs {t:.1f}s to the {kind_}; the record has it over in {want:.1f}s"
+                    f"the play runs {t:.1f}s to the {kind_}; "
+                    f"the record has it over in {record:.1f}s"
                 )
         else:
             t *= rng.uniform(1.0, 1.12)
@@ -2072,13 +2090,15 @@ def complete(
             for s in by:
                 t = max(t, reach(s, at, CLOSE) + 0.6)
             if p.length is not None:
-                want = p.length - whistle_after("sack")
+                record = p.length - whistle_after("sack")
+                want = bent(record, t)
                 if want >= t - 1 / HZ:
                     t = want
-                    facts.append("beats.sack.t")
-                elif want < t - ON_TIME:
+                    if abs(want - record) < 1 / HZ:
+                        facts.append("beats.sack.t")
+                else:
                     notes.append(
-                        f"the sack needs {t:.1f}s; the record has the play over in {want:.1f}s"
+                        f"the sack needs {t:.1f}s; the record has the play over in {record:.1f}s"
                     )
             for s in by:
                 jobs[s] = Rush()
@@ -2479,7 +2499,7 @@ def _block(
     after = wait
     if length is not None:
         after = min(KICK_SCRAMBLE, max(wait, length - FUMBLE_WHISTLE - hit))
-        if wait > after + ON_TIME:
+        if wait > after + BEND:
             notes.append(
                 f"the block is fallen on {wait:.1f}s after it; the record has {after:.1f}s"
             )
@@ -2917,11 +2937,11 @@ def complete_fumble(p: PartialCall, styles: Styles, seed: str, spot: float | Non
     if kick and p.length is not None:
         after = min(KICK_SCRAMBLE, max(FUMBLE_AFTER, p.length - FUMBLE_WHISTLE - hit.t))
     t = hit.t + max(wait, after if timed_ else wait)
-    if timed_ and wait > after + ON_TIME:
+    if timed_ and wait > after + BEND:
         notes.append(
             f"the fumble is fallen on {wait:.1f}s after the hit; the record has {after:.1f}s"
         )
-    elif kick and timed_ and t + FUMBLE_WHISTLE < p.length - ON_TIME:
+    elif kick and timed_ and t + FUMBLE_WHISTLE < p.length - BEND:
         notes.append(
             f"the fumble is fallen on at {t:.1f}s; the record has {p.length - FUMBLE_WHISTLE:.1f}s"
         )
@@ -3069,7 +3089,7 @@ def _flushed(call: PlayCall, sack: Sack, side: int, notes: list[str]) -> tuple[P
         (FREED_AT if blocked else 0.0) + dist(sacker.at, at) / pace + 0.25,
     )
     t = max(sack.t, ready)
-    if t > sack.t + ON_TIME:
+    if t > sack.t + BEND:
         notes.append(
             f"flushed to the sideline, the sack needs {t:.1f}s; the record has {sack.t:.1f}s"
         )
@@ -3169,11 +3189,11 @@ def complete_muff(p: PartialCall, styles: Styles, seed: str, spot: float | None)
     after_t = wait
     if p.length is not None and picked is None:
         after_t = min(KICK_SCRAMBLE, max(wait, p.length - FUMBLE_WHISTLE - catch_t))
-        if wait > after_t + ON_TIME:
+        if wait > after_t + BEND:
             notes.append(
                 f"the muff is fallen on {wait:.1f}s after it; the record has {after_t:.1f}s"
             )
-        elif catch_t + after_t + FUMBLE_WHISTLE < p.length - ON_TIME:
+        elif catch_t + after_t + FUMBLE_WHISTLE < p.length - BEND:
             notes.append(
                 f"the muff is fallen on at {catch_t + after_t:.1f}s; "
                 f"the record has {p.length - FUMBLE_WHISTLE:.1f}s"
@@ -3204,7 +3224,7 @@ def complete_muff(p: PartialCall, styles: Styles, seed: str, spot: float | None)
             if late > ret.t:
                 del notes[noted:]  # the return's own timing note: this one says it
                 want = p.length - whistle_after("tackle") if p.length is not None else late
-                if late > want + ON_TIME:
+                if late > want + BEND:
                     notes.append(
                         f"the return's tackler is there at {late:.1f}s; the record has {want:.1f}s"
                     )
@@ -3333,9 +3353,9 @@ def complete_fumbled_snap(
     after = wait
     if p.length is not None and ran is None:
         after = min(SNAP_SCRAMBLE, max(wait, p.length - FUMBLE_WHISTLE - got))
-        if wait > after + ON_TIME:
+        if wait > after + BEND:
             notes.append(f"the snap is fallen on {wait:.1f}s after it; the record has {after:.1f}s")
-        elif got + after + FUMBLE_WHISTLE < p.length - ON_TIME:
+        elif got + after + FUMBLE_WHISTLE < p.length - BEND:
             notes.append(
                 f"the snap is fallen on at {got + after:.1f}s; "
                 f"the record has {p.length - FUMBLE_WHISTLE:.1f}s"
@@ -3435,7 +3455,7 @@ def complete_onside(p: PartialCall, seed: str) -> Completed:
     at = wait
     if p.length is not None:
         at = max(wait, min(p.length - FUMBLE_WHISTLE, still + ONSIDE_SCRAMBLE))
-        if wait > p.length - FUMBLE_WHISTLE + ON_TIME:
+        if wait > p.length - FUMBLE_WHISTLE + BEND:
             notes.append(
                 f"the onside kick is fallen on at {wait:.1f}s; "
                 f"the record has {p.length - FUMBLE_WHISTLE:.1f}s"
@@ -3627,7 +3647,7 @@ def complete_return(
     # A short return with time to spare before he is hit runs it across the field, looking
     # for room, not standing: toward the side his tackler comes from (met, not run down),
     # else toward the middle.
-    spare = max([want if p.length is not None else t, *(ready(s) for s in by)]) - t
+    spare = max([want - BEND if p.length is not None else t, *(ready(s) for s in by)]) - t
     if kind == "tackle" and not via and spare > RETURN_SPARE:
         side = start[by[0]][1] - y if by else 0.0
         toward = side if abs(side) > RETURN_SIDE else -hash_ - y
@@ -3636,18 +3656,13 @@ def complete_return(
         at = (x, y)
         run = path_length([catch, at])
         t = catch_t + run / (speed[returner] * CARRY)
-    if p.length is not None and t > want:
-        t = max(want, catch_t + run / (speed[returner] * CLOSE))
+    if p.length is not None and t > want + BEND:
+        t = max(want + BEND, catch_t + run / (speed[returner] * CLOSE))
     t = max([t, *(ready(s) for s in by)])
     latest = catch_t + run / (speed[returner] * CARRY * slowest) if slowest else math.inf
     if p.length is not None:
-        if want > max(t, latest):
-            t = max(t, latest)
-            if want > t + ON_TIME:
-                notes.append(f"the return is over at {t:.1f}s; the record has {want:.1f}s")
-        elif want >= t - 1 / HZ:
-            t = want
-        elif want < t - ON_TIME:
+        t = max(t, min(bent(want, t), latest))
+        if abs(t - want) > BEND + 1 / HZ:
             notes.append(f"the return runs {t:.1f}s to the {kind}; the record has {want:.1f}s")
     else:
         t *= rng.uniform(1.0, 1.12)
@@ -3880,7 +3895,7 @@ def complete_chain(p: PartialCall, styles: Styles, seed: str, spot: float | None
         }
     )
     total = length(call)
-    if p.length is not None and total > p.length + ON_TIME:
+    if p.length is not None and total > p.length + BEND:
         notes.append(f"the chain runs {total:.1f}s; the record has {p.length:.1f}s")
     return Completed(call=call, people=done.people, notes=notes)
 

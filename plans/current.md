@@ -33,16 +33,19 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    poses `diveTackle`, `tackle` then `tackled`, `cut`; Jon looks at each in
    the lab). All three are in. R17 is in and counted. The stumble, the
    down arrow, the cast on catches and the juggled catch are in, and the
-   record's tacklers no longer shadow the carrier (log). **Next: more
-   blocks** for the unnamed men who reach the carrier (R4: about 300 on
-   runs, 300 on catches, 110 on scrambles), and the first tackler met
-   early (213 on catches, 125 on runs, mostly a lineman who won his bout
-   into the backfield), then `shade` and `bring` to the client.
+   record's tacklers no longer shadow the carrier, receivers stalk a man
+   on runs, and the facts are looser (Jon's decision "How strict the
+   facts are": the record's tackler takes part; time bends a second).
+   **Next: Jon to choose** (last log entry): what is left of R4 is mostly
+   the record's tacklers there early, waiting beside the carrier. Then the
+   first tackler met early (213 on catches, 125 on runs, mostly a lineman
+   who won his bout into the backfield), then `shade` and `bring` to the
+   client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 73):
-   R1 259, R2 1, R3 552, R4 872, R5 1931, R6 39, R7 1, R8 27, R9 3821,
-   R10 506, R11 278, R12 25, R13 24, R14 11, R15 0, R16 34, R17 85.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 74):
+   R1 284, R2 1, R3 502, R4 771, R5 1926, R6 39, R7 0, R8 18, R9 3821,
+   R10 486, R11 222, R12 26, R13 25, R14 16, R15 0, R16 34, R17 58.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -151,6 +154,17 @@ and 7.
   That checks distance at 0.9 of top speed, not his coverage job. If a down
   turns up where a rule and the record's time cannot both hold, don't choose a
   loser in code: count it and bring it to Jon.
+- **How strict the facts are** (Jon, 2026-12-17). Hard: the outcome (spot,
+  possession, score, touchdown, turnover, the clock between snaps), how
+  (run or pass, complete, sack, scramble, kick, out of bounds), what
+  happened to the ball (fumbles, laterals, recoveries, picks), who had it
+  (passer, carrier, target, picker, recoverer), and the calls where
+  charted. **Looser: who on defense.** The record's tackler must take part
+  in the tackle, not be first there nor the only one near: anyone well
+  placed may hit first, slow him or pile on (sacker and picker stay hard).
+  **Looser: time.** A down is drawn at its own natural length, bent toward
+  the record's only as far as it must to land within a second
+  (`complete.BEND`); the clock keeps the record's.
 
 ## The method
 
@@ -571,6 +585,30 @@ blocking anyone.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-17: milestone 4, the looser facts (decision above). Server:
+  `bent` draws the end of a run or catch at its natural time (the last
+  named man there, plus TACKLE_NATURAL 0.8 s for a tackle's hold and
+  pile), the sack and the kick return likewise, within BEND (1 s) of the
+  record; ON_TIME became BEND. The clock keeps the record's live time
+  (drawing it at the strip's length broke a quarter run out in a play).
+  Build VERSION 74. Client: a man there too late to fail joins the tackle
+  (`joinHit`, plain tackles, two a down); two may go in to fail at once;
+  a carrier held up draws a pile-on (two too late to wrap him dive on);
+  a kick tackler pressed for time runs straight to the hit (`TIGHT`); a
+  missed tackle lands clear of pinned men while he lies there; the men
+  round a loose ball take their side from where they are as they go; the
+  crowd's REACH holds before the pushes, not after (it had held men on a
+  pile). Sample: R4 872 to 771, R3 552 to 502, R11 278 to 222, R17 85 to
+  58, R10 506 to 486, R8 27 to 18, R7 1 to 0; R1 259 to 284, R14 11 to
+  16. What is left of R4 is mostly the record's own tacklers at the
+  carrier early, backpedalling beside him till their tick (runs 125,
+  catches about 200). Joins fire 127 times; most late men (2,723) are on
+  carriers held up, where the pile takes them. Tests changed with it: the
+  server's timing tests allow BEND; a held-up pile needs one unnamed man
+  down, not two; the open field's two-pack check skips the last half
+  second of a long run (both sides strung out behind a man who outran
+  them).
 
 - 2026-12-17: milestone 4, receivers stalk a man on a run. Counting the
   unnamed men behind R4 first (open.ts, at the tick each starts trailing,

@@ -50,6 +50,7 @@ from fb.nfl.call import (
     problems,
 )
 from fb.nfl.complete import (
+    BEND,
     HASH,
     KICK_SCRAMBLE,
     POST,
@@ -126,11 +127,11 @@ def test_a_run_keeps_its_runner_spot_tackler_and_length() -> None:
     assert tackle.by == [slot_of(RUN, "mlb")]
     # Time to spare: met, held up and driven, down, the pile till the record's whistle.
     assert tackle.contact is not None and tackle.whistle is not None
-    assert tackle.whistle == pytest.approx(5.5)
+    assert 5.5 - BEND <= tackle.whistle <= 5.5  # its own length, bent to the record's
     assert tackle.contact < tackle.t <= tackle.contact + 1.0
     assert tackle.whistle - tackle.t <= 1.5 + 12 / 60 + 1e-6
-    assert length(call) == pytest.approx(5.5)
-    assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to", "beats.tackle.whistle",
+    assert length(call) == pytest.approx(tackle.whistle)
+    assert {"beats.tackle.at.0", "beats.tackle.by", "beats.handoff.to",
             "offense.players", "situation.down"} <= set(call.facts)  # fmt: skip
     assert call.assignments[handoff.to].kind == "mesh"
 
@@ -148,7 +149,7 @@ def test_a_fumble_kept_comes_loose_on_the_hit_and_is_fallen_on_or_goes_out() -> 
     assert call.beats[-1] is loose and loose.by == slot_of(mine, "rb")
     assert 1.8 <= math.dist(loose.lands, tackle.at) <= 2.6  # off the pile
     assert loose.t - tackle.t == pytest.approx(1.0, abs=0.05)  # in the record's time
-    assert length(call) == pytest.approx(7.0)
+    assert abs(length(call) - 7.0) <= BEND
     assert "beats.fumble.by" in call.facts
     mate = done(fumbled("tackle", beat("fumble", who=["c"])))
     assert next(b for b in mate.beats if isinstance(b, Fumble)).by == "C"
@@ -193,8 +194,8 @@ def test_a_fumble_run_back_is_scooped_up_off_the_hit_and_returned_to_the_record_
     loose = next(b for b in call.beats if isinstance(b, Fumble))
     assert loose.by == slot_of(p, "cb1") and back.by == [slot_of(p, "c")]
     assert back.at[0] == -6 and hit.t < loose.t < back.t
-    # The return, not the hit, takes the record's time (to a few ticks: on time).
-    assert length(call) == pytest.approx(9.0, abs=0.1)
+    # The return, not the hit, takes the record's time (bent to within BEND).
+    assert abs(length(call) - 9.0) <= BEND
     assert {"beats.fumble", "beats.tackle.at.0", "beats.tackle.by"} <= set(call.facts)
     scored = done(returned(beat("touchdown", at=Spot(x=-40))))
     assert [b.kind for b in scored.beats][-2:] == ["fumble", "touchdown"]
@@ -584,7 +585,7 @@ def test_a_run_s_tackler_being_blocked_beats_his_man_in_time_for_the_record() ->
         assert any(isinstance(j, Block) and j.on == s for j in out.call.assignments.values())
         tackle = next(b for b in out.call.beats if isinstance(b, Tackle))
         assert tackle.contact is None or tackle.contact <= tackle.t
-        assert length(out.call) == pytest.approx(2.8) and not out.notes
+        assert abs(length(out.call) - 2.8) <= BEND and not out.notes
 
 
 def test_a_completion_keeps_its_target_depth_time_and_side() -> None:
@@ -911,10 +912,8 @@ def quick_catch(tackler: str, length: float, lane: Lane = "left", **look: Any) -
 def test_a_named_tackler_is_brought_near_enough_to_make_the_records_time(seed: str) -> None:
     out = complete(quick_catch("fs", 3.4, coverage="cover 3", man=False), Styles(), seed)
     assert out.notes == []
-    # The record's time is the tackle's, or (cast on the throw, he meets him early and holds
-    # him up) the whistle's.
-    assert {"beats.tackle.t", "beats.tackle.whistle"} & set(out.call.facts)
-    assert length(out.call) == pytest.approx(3.4, abs=0.02)
+    # The play's own length, bent to within BEND of the record's.
+    assert abs(length(out.call) - 3.4) <= BEND + 0.02
     slot = next(b for b in out.call.beats if isinstance(b, Tackle)).by[0]
     job = out.call.assignments[slot]
     assert job.kind == "zone" and job.at[0] < 16  # rolled down from the deep third
@@ -1110,9 +1109,10 @@ def test_a_punt_return_runs_back_the_record_s_yards_to_its_end() -> None:
     catch_t = (round(kicked.t * 60) + round(math.dist(PUNT_SPOT, kicked.at) / 13 * 60)) / 60
     assert tackle.t > catch_t
     assert length(call) == pytest.approx((round(tackle.t * 60) + 12) / 60)
-    # The record's length, when the tackler can make it.
+    # Within BEND of the record's length, when the tackler can make it.
     timed = done(returned(beat("tackle", at=Spot(x=36.0)), length=9.0))  # the gunners
-    assert next(b for b in timed.beats if isinstance(b, Tackle)).t == pytest.approx(9.0 - 0.2)
+    hit = next(b for b in timed.beats if isinstance(b, Tackle)).t
+    assert 9.0 - 0.2 - BEND <= hit <= 9.0 - 0.2 + BEND
     unnamed = done(returned(beat("tackle", at=Spot(x=20.0))))
     assert len(next(b for b in unnamed.beats if isinstance(b, Tackle)).by) == 2
     score = done(returned(beat("touchdown", at=Spot(x=-30.0))))

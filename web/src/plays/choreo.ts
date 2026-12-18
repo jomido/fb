@@ -234,6 +234,11 @@ const hitPoint = (k: number, aligned: Point, at: Point): Point => {
 const GATHER_REACT = 8;
 /** At most this many more defenders get to him in time and wrap him up too... */
 const GATHER_WRAP = 2;
+/** ...and this many more, too late for that, dive onto the pile before the whistle... */
+const PILE_ON = 2;
+/** ...from this far off the spot, yards, the dive taking this many ticks to land. */
+const PILE_LAUNCH = 2;
+const PILE_DIVE = 16;
 /** ...and this many of each side, the nearest, come round it. */
 const GATHER_RING = 4;
 /** They stand this far off the pile, yards, a ring a step further out for every third man. */
@@ -280,6 +285,8 @@ type Goer = {
   readonly from: Point;
   readonly at: Point;
   readonly arrive: number;
+  /** Late for the wrap, he piles on: he dives from here at `arrive` onto `at`. */
+  readonly pile?: Point;
   /** Where he was each tick up to going, as first drawn. */
   readonly path: readonly Point[];
 };
@@ -289,7 +296,8 @@ type Gather = ReadonlyMap<string, Goer>;
  * Who goes to a carrier held up, read from the down as first drawn: the free men near
  * enough, nearest first. A few defenders who can get there before he goes down wrap him up
  * too and go down in the pile; the nearest of each side who can get there before the
- * whistle come round it, clear of the tacklers and of men still busy nearby. A defender
+ * whistle come round it, clear of the tacklers and of men still busy nearby; a few who are
+ * too late to wrap him but get there before the whistle dive onto the pile. A defender
  * blocked right beside him as he is met may shed it to wrap him up, never to stand round.
  */
 const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
@@ -369,6 +377,7 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
     return null; // no room round him
   };
   let wraps = 0;
+  let piles = 0;
   const rings = { mine: 0, theirs: 0 };
   const held = strip.tracks.find((t) => t.actor.id === carrier)!.poses;
   /** The first tick he can be on the carrier at `off` from him, as the carrier is driven. */
@@ -391,6 +400,18 @@ const gathering = (call: PlayCall, strip: ActionStrip): Gather => {
     }
     if (wrapWay) taken.pop(); // not there in time: his place round him is free again
     if (m.shed) continue; // he sheds his block only to take hold of him
+    const pileWay = !m.mine && piles < PILE_ON ? spread(m.way, WRAP_ON + 0.3) : null;
+    if (pileWay) {
+      const launch = add(spot, scale(pileWay, PILE_LAUNCH));
+      const arrive = go + Math.ceil((dist(m.from, launch) / (m.top * 0.9)) * HZ);
+      if (arrive > down - 6 && arrive + PILE_DIVE <= strip.whistle - 2) {
+        piles++;
+        const at = add(spot, scale(pileWay, WRAP_ON + 0.3));
+        out.set(m.id, { wrap: false, pile: launch, from: m.from, at, arrive, path: m.path });
+        continue;
+      }
+      taken.pop();
+    }
     const side = m.mine ? 'mine' : 'theirs';
     if (rings[side] >= GATHER_RING) continue;
     const r = RING_NEAR + (rings[side] % 3) * RING_STEP;
@@ -647,6 +668,8 @@ const STALK_REACH = 14;
 const SHADOW_OFF = 4;
 const SHADOW_CLOSE = 30;
 const SHADOW_IN = 16;
+/** A tackler with no more than this share of his top speed to spare goes straight to the hit. */
+const TIGHT = 0.9;
 /** The record's tackler in a zone, cast on a catch, is this far short of meeting him, yards, */
 const CAST_OFF = 3;
 /** this many ticks before he does. */
@@ -1703,6 +1726,8 @@ const drawDown = (
           end: close,
           follow: {
             at: (t, me) => {
+              // Pressed for time, straight there: no curve by way of the carrier.
+              if (dist(me, hit) >= (top * TIGHT * (until - t)) / HZ) return hit;
               const p = at(t);
               const q = p ? lerp(p, hit, Math.min(1, (t - from) / (close - from))) : hit;
               const c = now(t);
@@ -4080,18 +4105,25 @@ const drawDown = (
       };
     }
     /**
-     * The i'th man's spot round the ball from `go`: on the side he comes from (`from`), spread
+     * The i'th man's spot round the ball from `go`: on the side he comes from (where he is
+     * as he goes, else `from`), spread
      * within 60 degrees of it by a golden angle, closing in by `until`, working round the
      * pile, clear of the men down where he was hit (further round, never through the pile).
      */
-    const round =
-      (i: number, go: number, until: number, from: Point): At =>
-      (t) => {
+    const round = (
+      i: number,
+      go: number,
+      until: number,
+      from: Point,
+    ): ((t: number, me?: Point) => Point) => {
+      // His side: where he is as he goes, once known (`from` is the plan's guess).
+      let side: number | null = null;
+      return (t, me) => {
+        side ??= Math.atan2((me ?? from)[1] - f.lands[1], (me ?? from)[0] - f.lands[0]);
         const r = PILE_RING + (i % 3) * 0.9;
         const turn = (i % 2 ? 1 : -1) * PILE_TURN;
         const k = Math.max(0, Math.min(1, (t - go) / Math.max(1, until - go)));
         const rr = Math.max(PILE_RING, r - PILE_CLOSE * k);
-        const side = Math.atan2(from[1] - f.lands[1], from[0] - f.lands[0]);
         const a = side + (((i * 2.4) % Math.PI) - Math.PI / 2) + (turn * (t - go)) / HZ;
         const spot = (b: number): Point => add(f.lands, [rr * Math.cos(b), rr * Math.sin(b)]);
         const away = sign(
@@ -4103,6 +4135,7 @@ const drawDown = (
         }
         return sub(scale(f.lands, 2), spot(a));
       };
+    };
     /** Where his plan has him as he goes (a guess, as the recoverer's aim). */
     const came = (plan: Plan): Point => plan.legs.findLast((l) => l.to)?.to ?? plan.start;
     players.forEach((p, i) => {
@@ -4212,6 +4245,23 @@ const drawDown = (
       const c = him(t);
       return c ? add(c, off) : g.at;
     };
+    if (g.pile) {
+      // Late, he dives onto the pile and lies in it till it gets up.
+      const b = alignOf(id).build;
+      plan.legs.push(
+        { end: g.arrive, follow: { at: () => g.pile!, speed: top * 0.9, near: 0 }, face: look },
+        { end: g.arrive + PILE_DIVE, to: g.at, face: look },
+        { end: ticks },
+      );
+      const flat = g.arrive + durationOf('diveTackle', b);
+      const up = Math.max(flat + 12, whistle + PILE_UP - TACKLER_UP);
+      plan.acts.push(
+        { from: g.arrive, to: flat, state: 'diveTackle', since: g.arrive },
+        { from: flat, to: up, state: 'down' },
+        { from: up, to: up + durationOf('getUp', b), state: 'getUp' },
+      );
+      continue;
+    }
     plan.legs.push({
       end: g.arrive,
       follow: g.wrap

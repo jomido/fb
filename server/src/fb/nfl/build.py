@@ -74,7 +74,7 @@ from fb.nfl.timeline import (
 )
 from fb.nfl.wire import PlayerOut, PlayerRole, PlayOut, Side
 
-VERSION = 73
+VERSION = 74
 
 # A down is sent this long before its snap: choreo.ts SET, the 45 ticks a strip
 # shows its players set before the ball moves.
@@ -168,7 +168,9 @@ def kind_of(p: Play) -> Kind:
 
 def duration(p: Play, kind: Kind, drawn: Mapping[int, float]) -> float:
     """The ball's live time: the record's, else as the play is drawn, else
-    the median."""
+    the median. The drawn whistle may be up to a second off the record's
+    (complete.BEND): the clock keeps the record's, which says when a quarter
+    ran out."""
     if kind != "snap":
         return 0.0
     live = transform.live_time(p)

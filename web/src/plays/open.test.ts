@@ -30,7 +30,8 @@ describe('the open field', () => {
   });
 
   it('never splits the field into two packs, one side ahead of the other', () => {
-    for (const t of [open.from + 120, Math.round((open.from + end) / 2), end - 30]) {
+    // (Not at the very end: a carrier who has outrun them all has both sides strung out behind.)
+    for (const t of [open.from + 120, Math.round((open.from + end) / 2)]) {
       const along = players
         .filter((p) => p.actor.id !== open.carrier && call.assignments[p.actor.id]?.kind !== 'qb')
         .map((p) => ({ x: p.poses[t]!.x, team: p.actor.kind === 'player' ? p.actor.team : '' }))

@@ -16,12 +16,14 @@
  *      or down (a block taken in the open also lets go after its own seeded while);
  *   2. a defender runs to the point on the carrier's way where he can meet him, at his own
  *      pace; one who would get to him first and has nobody on him, from in front or the
- *      side, goes in and fails, a failure on the strip (three a down at most, as R15 allows):
- *      a missed tackle (a dive past him to a clear spot, down, up and after him again), an
- *      arm tackle (he takes hold, is dragged as the carrier twists out of it, and slides off
- *      to the ground) or, from the side, a bad angle (he goes for where the carrier is, gets
- *      there behind him, runs on, plants and turns); else he keeps off (KEEP_OFF), and one
- *      who comes from behind him runs out of steam (STEAM);
+ *      side, goes in and fails, a failure on the strip (two at once at most, three a down,
+ *      as R15 allows): a missed tackle (a dive past him to a clear spot, down, up and after
+ *      him again), an arm tackle (he takes hold, is dragged as the carrier twists out of it,
+ *      and slides off to the ground) or, from the side, a bad angle (he goes for where the
+ *      carrier is, gets there behind him, runs on, plants and turns). One there too late for
+ *      that joins the tackle (`joinHit`: he takes hold beside the record's tackler and goes
+ *      down with him, no label); else he keeps off (KEEP_OFF), and one who comes from behind
+ *      him runs out of steam (STEAM);
  *   3. a teammate free before his drawn block goes to his own man; else he takes the most
  *      dangerous defender he can reach before that man reaches the carrier, and meets him on
  *      his side of the carrier; with nobody to take, he goes after the nearest defender
@@ -130,6 +132,17 @@ const ANGLE_BEHIND = 1.5;
 const OVERRUN = 10;
 /** The failures a defender there too soon may have, and how often each may come on a down. */
 const KINDS: readonly FailureSpan['kind'][] = ['missedTackle', 'armTackle', 'badAngle'];
+/** At most this many go in to fail at once. */
+const CHARGING_MAX = 2;
+/**
+ * A defender there with too little time to fail (MISS_SPARE) joins the tackle: he takes hold
+ * JOIN_ON off the carrier on his own side as he goes down, JOIN_LEAD ticks into his tackle,
+ * and goes down with him (no label). At most JOIN_MAX a down; JOIN_APART yards apart.
+ */
+const JOIN_ON = 0.9;
+const JOIN_LEAD = 8;
+const JOIN_MAX = 2;
+const JOIN_APART = 1.1;
 const TIMES: Readonly<Partial<Record<FailureSpan['kind'], number>>> = { missedTackle: 2 };
 /** At most this many failures on a down (rules.ts R15). */
 const FAILURES = 3;
@@ -484,6 +497,14 @@ export const openField = (
           : (scripted.get(o)?.lands ?? (pinnedAt(o, t) ? drawn(o, u) : at(o, t - 1)));
       return dist(q, p) > CLEAR_LANDING;
     });
+  /** ...nor any man kept as drawn (pinned at `t`) from tick `u` to `v`, while he lies there. */
+  const clearOf = (id: string, p: Point, t: number, u: number, v: number): boolean => {
+    for (let w = u; w <= v; w += 3)
+      for (const o of ids)
+        if (o !== id && o !== carrier && pinnedAt(o, t) && dist(drawn(o, w), p) <= CLEAR_LANDING)
+          return false;
+    return true;
+  };
   /** Eased from `a` to `b` over `n` ticks from tick `t0`. */
   const slide =
     (a: Point, b: Point, t0: number, n: number) =>
@@ -506,15 +527,16 @@ export const openField = (
    * else on the other. False when both are taken (nobody lands on a man).
    */
   const dive = (id: string, here: Point, t: number, c: Point): boolean => {
+    const flat = t + kit.durationOf('diveTackle', alignOf(id).build);
+    const lies = flat + DOWN_FOR + kit.durationOf('getUp', alignOf(id).build);
     const way = unit(sub(him(t + 1), c));
     const across: Point = [-way[1], way[0]];
     const off = sub(here, c);
     const own = off[0] * across[0] + off[1] * across[1] >= 0 ? 1 : -1;
     const lands = [own, -own]
       .map((side) => add(add(c, scale(across, side * MISS_WIDE)), scale(unit(sub(c, here)), 0.6)))
-      .find((p) => clearAt(id, p, t, t + SLIDE));
+      .find((p) => clearAt(id, p, t, t + SLIDE) && clearOf(id, p, t, t + SLIDE, lies));
     if (!lands) return false;
-    const flat = t + kit.durationOf('diveTackle', alignOf(id).build);
     play(id, [{ from: t, to: flat, state: 'diveTackle', since: t }]);
     const up = lieThenUp(id, flat);
     scripted.set(id, { at: slide(here, lands, t, SLIDE), lands, until: up });
@@ -574,6 +596,48 @@ export const openField = (
     play(id, [{ from: plant, to: plant + n, state: 'cut', since: plant }]);
     scripted.set(id, { at, lands: at(plant + n), until: plant + n });
     fail(id, 'badAngle', t, plant + n);
+  };
+  /** Where each man joining the tackle takes hold, off the carrier as he goes down. */
+  const joins = new Map<string, Point>();
+  /** The first tackler's spot off the carrier as he goes down (`joinHit` keeps clear of it). */
+  const firstAt = (): Point | null => {
+    const by = end.kind === 'tackle' ? end.by[0] : undefined;
+    return by ? drawn(by, endTick) : null;
+  };
+  /**
+   * `id`, at `here` at tick `t`, joins the tackle: to JOIN_ON off the carrier on his own side
+   * by the hit, taking hold JOIN_LEAD ticks before it, then down with him and up. False when
+   * he cannot get there in time at his top speed, or the place is taken.
+   */
+  const joinHit = (id: string, here: Point, t: number): boolean => {
+    if (end.kind !== 'tackle' || end.contact != null || joins.size >= JOIN_MAX) return false;
+    const c = him(hitTick);
+    const off = scale(unit(sub(here, c)), JOIN_ON);
+    const spot = add(c, off);
+    const first = firstAt();
+    if (first && dist(first, spot) < JOIN_APART) return false;
+    if ([...joins.values()].some((p) => dist(p, spot) < JOIN_APART)) return false;
+    if (dist(here, spot) > (topOf(id) * (hitTick - t)) / HZ) return false;
+    joins.set(id, spot);
+    const take = hitTick - JOIN_LEAD;
+    const build = alignOf(id).build;
+    const flat = hitTick + kit.durationOf('tackled', build);
+    play(id, [
+      { from: take, to: hitTick, state: 'tackle', since: take },
+      { from: hitTick, to: flat, state: 'tackled', since: hitTick },
+    ]);
+    const up = lieThenUp(id, flat);
+    const n = Math.max(1, hitTick - t);
+    const at = (u: number): Point => {
+      if (u >= hitTick) return spot;
+      const k = Math.min(1, Math.max(0, (u - t + 1) / n));
+      return add(here, scale(sub(add(him(u), off), here), k));
+    };
+    scripted.set(id, { at, lands: spot, until: up });
+    const face = faces.get(id) ?? new Map<number, string>();
+    for (let u = t; u < hitTick; u++) face.set(u, carrier);
+    faces.set(id, face);
+    return true;
   };
   const meets = new Map<string, { t: number; m: { at: Point; tick: number } }>();
   /** A blocker and a man he has let go of: he never takes him again. */
@@ -757,16 +821,19 @@ export const openField = (
           !behind &&
           !trails.has(id) &&
           !pins.has(id) &&
-          charging.size === 0 &&
+          !charging.has(id) &&
+          charging.size < CHARGING_MAX &&
           hitTick - t > MISS_SPARE &&
-          strip.failures.length + failures.length < FAILURES &&
+          strip.failures.length + failures.length + charging.size < FAILURES &&
           !failures.some((f) => f.by === id || t - f.from < MISS_APART)
         ) {
           // Which, seeded, of those the down still has room for (rules.ts R15: TIMES).
           const kinds = KINDS.filter(
             (k) =>
               (k !== 'badAngle' || fromSide) &&
-              failures.filter((f) => f.kind === k).length < (TIMES[k] ?? 1),
+              failures.filter((f) => f.kind === k).length +
+                [...charging.values()].filter((g) => g.kind === k).length <
+                (TIMES[k] ?? 1),
           );
           const kind = kinds[seedOf(`${call.id}|${id}|fails`) % Math.max(1, kinds.length)];
           if (kind) charging.set(id, { kind, from: t, side: Math.sign(across) || 1 });
@@ -815,6 +882,20 @@ export const openField = (
             aim = sub(c, scale(way, ANGLE_BEHIND));
             pace = top;
           }
+        }
+        // Too late to fail, he joins the tackle.
+        if (
+          !charging.has(id) &&
+          (trails.has(id) || there) &&
+          hitTick - t <= MISS_SPARE &&
+          !pins.has(id) &&
+          joinHit(id, here, t)
+        ) {
+          trails.delete(id);
+          want.set(id, scripted.get(id)!.at(t));
+          vel.set(id, [0, 0]);
+          moving.add(id);
+          continue;
         }
         if (!charging.has(id) && (trails.has(id) || (there && t < hitTick))) {
           // Coming from behind him: he runs out of steam (no label: it is no one's fault).
