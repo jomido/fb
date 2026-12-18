@@ -36,8 +36,10 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    record's tacklers no longer shadow the carrier, receivers stalk a man
    on runs, and the facts are looser (Jon's decision "How strict the
    facts are": the record's tackler takes part; time bends a second).
-   **Next: Jon to choose** (last log entry): what is left of R4 is mostly
-   the record's tacklers there early, waiting beside the carrier. Then the
+   **Next: milestone 4a**, reassessing what the strict facts built, with
+   Jon choosing the order. Its first entries are what is left of R4: the
+   record's tacklers there early, waiting beside the carrier (yards after
+   contact, or a miss first and then the tackle). Then the
    first tackler met early (213 on catches, 125 on runs, mostly a lineman
    who won his bout into the backfield), then `shade` and `bring` to the
    client.
@@ -75,7 +77,8 @@ chain; 375 of those end out of bounds.
 
 Four causes sit under all of it:
 
-1. **Only the record's tackler may tackle.** So everyone else is written to
+1. **Only the record's tackler may tackle** (loosened 2026-12-17: he need
+   only take part; see "How strict the facts are"). So everyone else is written to
    stay away (`pursue`, `headOff`; `chain.ts` `CHASE_NEAR` 3.2 yd, chosen to
    stay outside the contract test's 2.5 yd `GLUED_MAX` rule).
 2. **Everyone's speed hangs off the carrier's.** `pursue` and `convoy` cap a
@@ -112,7 +115,8 @@ and 7.
 - **Spare time is contact, then the pile.** The carrier runs at a natural
   speed. Then he is hit, held up and driven while others join, sometimes after
   a broken tackle. What is left is the pile on the ground before the whistle.
-  The record's time is still met.
+  The record's time is still met (since 2026-12-17, to within a second: the
+  natural length comes first).
 - **Failures are the opposite of feats, and never get a star.** Only the one
   that decided the down is called out (two at most). Its mark is a **down
   arrow in cold blue that drops into place** where a star would pop up, with
@@ -140,7 +144,8 @@ and 7.
   wider path stays as via points. Both sides time the run from these.
   Spent in that order: patience (or the fake out), a broken tackle where a
   man can meet him, a wider path, then even pace.
-- **Simulate honestly, then pop in an event** (Jon, 2026-12-17, after
+- **Simulate honestly, then pop in an event** (reassess with 4a: since the
+  looser facts, far fewer arrivals are ones the facts forbid) (Jon, 2026-12-17, after
   seeing the missed tackle in the lab): let every man play as he really
   would, and where one would arrive where the facts say he can't, drop in
   a failure or feat that stops him (a missed tackle, or any other that
@@ -523,6 +528,64 @@ blocking anyone.
 - [ ] `shade` and `bring`'s choice of route move to the client with it;
       the server keeps only a bound that the time can be made
 - [ ] R3 to R6, R8 to R10, R14, R15 and R17 hold on runs and catches
+
+### 4a. Reassess what the strict facts built (Jon, 2026-12-17)
+
+Much of milestones 1 to 4 was built to keep only the record's tackler on
+the carrier (level 5) and to fill the record's exact time (level 6). Both
+are looser now ("How strict the facts are"). Before more is built on them,
+look at each: keep, simplify, or remove. Measure each change with the
+sweep. A first guess is given with each entry; nothing here is decided.
+
+**Who on defense (much looser):**
+
+- [ ] **Trailing** (`open.ts` `trails`, KEEP_OFF 3.2, BACK_OFF, TRAIL_ANGLE,
+      STEAM). The stand-in that keeps an early man off the carrier. Guess:
+      remove; he makes first contact or joins, and the server's contact
+      time comes from whoever can be there first (the record's tackler
+      joins before he is down: "yards after contact", next).
+- [ ] **Failures as stoppers** (`open.ts` charging, SOON, MISS_SPARE, the
+      R15 budget). Once the only way an early man could touch him. Guess:
+      keep as stories, chosen for likelihood, not need; fewer of them.
+- [ ] **The record's tacklers timed to arrive exactly** (`choreo.ts`
+      `chaseThenHit`, the shadow: SHADOW_OFF, SHADOW_CLOSE, SHADOW_IN,
+      TIGHT; the cast on catches: CAST_OFF, CAST_LEAD). Guess: simplify;
+      he goes for the man, and an early arrival hits early.
+- [ ] **Pursuers held back** (`choreo.ts` `pursue` with FALL_AWAY 0.8,
+      `headOff`, CHASE_TRAIL; ON_THE_BALL: zone men break on the ball to
+      2 to 3.6 yd off). Guess: they chase to tackle; whoever gets there
+      takes part.
+- [ ] **The chain's ring** (`chain.ts` CHASE_NEAR 3.2, always turning; Jon's
+      punt return example). Guess: remove with trailing.
+- [ ] **The server making the record's tackler first** (`complete.py`:
+      `held_up` meets only him, `meet = max(natural, ready(by[0]))`;
+      `bring` bends his job; `runs_down`; `freed` timing his bout win).
+      Guess: contact from the first man who can be there; `bring` only so
+      the record's tackler can join by the down.
+- [ ] **The rules and the contract** (`rules.ts` R4 counts the record's
+      tackler waiting by him; `contract.test.ts` GLUED_MAX; R10). Guess: R4
+      stays (a man by him does something); its waiting tackler goes away
+      with the entries above.
+- [ ] **"Simulate honestly, then pop in an event"** (decision above): the
+      event was needed wherever a man "can't" arrive; now far fewer can't.
+
+**Time (somewhat looser):**
+
+- [ ] **Spending spare time** (`complete.py`: weave WEAVE_*, stumble and
+      juggle, WAIT at the hole, the fake out FAKE_OVER, the broken tackle's
+      drag DRAG_*, hold and pile HOLD_*, PILE_MAX, TACKLE_NATURAL, driven
+      back, RETURN_SPARE across the field). Each exists to fill time the
+      bend now takes first. Count how often each fires before and after;
+      guess: thresholds and order want another look, and whether a second
+      is the right bend.
+- [ ] **Loose balls and chains still on the record's full time**
+      (`complete_fumble` and kin: FUMBLE_AFTER, the *_SCRAMBLE caps;
+      `complete_chain`). Guess: bend them too, then see whether men still
+      stand round a ball fallen on early.
+- [ ] **Provenance**: `beats.*.t` is now rarely a fact; the lab shows it.
+- [ ] **Live**: a down's text comes at the record's whistle, up to a second
+      after a shorter drawing ends (`live/state.ts` `held`). Guess: fine;
+      or send it at the drawn whistle.
 
 ### 5. Scrambles, picks and the sideline
 

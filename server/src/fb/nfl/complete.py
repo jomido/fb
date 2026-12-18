@@ -6,8 +6,10 @@ Choices go in the real order (situation, offense personnel, formation,
 defense personnel, then the calls on both sides, then what happens), and
 each one is drawn from the team's season (`Styles`, tendencies.py) given
 the situation and the kind of play the outcome needs. Facts are never
-changed: a fact the drawing cannot meet exactly (a tackle too soon for
-anyone to reach it) is kept, and noted in `notes`.
+changed: a fact the drawing cannot meet (a tackle too soon for anyone to
+reach it) is kept, and noted in `notes`. Two are looser: the record's
+tacklers need only take part in the tackle (the client may bring others in
+first), and time is bent, below.
 
 Time is a looser fact: a down is drawn at its own natural length, bent
 toward the record's only as far as it must to land within BEND of it (`bent`): the feed's
@@ -1200,14 +1202,14 @@ def complete(
         carrier: str, mesh: Point, t_h: float, hole_y: float, x: float, k: str
     ) -> tuple[Point, float] | None:
         """A run that ends with no pile (out of bounds, a touchdown) and has more than
-        FAKE_OVER to spare (the record's time, less the handoff and a run at his own pace
-        through the hole): the back first fakes going out, away from the hole, and comes back
+        FAKE_OVER to spare (the record's time less BEND, the handoff and a run at his own
+        pace through the hole): the back first fakes going out, away from the hole, and comes back
         to take it. Where he goes, and the handoff's new moment; None if not."""
         if k not in ("outOfBounds", "touchdown") or p.length is None or invented:
             return None
         hole: Point = (-1.0, hole_y * 0.8)
         natural = (dist(mesh, hole) + dist(hole, (x, hole_y))) / (speed_of[carrier] * CARRY)
-        spare = p.length - whistle_after(k) - t_h - natural
+        spare = p.length - BEND - whistle_after(k) - t_h - natural
         if spare <= FAKE_OVER:
             return None
         a = at_of[carrier]
@@ -3600,7 +3602,8 @@ def complete_return(
     out of bounds or a touchdown. The coverage, each away at his `go` (the rest never tackle
     unless the record says so), runs down to the catch (COVER_PACE), then closes flat out
     (from his alignment, or where `starts` has him when he goes);
-    the run takes the record's length when they can make it, and with `slowest` no longer
+    the run takes its own length, bent to within BEND of the record's when they can make it,
+    and with `slowest` no longer
     than a run at that share of his pace (the rest is dead time) unless a tackler needs it."""
     hash_ = situation.hash
     end = next((b for b in p.beats if b.kind in ENDS), None)

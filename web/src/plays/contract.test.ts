@@ -22,7 +22,7 @@ const COMPLETED = JSON.parse(
 const tickOf = (seconds: number): number => SET + Math.round(seconds * 60);
 /** The longest anyone may stand idle while the ball is live, ticks. */
 const IDLE_MAX = 120;
-/** The longest a chaser who is not the tackler may stay within 2.5 yd of a running carrier, ticks. */
+/** The longest a chaser not in the record's tackle may stay within 2.5 yd of a running carrier, ticks. */
 const GLUED_MAX = 120;
 /** The longest two teammates may brush within 0.7 yd while the ball is live, ticks. */
 const CROWD_MAX = 15;
@@ -112,8 +112,8 @@ describe('calls the server completed', () => {
     );
     expect(idle.map(([id, ticks]) => `${id} idle ${(ticks / 60).toFixed(1)}s`)).toEqual([]);
 
-    // Nobody but a tackler (or the sacker) stays on a running carrier: whoever catches him would
-    // tackle him.
+    // Nobody stays on a running carrier and leaves him be: whoever catches him goes in (a miss,
+    // or joining the tackle) or is a tackler (or the sacker).
     const holder = s.ball.map((b) => b.holder).findLast((h) => h !== null);
     // From when he last took it (a center may snap it, then fall on a fumble).
     const from = holder
