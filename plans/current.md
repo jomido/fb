@@ -46,11 +46,21 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    caps each rule (`CEILING`): lower one as it falls, never raise it.
    The contract caps every rule but R9; out of bounds has a presser; the
    last resort has a spin and a stumble too (first log entry).
-   **Next:** the repair pass (Jon's third of three, not started): draw,
-   run the rules, turn each break into a story event, redraw just those
-   men, timed against the budget. Start with R4 where there is no open
-   field (scrambles, kick returns); the log has the breakdown. Then
-   trailing, the first tackler met early, `shade` and `bring`.
+   **Next (Jon, 2026-12-18: bigger pieces, not small fixes; see "The
+   order from here"):** stop holding the defense back, as one change: the
+   whole "Who on defense" group of 4a. Everyone chases to tackle;
+   contact comes from the first man who can be there; the record's
+   tackler only has to take part. Remove trailing (`open.ts` `trails`,
+   KEEP_OFF), the pursuers held back (`choreo.ts` `pursue`, `headOff`,
+   FALL_AWAY, CHASE_TRAIL, ON_THE_BALL), the record's tacklers timed to
+   arrive exactly (`chaseThenHit`, the shadow, the cast's timing), and
+   the server making him first (`complete.py` `held_up`, `meet`, `bring`,
+   `runs_down`, `freed`); change both sides together (Risks). Then look
+   again at the last resorts and the failures as stoppers: they should
+   become occasional stories, not rescues. Read 4a's entries first, and
+   measure the sweep before and after; the ceilings may fall a lot.
+   The repair pass proposed earlier is parked: after this and milestones
+   5 to 7, little should be left for it.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 76):
@@ -439,6 +449,22 @@ Choosing one:
 
 ## Milestones
 
+### The order from here (Jon, 2026-12-18)
+
+1. **Stop holding the defense back:** 4a's "Who on defense" group as one
+   change (Start here).
+2. **The other kinds of play onto the shared simulation:** milestones 6,
+   5 and 7, kick returns first (the worst: of 125, R3 72, R10 52, R11 42),
+   then scrambles and picks (every scramble out of bounds breaks R1), then
+   loose balls and chains. Milestone 9 deletes the old paths as each goes.
+3. **The biggest counts:** R9, speed changes are human (3,821 of 3,891
+   downs: men move by fixed-speed legs, so speed jumps at every leg's ends;
+   an acceleration model for every man), and R5, blockers have a man
+   (1,925: backs in protection with nobody, the line after the throw;
+   milestone 8's sacks and incompletions).
+
+4a's "Time" entries go with whichever of these they touch.
+
 Each ends with the sweep run before and after (counts in the log), the
 contract green, `vp run verify` green, the hand-written plays it touches
 keeping its rules, and Jon's look in the lab. Bump
@@ -658,6 +684,11 @@ sweep. A first guess is given with each entry; nothing here is decided.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-18: Jon set the order from here (Milestones, "The order from
+  here"): stop holding the defense back, then the other kinds of play
+  onto the shared simulation, then R9 and R5. The repair pass is parked.
+  No code changed.
 
 - 2026-12-18: milestone 4a, the method applied wider (Jon: do all three;
   ceilings, R1 and more of R4, a repair pass). (1) The contract caps
