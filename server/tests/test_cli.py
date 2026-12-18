@@ -118,3 +118,41 @@ def test_candidates_are_marked_whether_select_would_take_them(
         assert "plays in full" in out and "not selectable" not in out
     unchecked = runner.invoke(app, ["candidates", "--no-check"]).output
     assert GAME in unchecked and "selectable" not in unchecked and "in full" not in unchecked
+
+
+def test_downs_writes_a_games_downs_as_sent_and_never_into_the_repo(
+    db: Path, tmp_path: Path
+) -> None:
+    import json
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session, select
+
+    from fb.config import SERVER_DIR
+    from fb.db import make_engine
+    from fb.nfl import ingest
+    from fb.nfl.models import CatalogGame
+    from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
+
+    assert runner.invoke(app, ["migrate"]).exit_code == 0
+    engine = make_engine(f"sqlite:///{db}")
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        ingest.import_game(s, GAME, pbp_rows(), roster_rows(), datetime(2026, 1, 1, tzinfo=UTC))
+        ref = s.exec(select(CatalogGame.ref).where(CatalogGame.game_id == GAME)).one()
+    engine.dispose()
+    assert ref is not None
+
+    out = tmp_path / "downs.json"
+    result = runner.invoke(app, ["downs", ref, "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    doc = json.loads(out.read_text())
+    assert doc["game"]["ref"] == ref
+    seqs = [d["seq"] for d in doc["downs"]]
+    assert seqs == sorted(seqs) and len(seqs) > 20
+    assert any(d["down"] and len(d["down"]["players"]) >= 22 for d in doc["downs"])
+    assert GAME not in out.read_text()  # the real game id never leaves
+
+    inside = runner.invoke(app, ["downs", ref, "-o", str(SERVER_DIR / "downs.json")])
+    assert inside.exit_code != 0 and not (SERVER_DIR / "downs.json").exists()
+    assert runner.invoke(app, ["downs", "nope", "-o", str(out)]).exit_code != 0

@@ -183,13 +183,23 @@ def joined(s: LiveSession, now: float) -> SessionJoined:
 
 
 def down_of(s: LiveSession, m: SnapMoment, lead: float) -> DownOut:
+    """A down as a client draws it, `lead` seconds before its snap."""
+    return down_out(s.timeline, m, lead)
+
+
+def down_out(timeline: Timeline, m: SnapMoment, lead: float) -> DownOut:
     """A down as a client draws it: its `offense` is the down's, so on a kickoff (seen
     from the kicking side) the team the record's possession is not."""
-    play = s.timeline.plays[m.play]
+    play = timeline.plays[m.play]
     offense = play.possession
     if m.down is not None and m.down.concept == "kickoff" and offense is not None:
         offense = "away" if offense == "home" else "home"
     return DownOut(seq=play.seq, qtr=play.qtr, offense=offense, down=m.down, lead=lead, live=m.live)
+
+
+def downs_out(timeline: Timeline) -> list[DownOut]:
+    """Every down of a game as a client gets it at its snap, in order."""
+    return [down_out(timeline, m, 0.0) for m in timeline.moments if isinstance(m, SnapMoment)]
 
 
 def message(s: LiveSession, i: int) -> ServerMessage:

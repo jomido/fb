@@ -9,6 +9,7 @@ import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -19,7 +20,7 @@ from sqlmodel import Session, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, capture, criteria, ingest, reads, teams, tendencies, transform
+from fb.nfl import build, capture, criteria, ingest, reads, sessions, teams, tendencies, transform
 from fb.nfl.audit import Downs
 from fb.nfl.down import PartialDown
 from fb.nfl.franchises import FRANCHISES
@@ -475,6 +476,31 @@ def apply_teams() -> None:
         for game_id in session.exec(select(GameSource.game_id)).all():
             report_build(game_id, ingest.build_game(session, game_id, datetime.now(UTC)))
     typer.echo("Sessions already running keep the old names; new ones use these.")
+
+
+@app.command("downs")
+def dump_downs(
+    ref: str,
+    out: Annotated[Path, typer.Option("--out", "-o", help="a JSON file outside the repo")],
+) -> None:
+    """Write a built game's downs as the client gets them (refs only), for the
+    choreographer's sweeps and for finding a down: never into the repo."""
+    target = out.expanduser().resolve()
+    if target.is_relative_to(SERVER_DIR.parent):
+        raise typer.BadParameter("write it outside the repo", param_hint="--out")
+    with Session(database()) as session:
+        built = reads.current_build(session, ref)
+    if built is None:
+        raise typer.BadParameter(f"no current build of {ref} (fb selected; fb build --all)")
+    timeline = built[1]
+    downs = sessions.downs_out(timeline)
+    doc = {
+        "game": timeline.game.model_dump(mode="json"),
+        "downs": [d.model_dump(mode="json") for d in downs],
+    }
+    target.write_text(json.dumps(doc) + "\n")
+    told = sum(d.down is not None for d in downs)
+    typer.echo(f"{ref}: {len(downs)} downs, {told} the record can tell, to {target}")
 
 
 @app.command()

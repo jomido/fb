@@ -22,6 +22,8 @@ export type DownNow = { readonly out: DownOut; readonly age: number };
 
 export type LiveState = {
   readonly session: string | null;
+  /** The game's ref: with a down's id, its seed (plays/choreograph.ts). */
+  readonly game: string | null;
   readonly home: Team | null;
   readonly away: Team | null;
   readonly homeScore: number;
@@ -50,6 +52,7 @@ export const FEED_KEEP = 64;
 
 export const EMPTY: LiveState = {
   session: null,
+  game: null,
   home: null,
   away: null,
   homeScore: 0,
@@ -94,6 +97,7 @@ export const applyMessage = (state: LiveState, message: ServerMessage): LiveStat
       const base: LiveState = {
         ...EMPTY,
         session: session.id,
+        game: session.game.ref,
         home: session.game.home,
         away: session.game.away,
         speed: session.speed,

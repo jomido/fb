@@ -9,6 +9,8 @@
 import { Container } from 'pixi.js';
 import { type Keys, clearKeys } from '../core/keys';
 import { createRng } from '../core/rng';
+import { createDrawingOf } from '../live/drawing';
+import { choreograph } from '../plays/choreograph';
 import type { GameWorld } from '../ecs/events';
 import { type System, runSystems } from '../ecs/system';
 import { bounceSystem, confineSystem } from '../ecs/systems/bounds';
@@ -72,8 +74,7 @@ export const createPlayScene = ({
     lifetimeSystem(world),
     hudSystem(world, hud, width),
     liveNow,
-    // No choreographer yet (docs/choreographer.md): the field draws no downs.
-    fieldSystem(liveNow.state, () => null, field, keys, width, height),
+    fieldSystem(liveNow.state, createDrawingOf(choreograph), field, keys, width, height),
     render,
   ];
 

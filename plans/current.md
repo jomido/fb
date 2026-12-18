@@ -109,7 +109,7 @@ From earlier plans and still his (memory: story fits facts):
    (and `server/src/fb/nfl/down.py`'s docstring: the frame, the lanes,
    what `filled` means) and `web/src/plays/strip.ts`.
 2. Q1-Q5 are decided as recommended.
-3. Next: milestone 0 (under way).
+3. Milestone 0 is done (awaiting Jon's commit). Next: milestone 1.
 
 ## The shape
 
@@ -158,20 +158,41 @@ kind drawn so far, its docs brought up to date (`docs/choreographer.md`,
 the CLAUDE.md files, README), and Jon's look on the live field. Scrimmage
 plays first, kicks next, rare plays last.
 
-### 0. Fixtures and tools (no choreography)
+### 0. Fixtures and tools (no choreography) (done, 2026-12-18)
 
-- [ ] A fixture of real `Down`s on the web: `contract.json`'s 228
+- [x] A fixture of real `Down`s on the web: `contract.json`'s 228
       partials filled by `fill.py` with refs `p1..`, written to
       `web/src/plays/downs.json` by a gen task (`vp run gen:downs`); a
       server test fails when it is stale, as for `openapi.json`.
-- [ ] `choreograph` returning null for everything, the facts test over the
+- [x] `choreograph` returning null for everything, the facts test over the
       fixture (all unhandled), and the field's `drawingOf` wired to it.
-- [ ] `fb downs <ref>`: a built game's `Down`s as JSON (refs only, as the
+- [x] `fb downs <ref>`: a built game's `Down`s as JSON (refs only, as the
       wire sends them), to a file outside the repo. For breadth and for
       finding a down Jon saw.
-- [ ] A contact sheet: a script that draws one down's strip through
+- [x] A contact sheet: a script that draws one down's strip through
       `view.ts` to a PNG (every N ticks, side by side), so the session can
       look at its own work.
+
+As landed:
+
+- `contract.py` writes the fixture (`python -m fb.nfl.contract`), a down
+  per line (577 KB): each `{name, down}`, filled as season of its name
+  (else 2023 with 22 men, else 2010), league builds by group, refs kept
+  as `p1..`. `test_contract.py` checks it is current. The web reads it
+  through `plays/fixture.ts`.
+- `plays/facts.ts` checks so far: every named man has a track in his
+  unit, each unit's count, seven officials, the snap at `SET` (none after
+  a dead-ball foul), a timed down's length within `BEND` (1 s). It grows
+  with each kind.
+- `live/drawing.ts` choreographs a down once (keyed by game and seq);
+  `LiveState.game` holds the game's ref for the seed.
+- `fb downs REF -o FILE` writes `{game, downs}`, each down a `DownOut`
+  with `lead` 0 (`sessions.downs_out`), and refuses a path in the repo.
+- `node scripts/sheet.ts` (`--fixture NAME` or `--file F --seq N`) writes
+  a PNG through `view.ts` (`plays/sheet.ts` lays it out, `scripts/png.ts`
+  encodes, `scripts/resolve.ts` lets Node run the client's modules).
+  Checked by hand on a stand-in strip; it says so when a down is not
+  drawn yet.
 
 ### 1. The set, the snap, and the downs that end there
 
@@ -260,3 +281,6 @@ page).
 
 - 2026-12-18: plan written, with `second.md` and `third.md` behind it. No
   code changed.
+- 2026-12-18: Jon took Q1-Q5 as recommended. Milestone 0 landed: the
+  fixture, the facts test (0 of 228 drawn), the field wired, `fb downs`,
+  the contact sheet.
