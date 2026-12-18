@@ -1,306 +1,262 @@
-# Plan: the server sends the record, nothing invented
+# Plan: the choreographer (a `Down` to an action strip)
 
-Written 2026-12-18, at build VERSION 76. It follows
-`plans/retired/strips-that-make-sense.md`, retired the same day: it was not
-getting through its rules, and its sessions were taking longer and longer.
+Written 2026-12-18, at build VERSION 77. It follows
+`plans/retired/server-sends-the-record.md`. Two plans wait behind it, in
+Jon's order: `plans/second.md` (the rules) and `plans/third.md` (the lab's
+Downs page). When this one retires, `second.md` becomes `current.md`.
 Decisions here are Jon's; change them only with him.
 
 ## Goal
 
-The server sends each down as the record has it, and nothing more. Where an
-older source is missing something the newest one has, the server fills it to
-look like the newest data (a true fill). Everything else about how a down
-looks (where men line up, their jobs, their paths, who meets whom and when,
-feats and failures) is the choreographer's, on the client. The old
-choreographer and its rules go: they were built on a server that invented
-too much, and they are stale.
+Live games draw every down again. The client turns each `Down` the server
+sends (`web/src/plays/down.ts`: the record and its true fills, nothing
+more) into an action strip (`web/src/plays/strip.ts`), and the field plays
+it back through `plays/view.ts`. Everything about how a down looks is
+decided here: where men line up, their jobs, their paths, who meets whom
+and when, feats and failures. `docs/choreographer.md` says what it is at a
+high level; this plan builds it and turns that page into its real
+description.
 
-At the end of this plan nothing draws a down. That is expected: the new
-choreographer, its rules and the lab's Downs page come after, in plans of
-their own.
+Done means: every kind of down the record can tell draws, every fact of
+its `Down` is met (a test over real downs, below), and Jon has looked at
+each kind on the live field.
 
-## Decisions (Jon, 2026-12-18)
+## What we learned last time
 
-- **Only facts from the raw data, plus true fills.** A fact is a value a
-  source row holds. A **true fill** shapes bad or missing data from an older
-  source so that the down looks like one from the best source (for
-  instance, the 22 men on the field where participation is missing, or the
-  hash where FTN is missing). A **false fill** is anything the best source
-  does not have: alignments, jobs, routes beyond the target's, paths, beat
-  times beyond those the record has, contact, yards after contact, the
-  pile, feats, failures, likely events. No false fills on the server, ever.
-- **Names: `Down` and `PartialDown`.** `PartialDown` is a down as one
-  source row has it (today's `PartialCall`: gsis ids, never sent).
-  `Down` is the same shape filled to the newest data's shape, with people
-  as the game's refs (`p1..`): what the server sends and the client draws
-  from. `PlayCall` goes, and so does `PartialCall`. Same name on both
-  sides (`call.py` and its TS mirror). The live client's own `Down`
-  (`live/state.ts`) is renamed to make room.
-- **The choreographer is deleted**, not rewritten in place. A prose stub
-  (`docs/choreographer.md`) says what it will be, at a high level only:
-  it turns a `Down` into an action strip, on the client, deterministic and
-  seeded, every man playing his part as a player would, and every fact of
-  the `Down` met.
-- **The rules are deleted** (`rules.ts`, the contract test, the sweep). A
-  prose stub (`docs/rules.md`) says we will likely need rules to judge what
-  the choreographer draws, but we don't know them yet.
-- **The lab's Downs page breaks, and that is fine**: it is removed now and
-  rewired later. The other lab pages (logos, field, players) stay.
-- **Live games draw no downs meanwhile.** The clock, the score, the text
-  and the HUD go on; the field shows nothing for the down. (Check with Jon
-  at milestone 2 if he wants a stand-in, such as the ball on its spot.)
-- **The action strip stays** (`strip.ts`): it is the choreographer's
-  output and the field's input, and playing one back (`view.ts`,
-  `flag.ts`) is drawing, not choreography.
+The old choreographer (deleted 2026-12-18, last at commit 186780c, for
+reading only) stalled for reasons this plan is shaped against:
 
-## What the record has (the `Down`)
+- **Two models of one motion.** The server timed contact and arrivals,
+  the client simulated them, and every gap between the two was a broken
+  rule. Now the server sends only the record: the client alone decides
+  everything that moves.
+- **The same behaviour written four times** (scrimmage, kicks, loose
+  balls, chains, each with its own movement). Here there is **one
+  simulation** for all 22 from the first milestone, and every kind of play
+  is a set of jobs and appointments given to it.
+- **Forward, then repaired.** Lining up, running, then seeing who was
+  near broke something new with each fix. Here the outcome is cast first
+  (plan backward), then simulated forward once.
+- **Everyone's pace hung on the carrier's**, and spare time was spent by
+  slowing him. Here every man moves at his own natural pace, and spare
+  time is contact, held up and driven, then the pile.
+- **Per-call rule caps** made a change that was better overall land only
+  once every down was patched. This plan has one hard test, the facts;
+  how a strip looks is judged by Jon's eye now and by `second.md`'s rules
+  later, never by caps here.
+- **Sessions got long.** Each milestone below is small enough for one
+  session and ends with something Jon can see on the field.
 
-From `PartialCall` as `evidence.py` builds it today, the newest sources
-(play by play, participation, FTN) give:
+## Decisions (Jon's, carried over)
 
-- **The situation:** down, distance, yardline, hash, a two-point try.
-- **The look at the snap:** where the QB takes the snap, the offensive set,
-  both personnel groups, offensive linemen, men in the box, rushers,
-  blitzers, men in the backfield, coverage, man or zone, no huddle, motion.
-- **Who:** the 22 on the field, each with unit, position, height and weight.
-- **The play:** the concept (play action, RPO, screen, sneak, kneel...), a
-  dropback, a run's gap, the target's route, pressure, who hit the passer,
-  out of the pocket, a throwaway, a drop, a contested ball, a created
-  reception, a direct snap and to whom.
-- **Beats:** each kind with who (passer, target, carrier, tacklers, sackers,
-  interceptor, recoverer, kicker, the foul's man and name); spots as yards
-  downfield and a lane (left, middle, right); a kick's result, how a kick or
-  a fumble died; after the end, the fumbles and laterals in order.
-- **Times:** time to throw, and the down's live length.
-- **A live-ball foul that wiped the play.**
+From earlier plans and still his (memory: story fits facts):
 
-Milestone 1 checks this list against the sources and settles each line.
+- **The best story that fits the facts**, not a reconstruction. Outcome
+  first, plan backward, deterministic code only (no model reads anything
+  at run time).
+- **How strict.** Hard: the outcome (the end spot, possession, score, a
+  touchdown, a turnover), how (run or pass, complete, sack, scramble,
+  kick, out of bounds), what happened to the ball (fumbles, laterals,
+  recoveries, picks), who had it (passer, carrier, target, picker,
+  recoverer, kicker), and what the `Down` charts (the look, the concept,
+  the route, pressure, a drop...). Looser: who on defense (the record's
+  tackler takes part, not necessarily first or alone; sacker and picker
+  stay hard) and time (below).
+- **Spare time is contact, held up and driven, then the pile**; a run's
+  before the hole is patience behind the line. Never a slow or weaving
+  carrier.
+- **Failures are the opposite of feats**: no star. Only the one that
+  decided the down is called out, with a cold blue down arrow dropping
+  into place; the rest happen unlabelled. A feat gets its star and name
+  (`plays/feats.ts` draws both).
+- **Seeded and deterministic**: the same `Down` and seed make the same
+  strip for every watcher.
+- **The server owns the clock.** The strip never changes a score, a spot
+  or the game clock.
+- **New poses are drawn as they are needed**, under `docs/art/pixel-art.md`,
+  and Jon looks at each in the lab's players page.
+
+## Open questions (answered: Jon took all five as recommended, 2026-12-18)
+
+- **Q1. Time.** The server sends the down's `live` seconds (the record's
+  length, or the median for its kind and yards when the record did not
+  time it: `filled` names `length`) and lands the play's text and score at
+  that whistle. Recommended: the strip takes its natural length; a timed
+  down is bent to within 1 s of the record's, an untimed one is not bent;
+  and the live state holds the text and score until the strip's own
+  whistle when the strip runs past the server's (as it did before
+  2026-12-18, without the server's help).
+- **Q2. Seed.** Recommended: the game's ref and the down's `id` (its seq),
+  so two games' identical downs still differ.
+- **Q3. Where Jon looks before the lab returns** (`third.md`).
+  Recommended: the live field on a game he picks, plus a contact sheet
+  the session renders (milestone 0) so it can check its own work before
+  asking him. The alternative is to move a bare Downs page ahead into
+  this plan.
+- **Q4. Cost.** Strips are made at the snap, on the main thread, from a
+  message that arrives 45 ticks early. Recommended budget, as before: the
+  median under 30 ms and the worst under 100 ms in Node; past that, a Web
+  Worker, never cut behaviour.
+- **Q5. The calls the record lacks.** Before 2022 the `Down` has no
+  concept (a plain play) and only the target's route ever. Recommended:
+  the choreographer picks the rest of the play (the run scheme, the other
+  routes, the coverage's details) from the facts and the outcome, seeded,
+  never contradicting a charted call.
 
 ## Start here (next session)
 
-1. Read this file. The old plan is in `plans/retired/` for reference only:
-   don't carry its rules or milestones over.
-2. Milestones 1 and 2 are done and committed; Jon approved milestone 1's
-   table and all of Q1-Q7 as recommended. Milestone 3 landed green and
-   awaits Jon's look and commit; live games need `fb build --all`.
-3. Next: this plan is done once Jon commits milestone 3; retire it, and
-   Jon picks the next plan (see After this plan).
+1. Read this file, then `docs/choreographer.md`, `web/src/plays/down.ts`
+   (and `server/src/fb/nfl/down.py`'s docstring: the frame, the lanes,
+   what `filled` means) and `web/src/plays/strip.ts`.
+2. Q1-Q5 are decided as recommended.
+3. Next: milestone 0 (under way).
+
+## The shape
+
+- `web/src/plays/choreograph.ts`: `choreograph(down, seed) -> ActionStrip
+  | null`, pure. Null for a kind it does not draw yet: the field then
+  draws nothing for that down, as today. The null list shrinks milestone
+  by milestone and is empty at the end.
+- Inside, in this order, each its own module with pure helpers tested on
+  their own:
+  1. **Read** the `Down`: who has the ball at each beat, where (`lane` to
+     a `y` across the field, from the hash), and when; the outcome.
+  2. **Call**: the offense's play and the defense's scheme, the charted
+     ones as they are, the rest chosen to suit the outcome (Q5). Each man
+     gets a job from them.
+  3. **Line up**: personnel, positions, the look (formation, box,
+     backfield, men deep for the coverage, motion), on the hash.
+  4. **Cast backward**: each beat that needs a cause gets a man before
+     anyone moves (who forces him out, who makes the tackle, who blocks
+     whom), with appointments (be here by then).
+  5. **Simulate** all 22 forward tick by tick, one model: each man keeps
+     his appointment, else plays his part in an event, else does his job,
+     else goes to the ball, else keeps his space. Human acceleration,
+     turning and top speed by build and position; the ball's man meets
+     every beat.
+  6. **Officials** (seven) in their spots, following the play and
+     signalling.
+  7. **Bake** into the strip: poses on every tick, the ball, flags, feats,
+     failures, events.
+- `ecs/systems/field.ts` already takes `drawingOf`; the scene gives one
+  that calls the choreographer for the live state's down (from milestone
+  1).
+
+## The facts test
+
+The one hard test, from milestone 0: `choreograph` over every real down in
+the fixture, and for each one drawn, every hard fact met, with a short
+tolerance where the record is soft (a spot to the yard, a lane as a third
+of the field, a beat's time to a few ticks). It lists what it does not
+draw yet without failing. Its list of facts grows with each kind of play
+and is written in its own docstring.
 
 ## Milestones
 
-Each lands green (`vp run verify`), with its docs (the CLAUDE.md files,
-README, docstrings) brought up to date in the same change, and Jon's look.
+Each lands green (`vp run verify`), with the facts test passing for every
+kind drawn so far, its docs brought up to date (`docs/choreographer.md`,
+the CLAUDE.md files, README), and Jon's look on the live field. Scrimmage
+plays first, kicks next, rare plays last.
 
-### 1. Inventory the record (no code)
+### 0. Fixtures and tools (no choreography)
 
-For each field of the `Down`: the sources and seasons that have it, the
-seasons that don't, and how each gap is filled today. Sort every piece of
-filling now in `complete.py`, `calls.py`, `formations.py`, `tendencies.py`,
-`plan.py` and `evidence.py` into true fills (kept, moved beside the record)
-and false fills (deleted). Known true fills to confirm: the hash chained
-before FTN (`plan.py`), the down's length where it is not timed (the clock
-needs one), the 22 men where participation is missing, coverage and
-personnel where uncharted. Write the result into this plan as a table; Jon
-reviews it before milestone 3.
+- [ ] A fixture of real `Down`s on the web: `contract.json`'s 228
+      partials filled by `fill.py` with refs `p1..`, written to
+      `web/src/plays/downs.json` by a gen task (`vp run gen:downs`); a
+      server test fails when it is stale, as for `openapi.json`.
+- [ ] `choreograph` returning null for everything, the facts test over the
+      fixture (all unhandled), and the field's `drawingOf` wired to it.
+- [ ] `fb downs <ref>`: a built game's `Down`s as JSON (refs only, as the
+      wire sends them), to a file outside the repo. For breadth and for
+      finding a down Jon saw.
+- [ ] A contact sheet: a script that draws one down's strip through
+      `view.ts` to a PNG (every N ticks, side by side), so the session can
+      look at its own work.
 
-**Result (2026-12-18); the table approved by Jon the same day.** Measured by running
-`evidence.partial` over every down of 2005, 2008, 2012, 2016 and 2018-2025
-(a scratch script, not kept). Which source holds what:
+### 1. The set, the snap, and the downs that end there
 
-- **Play by play, every season:** the situation, the QB under center or in
-  shotgun, no huddle, the beats and who is in them, spots as yards, lanes
-  (about 90% of ends: none on sacks or scrambles), a run's gap (about 72%
-  of runs: none up the middle), kick results. `air_yards` (a throw's depth)
-  starts in 2006.
-- **Participation, 2016 on:** the 22 men (85% of downs in 2016, 93-95% in
-  2018-19, 99.6% from 2020), personnel, box, rushers (dropbacks only), time
-  to throw (99.5% of throws), pressure (89% of dropbacks, 100% from 2023),
-  the target's route (86% of dropbacks). The set is 2016-22 only. Coverage
-  and man or zone start in 2018, on 89% of dropbacks and never on runs.
-- **FTN, 2022 on:** the hash (98% of scrimmage downs, never on kicks), the
-  concept, motion, blitzers, backfield, out of pocket, throwaway, drop,
-  contested, created.
-- **A timed length** (`end_clock_time`): 2022 on, 80-90% of downs (71% of
-  kicks); 0% before 2022 (2019 has 0.4%). Wiped plays never have one.
-- **The roster:** position, height and weight for every man named; before
-  2016 a down names only 1 to 6 men.
+- [ ] Line up all 22 and the officials from the look and the personnel,
+      on the hash; the set (`SET` ticks), the snap.
+- [ ] The simulation's first form: men move, turn and stride (with
+      `players/motion.ts`), start and stop like people.
+- [ ] Draw: kneels, spikes, and fouls before the snap (the flag, the
+      officials, the walk-off is the server's).
+- [ ] Jon looks at lineups across eras and personnel (including a jumbo
+      set and a dime defense) on the live field.
 
-| Field | Missing where | Filled today by | Verdict |
-| --- | --- | --- | --- |
-| down, distance | a try, in every source | `complete`: `or 1`, `or 10` | false: empty on a try |
-| yardline | never (100%) | `or 25`, kicks `or 85` / `or 35` | drop the defaults |
-| hash, scrimmage | before 2022 | `plan.py` chain; after a break, a random hash; a try 0 | **true** |
-| hash, kicks | every source | as above | ask Jon (Q1) |
-| look.formation (QB) | almost never | team's habit (`o_pick`) | **true** |
-| look.set | 2023 on (newest lacks it) | team's habit (`o_pick("set")`) | false; the fact itself, ask (Q2) |
-| look.offense_personnel, linemen | before 2016 | team, league, `era.json` | **true**, made to add up to 11 |
-| look.defense_personnel | before 2016 | as above, else 4-2-5 | **true** |
-| look.rushers | before 2016 (dropbacks) | team's habit, clamped to the shell | **true** (the count; who rushes is false) |
-| look.coverage, man | before 2018; runs and 11% of dropbacks in every source | habit weighted by outcome (`calls.choose`), else cover 3 | **true** on dropbacks before 2018; false on runs and uncharted dropbacks |
-| look.box | before 2016 | not filled | missing true fill (Q3) |
-| look.blitzers, backfield, motion | before 2022 | not filled | missing true fill (Q3) |
-| look.no_huddle | never | | fact |
-| the 22 men | before 2016 (most of 2016-19 too) | anonymous slots from personnel, inside `align` | **true** in purpose; must be written anew (Q5) |
-| player pos, height, weight | men not named | `skin_of`, `build_of` by slot | with the 22 (Q5) |
-| concept (play action, RPO...) | before 2022 | not filled (stays a dropback) | missing true fill (Q3) |
-| dropback | wiped and pre-snap downs | `pass_rate` | false |
-| gap | up the middle (no gap there) | a constant | false: nothing is missing |
-| route (target's) | before 2016; sacks, scrambles | the target's path, invented | missing true fill (Q3); the path is false |
-| pressure | before 2016 | an invented `Pressure` beat | missing true fill (Q3) |
-| out of pocket, throwaway, drop, contested, created | before 2022 | not filled | ask (Q3) |
-| qb_hit, beats' kinds and who | never | | fact |
-| a throw's depth and lane | before 2006 | team's `off.pass` habit, a depth range | **true** |
-| lanes on other beats | sacks, scrambles, every source | `lane_side` | false |
-| throw time | before 2016; non-throws | windows by depth; under 0.5 s thrown out | **true** before 2016 and for bad data; false elsewhere |
-| punt distance | when missing | `PUNT_DISTANCE` | **true** |
-| kickoff landing | when missing | `to_goal - U(0, 5)` | **true** (out of bounds: the record keeps the 40, not where; false) |
-| a wiped kick's result | every source | `_flagged_kick`: good unless wide is named | false (in `evidence.py`) |
-| length | before 2022; 10-20% after; wiped plays | `complete.length` over the drawn down, else `DEFAULT_PLAY` | **true**, but needs its own model (Q6) |
-| chain: the last spot | | the next down's spot (`_next_x`) | **true** (a fact from another row) |
-| chain: middle spots | every source | `_chain`: kick 40, pick 10, sack at most -6, return lead 4+ | false, but a missing kick distance is true (like the punt's) |
-| wiped, snapped, two_point, fouls | never | | fact |
+### 2. Runs
 
-What tendencies feed: the true fills read `off.personnel`, `off.linemen`,
-`off.formation`, `off.pass`, `def.personnel`, `def.coverage` and
-`def.rushers`. Only false fills read `off.set` and `pass_rate`. Nothing
-reads `off.concept`, `off.motion`, `off.tempo`, `off.run`, `def.box`,
-`def.blitz`, `def.dbs` or `def.man`; some of these could feed Q3's fills.
+- [ ] The run game: a scheme from the gap and the lane (zone, power,
+      draw, sneak), blocks that hold with a man each, the back's patience,
+      the carrier at his natural pace to the record's spot.
+- [ ] Defenders to the ball, by the angle that meets him; the record's
+      tackler in the tackle; contact, held up and driven, the pile.
+- [ ] Draw: runs that end in a tackle in the field of play.
 
-Everything else is false and goes in milestone 3: all of `formations.py`.
-From `calls.py`: shells, patterns, `route_of`, `shape`, `target_path`, runs,
-choosing rushers, `likely`. From `complete.py`: alignment, jobs, paths,
-timing, contact, the pile, feats, failures, special teams choreography,
-`title`.
+### 3. Passes
 
-Found on the way (not this plan's, for Jon): `evidence._chain` raises
-`IndexError` at `seq[0]` on one down each in 2012, 2020 and 2021. Pre-2016
-roster files use codes `franchise_of` does not know (CLV, BLT): the audit's
-`unsaved_roster` raises on them, and old games may lose those teams' roster
-facts.
+- [ ] The coverage from the look (man or zone, men deep, blitzers,
+      rushers), routes that work together (the target's from the record),
+      the pocket and the rush, pressure where charted.
+- [ ] The throw at its time to its spot; a catch, an incompletion (a drop,
+      a throwaway, a contested ball as charted), an interception; the run
+      after the catch on the same simulation.
+- [ ] Sacks and scrambles.
+- [ ] Draw: every pass down that ends in a tackle or an incompletion.
 
-Questions for Jon (recommendations first; Jon approved all seven as written, 2026-12-18):
+### 4. The ends of downs
 
-- **Q1, a kick's hash.** No source charts one. Recommend: the middle, except
-  a punt or field goal snapped after a chained hash, which keeps the chain's.
-- **Q2, the set (2016-22).** The newest source has none. Recommend: drop it
-  (it only fed alignment).
-- **Q3, fields the newest source has and older ones lack** (the box,
-  blitzers, backfield, motion, concept, route, pressure, the FTN flags).
-  Recommend: fill the look at the snap from tendencies (box, blitzers,
-  motion, concept, pressure; route is not measured, so leave it empty), but
-  never what happened after it (out of pocket, throwaway, drop, contested,
-  created): filling those invents events. The `Down` then says which fields
-  are filled.
-- **Q4, coverage.** Today's fill picks the coverage that best explains the
-  outcome (`calls.outcome`). Recommend: the team's plain habit, because
-  explaining the outcome is the choreographer's job.
-- **Q5, the 22 before 2016.** Recommend: the named men, plus anonymous men
-  making up each side's personnel, each with a unit, a position and that
-  position's median height and weight, and no person.
-- **Q6, the length.** Recommend: the median timed length (2022 on) by the
-  down's kind and its yards, as a table beside `era.json`, replacing
-  `complete.length` and `DEFAULT_PLAY`.
-- **Q7, randomness.** Recommend: every fill seeded by game and play, as now
-  (the random hash after a break becomes seeded, or the middle).
+- [ ] Out of bounds (someone forces him there), touchdowns, safeties, the
+      celebration, the officials' signals.
+- [ ] Draw: runs, passes and scrambles that end this way; picks and their
+      returns.
 
-### 2. Delete the choreographer and the rules (web) (done, 2026-12-18)
+### 5. Kicks
 
-- Delete `choreo.ts`, `open.ts`, `chain.ts`, `crowd.ts`, `feats.ts`,
-  `line.ts`, `formations.ts`, `examples.ts`, `aftermath.ts`,
-  `celebrate.ts`, `rules.ts`, `contract.test.ts`, `completed.json`,
-  `scripts/sweep.ts`, and their tests. Keep `strip.ts`, `view.ts`,
-  `flag.ts` (and whatever they need of `call.ts` until milestone 3).
-- The field (`ecs/systems/field.ts`) stops drawing downs; the lab's Downs
-  page (`lab/downs.ts`) goes; poses (`players/poses.ts`) stay.
-- Server: `contract.py` and the `gen:plays` tasks go. `contract.json` (real
-  partials, one of each shape) stays as a test fixture for milestone 3.
-- Write `docs/choreographer.md` and `docs/rules.md` (the stubs above), each
-  with a one-line pointer in `web/CLAUDE.md`.
+- [ ] Field goals and tries, blocked kicks.
+- [ ] Punts and kickoffs: coverage lanes, the return, fair catches,
+      touchbacks, downed and out-of-bounds kicks, onside kicks.
 
-As landed, where it differs from the above:
+### 6. Loose balls, laterals and chains, and wiped plays
 
-- `feats.ts` stays: it is drawing (the star, wind lines, the down arrow),
-  which `view.ts` places, like `flag.ts`. Its tests keep only the drawing.
-- `view.ts` takes a strip and a `Spot` (yardline, hash), not a call.
-  `view.test.ts` draws a small hand-made strip; the camera tests over the
-  examples (no swing on every one, a kick's camera) went with them.
-- `SET` moved from `choreo.ts` to `strip.ts`.
-- The field system takes `drawingOf` (the live state to a strip, or none);
-  the scene passes one that gives none (Jon: show nothing meanwhile).
-- `contract.py` is cut to `partials()`, the fixture's loader (`lab_api.py`
-  and its test use it); its rendering and `test_contract.py` are gone.
-- Left for milestone 3, with `lab_api.py`: `sample.py`, `fb sample` and
-  `test_sample.py` (the sweep's server half), and the lab's unused
-  compositing helpers (`createCamera`, `createScreen`, `createGlow` in
-  `lab/compose.ts`: keep them if the Downs page comes back).
-- Seen on the way: a down turned to go left sits 6 px off its mirror at 8
-  px per yard when the camera is clamped near a sideline (the field's top
-  and bottom margins differ). Not fixed; the old examples never went there.
+- [ ] Fumbles and recoveries, laterals, a chain of them (the `chain`
+      beats), muffs; a play wiped by a live-ball foul (a plain play with
+      the flag at the foul).
 
-### 3. `Down` and `PartialDown` (server, then the wire) (done, 2026-12-18)
+### 7. Feats and failures
 
-Landed differently from the list below:
+- [ ] Where the simulation brings a man to the carrier before the cast
+      allows, an event stops him (a block first; then a feat or failure),
+      chosen as it is about to happen. The old plan's catalogue is a
+      source of ideas (`plans/retired/strips-that-make-sense.md`), not a
+      list to build.
+- [ ] Feats the record names (a sack, a pick, a breakup) get their star.
 
-- `call.py` became `down.py` and `call.ts` became `plays/down.ts`, named
-  for what they hold. `Down` subclasses `PartialDown` and adds `filled`
-  (each true fill by name); `test_architecture.py` now counts a subclass of
-  a data shape as data.
-- The fills are `fill.py` (one down) and `downs.py` (a game in order, the
-  hash chained); `plan.py`, `complete.py`, `calls.py`, `formations.py`,
-  `sample.py`, `lab_api.py`, `fb sample`, the lab routes and `FB_DEV` are
-  gone. The set left `Look`, `tendencies.py` and `era.json`; `def.blitzers`
-  and `def.pressure` joined them.
-- Lengths are `lengths.py` and `lengths.json` (`fb lengths`, 2022-2025,
-  35 kind-and-yards cells of 20 downs or more), replacing `DEFAULT_PLAY`.
-- The hash chain was measured against FTN 2023 before it was kept: a
-  lane left or right goes to that hash, anything else stays (83.5% right;
-  a middle tackle stays 55% of the time, moves to the middle 24%).
-- Personnel is shaped only past 11 men (ends, then backs, then linemen
-  shed; an unreadable defense is 4-2-5), so a real 3-2-5 or four-linemen
-  look stays as the record has it.
-- A kick's result the record cannot tell is None, not good.
-- Left as they are, false fills still: `evidence._chain`'s soft middle
-  spots (a kick at 40, a pick at 10, a sack at -6 or less, a return lead
-  of 4); an interception's end x before 2006 stays None.
-- Found, not this plan's: `evidence._chain` raises IndexError on one down
-  each in 2012, 2020 and 2021; pre-2016 roster codes (CLV, BLT) are
-  unknown to `franchise_of`.
+### 8. Breadth and cost
 
-
-- Rename `PartialCall` to `PartialDown` (and its parts) in `call.py`.
-- Define `Down`: the record's shape filled to the newest data's, people as
-  refs. The true fills from milestone 1 make it; nothing else.
-- Delete the false fills: most of `complete.py` (its stale `choreo.ts`
-  comments with it), the coverage shapes and
-  patterns of `calls.py`, `formations.py`, and whatever of `tendencies.py`
-  and `era.json` only they used.
-- The snap moment sends a `Down` (`wire.py`, `timeline.py`, `build.py`);
-  the clock takes the record's length or its true fill. Bump
-  `build.VERSION`; `vp run gen:api`; the TS mirror replaces `call.ts`.
-- The dev-only lab endpoints (`lab_api.py`, `/api/lab/*`) go, or serve
-  `Down`s if Jon wants them kept for the new lab; `sample.py`, `fb sample`
-  and `test_sample.py` go with them unless kept the same way.
-- Tests: every `contract.json` partial makes a valid `Down`; no `Down` holds
-  a field the best source lacks; `test_live.py`'s leak checks still pass.
-- Tell Jon live games need `fb build --all`.
+- [ ] A script draws a whole season of downs from `fb downs` dumps: how
+      many drawn, facts met, kinds still null, and the draw times against
+      Q4's budget.
+- [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
+      it is.
 
 ## After this plan
 
-In plans of their own, in an order Jon sets: the new choreographer (a
-`Down` to an action strip), the rules we find we need, and the lab's Downs
-page rewired to it.
+`plans/second.md` (the rules), then `plans/third.md` (the lab's Downs
+page).
+
+## Working notes
+
+- Git needs the passphrase in Jon's global CLAUDE.md. Suggest commit
+  messages as one lead line and short bullets.
+- Never use ports 8000 or 5173; a second stack goes on others with
+  `FB_API_PORT` and a scratch database.
+- No real names; `fb downs` dumps never go into the repo.
+- Code, comments and tests never mention this plan or its milestones.
+- After a compaction or two, bring Start here up to date and suggest a new
+  session.
 
 ## Progress log
 
-- 2026-12-18: plan written; the old one retired. No code changed.
-- 2026-12-18: milestone 1 inventory measured (2005-2025, ten seasons) and
-  written, with Q1-Q7 for Jon. The old plan's work was already committed
-  (186780c). No code changed.
-- 2026-12-18: milestone 2 landed (green: web 430 tests, server 414). The
-  choreographer, rules, contract test, sweep and Downs page are deleted;
-  `docs/choreographer.md` and `docs/rules.md` written; the live field draws
-  no downs. Differences from the plan listed under milestone 2.
-- 2026-12-18: milestone 2 committed; Jon approved milestone 1's table.
-- 2026-12-18: milestone 3 landed (green: web 428 tests, server 232). The
-  snap sends a `Down`: the record and its true fills, people as refs.
-  `build.VERSION` 77. Differences from the plan listed under milestone 3.
+- 2026-12-18: plan written, with `second.md` and `third.md` behind it. No
+  code changed.
