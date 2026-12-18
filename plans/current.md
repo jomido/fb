@@ -117,7 +117,8 @@ From earlier plans and still his (memory: story fits facts):
    bounds and touchdowns, quarterback runs, returns); Jon looks at them on
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
-   213 of 228 drawn). Next: milestone 7, feats and failures.
+   213 of 228 drawn) and milestone 7 (feats and failures). Next:
+   milestone 8, breadth and cost.
 
 ## The shape
 
@@ -423,12 +424,41 @@ As landed:
 
 ### 7. Feats and failures
 
-- [ ] Where the simulation brings a man to the carrier before the cast
+- [x] Where the simulation brings a man to the carrier before the cast
       allows, an event stops him (a block first; then a feat or failure),
       chosen as it is about to happen. The old plan's catalogue is a
       source of ideas (`plans/retired/strips-that-make-sense.md`), not a
       list to build.
-- [ ] Feats the record names (a sack, a pick, a breakup) get their star.
+- [x] Feats the record names (a sack, a pick, a breakup) get their star.
+
+As landed:
+
+- Measured first: in 82 of 213 drawn downs a man of the other side ran
+  through the carrier before he was met (the simulation has no bodies
+  colliding). `encounter.ts` wraps the plan's minds for each simulation
+  (`loose.ts` plans its stretches through it too, so they agree): a foe
+  the carry's `tacklers` do not name, about to be on the carrier (within
+  2.2 yd, or 0.4 s at the rate they close, from 6 yd) before he is met,
+  gets an encounter: a block by a mate within 2.5 yd; else, weighted,
+  a missed dive, a bad angle (across behind him), a slip, or the
+  carrier's juke, stiff arm, broken tackle or hurdle (where the carry
+  goes on: 5 yd or 1 s more, or it scores or goes out; at most two a
+  carry). What happens at him waits till the foe is within 1.4 yd. Men
+  the record names, men stopped once and men busy at an act keep 2 yd
+  off; the carrier bends round any unsent foe on his line, keeping his
+  pace along it. A failure on a carry that scores is called out.
+- `Carry` names its `tacklers`; `Plan.carries` lists a loose down's;
+  `Plan.feats` carries the record's: the sack (its man, at the hit), the
+  pick, the breakup (an incompletion's named defender). A base's feat is
+  cut at its break.
+- Facts added: a sack's and a pick's named man has his star; at most one
+  failure called out, and only on a down that scores.
+- Left: 28 of 213 downs still have an unsent foe within 0.6 yd of a
+  moving carrier somewhere, mostly at the end of runs out of bounds,
+  goal-line piles, and loose chains. The QB hit (the record's `qb_hit`)
+  gets no star yet: nobody is drawn hitting him. Spin, pancake and lead
+  block are not chosen. 213 of 228 drawn; cost median 4.8 ms, worst
+  70 ms.
 
 ### 8. Breadth and cost
 
@@ -479,3 +509,7 @@ page).
 - 2026-12-18: milestone 6 landed: loose balls, laterals, chains and wiped
   plays (213 of 228 drawn); a loose down planned a stretch at a time from
   where everyone is; kickoffs timed from the kick.
+- 2026-12-18: milestone 7 landed: encounters stop foes who reach a
+  carrier too soon (a block, a failure, or his feat with its star; a
+  scoring carry's failure called out); the record's sacks, picks and
+  breakups starred. 213 of 228 drawn.

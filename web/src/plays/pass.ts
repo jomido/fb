@@ -18,6 +18,7 @@
 
 import { FLIGHTS, type FlightKind, flightAt, flightTicks } from '../players/ball';
 import { facingOf } from '../players/motion';
+import { featLabel } from './feats';
 import { HALF_WIDTH, add, clamp, dist, laneRange, lerp } from './geometry';
 import { nearer } from './lineup';
 import type { Player } from './men';
@@ -32,7 +33,7 @@ import {
   sharp,
 } from './script';
 import type { Body, Intent } from './sim';
-import { HZ, type Point, SET, type StripEvent } from './strip';
+import { type FeatSpan, HZ, type Point, SET, type StripEvent } from './strip';
 import {
   DOWN_TO_WHISTLE,
   type Finish,
@@ -642,6 +643,15 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   if (kind === 'sack' && carry) events.push({ tick: carry.meet, kind: 'sack', text: 'sack' });
   if (kind === 'scramble') events.push({ tick: escape, kind: 'scramble', text: 'scramble' });
   if (carry) events.push(...endEvent(carry));
+  // The feats the record names: the sack, the pick, a breakup.
+  const feats: FeatSpan[] = [];
+  const feat = (kind: FeatSpan['kind'], by: Player | undefined, from: number, to: number) => {
+    if (by) feats.push({ kind, label: featLabel(kind, false), by: by.id, from, to });
+  };
+  if (kind === 'sack' && carry) feat('sack', tacklers[0], carry.meet, carry.downTick);
+  if (kind === 'pass' && picked) feat('pick', catcher ?? undefined, arrival - CATCH_REACH, arrival);
+  const breaker = atBall.find((m) => m !== catcher && incomplete?.who.includes(m.id));
+  if (kind === 'pass' && breaker) feat('breakup', breaker, arrival - 8, arrival);
   return {
     snap,
     whistle,
@@ -676,12 +686,18 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     dead: carry ? carry.end : [0, 0],
     carry:
       carry && carrier
-        ? { holder: carrier.id, from: carrier === qb ? snap + TAKE : arrival, finish: carry }
+        ? {
+            holder: carrier.id,
+            from: carrier === qb ? snap + TAKE : arrival,
+            finish: carry,
+            tacklers: tacklers.map((m) => m.id),
+          }
         : undefined,
     signal: carry
       ? endSignal(carry)
       : { state: 'incomplete', from: whistle + 10, to: whistle + 70 },
     events,
+    feats,
   };
 };
 

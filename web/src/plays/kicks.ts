@@ -689,7 +689,10 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
     minds,
     ball: ballAt,
     dead: carry ? carry.end : restAt,
-    carry: carry && returner ? { holder: returner.id, from: lands, finish: carry } : undefined,
+    carry:
+      carry && returner
+        ? { holder: returner.id, from: lands, finish: carry, tacklers: tacklers.map((m) => m.id) }
+        : undefined,
     signal,
     events,
   };

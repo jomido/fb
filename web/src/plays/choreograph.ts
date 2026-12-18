@@ -30,10 +30,20 @@ import { type KickKind, castKick, kickOf, planKick } from './kicks';
 import { type Loose, castLoose, looseOf, planLoose } from './loose';
 import { type Dropback, castDropback, dropbackOf, planDropback } from './pass';
 import { castRun, planRun } from './run';
-import { type Plan, type Setting, type Where, stance } from './script';
+import { type Plan, type Setting, type Where, carriesOf, stance } from './script';
+import { guard, marksOf } from './encounter';
 import { type Agent, type Body, type Intent, simulate } from './sim';
 import { planSnapped } from './snapped';
-import { type ActionStrip, type FlagThrow, HZ, type Point, SET, type StripEvent } from './strip';
+import {
+  type ActionStrip,
+  type FailureSpan,
+  type FeatSpan,
+  type FlagThrow,
+  HZ,
+  type Point,
+  SET,
+  type StripEvent,
+} from './strip';
 import { DOWN_TO_WHISTLE } from './tackle';
 
 /** A down's seed: its game's ref and its id, so the same down in two games differs. */
@@ -85,7 +95,17 @@ const settingOf = (down: Down, seed: number): Setting => {
   const spots = new Map(lineup(down, men).map((s) => [s.id, s]));
   const qb = men.find((m) => ['underCenter', 'shotgun'].includes(spots.get(m.id)!.stance));
   const center = men.find((m) => spots.get(m.id)!.stance === 'snap') ?? men[0]!;
-  return { down, men, spots, rng, qb, center, hash: down.hash ?? 0, yardline: down.yardline ?? 50 };
+  return {
+    down,
+    men,
+    spots,
+    rng,
+    seed,
+    qb,
+    center,
+    hash: down.hash ?? 0,
+    yardline: down.yardline ?? 50,
+  };
 };
 
 const strip = (
@@ -96,8 +116,13 @@ const strip = (
   ball: (t: number, where: Where) => ActionStrip['ball'][number],
   flags: (where: (id: string, t: number) => Point) => FlagThrow[],
   events: StripEvent[],
+  marks: () => { feats: readonly FeatSpan[]; failures: readonly FailureSpan[] } = () => ({
+    feats: [],
+    failures: [],
+  }),
 ): ActionStrip => {
   const tracks = simulate(agents, ticks);
+  const { feats, failures } = marks();
   const byId = new Map(tracks.map((tr) => [tr.actor.id, tr.poses]));
   const at = (id: string, t: number): Point => {
     const p = byId.get(id)?.[Math.max(0, Math.min(ticks - 1, t))];
@@ -112,8 +137,8 @@ const strip = (
       ball(t, (id) => (byId.has(id) ? at(id, t) : undefined)),
     ),
     flags: flags(at),
-    feats: [],
-    failures: [],
+    feats,
+    failures,
     events,
   };
 };
@@ -286,9 +311,10 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
     const b = plan.ball(t, (id) => all.get(id)?.at);
     return [b.x, b.y];
   };
+  const guarded = guard(s, plan);
   const agents: Agent[] = men.map((m) => {
     const spot = spots.get(m.id)!;
-    const mind = plan.minds.get(m.id);
+    const mind = guarded.minds.get(m.id);
     const ahead = m.team === 'offense' ? 1 : -1;
     const ease = rng.int(20, 60);
     const drift: Point = [-ahead * rng.range(1, 3), rng.range(-1, 1)];
@@ -360,5 +386,9 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
         };
       }),
     events,
+    () => {
+      const made = marksOf(guarded.happened(), carriesOf(plan));
+      return { feats: [...(plan.feats ?? []), ...made.feats], failures: made.failures };
+    },
   );
 };

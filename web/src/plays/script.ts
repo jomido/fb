@@ -11,13 +11,15 @@ import type { Player } from './men';
 import type { Signal } from './crew';
 import type { Body, Intent } from './sim';
 import type { Finish } from './tackle';
-import type { BallPose, Point, StripEvent } from './strip';
+import type { BallPose, FeatSpan, Point, StripEvent } from './strip';
 
 export type Setting = {
   readonly down: Down;
   readonly men: readonly Player[];
   readonly spots: ReadonlyMap<string, Spot>;
   readonly rng: Rng;
+  /** The down's seed: for choices that must not hang on the order of others. */
+  readonly seed: number;
   /** The man under center or in the shotgun, if any. */
   readonly qb: Player | undefined;
   readonly center: Player;
@@ -42,11 +44,25 @@ export type Plan = {
   readonly dead: Point;
   readonly signal?: Signal;
   readonly events?: readonly StripEvent[];
+  /** The feats the record names (a sack, a pick, a breakup), each with its star. */
+  readonly feats?: readonly FeatSpan[];
   /** The last carry: who has the ball, from when, and how he is stopped. */
   readonly carry?: Carry;
+  /** Every carry, in order, when there is more than the last (a loose down's). */
+  readonly carries?: readonly Carry[];
 };
 
-export type Carry = { readonly holder: string; readonly from: number; readonly finish: Finish };
+export type Carry = {
+  readonly holder: string;
+  readonly from: number;
+  readonly finish: Finish;
+  /** The men sent at him: the rest of the other side keep off him till he is met. */
+  readonly tacklers: readonly string[];
+};
+
+/** A plan's carries, in order. */
+export const carriesOf = (plan: Plan): readonly Carry[] =>
+  plan.carries ?? (plan.carry ? [plan.carry] : []);
 
 /** A man's stance at the set, held still (the center's on its first frame). */
 export const stance = (spot: Spot): Intent => ({

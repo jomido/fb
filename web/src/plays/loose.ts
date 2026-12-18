@@ -26,9 +26,17 @@ import { type FlightKind, flightAt, flightTicks } from '../players/ball';
 import { facingOf } from '../players/motion';
 import type { Beat, Down } from './down';
 import { HALF_WIDTH, add, clamp, dist, lerp, middle, scale, sideline, sub } from './geometry';
+import { guard } from './encounter';
 import { nearer } from './lineup';
 import { type Player, speedOf } from './men';
-import type { Carry, KindMind, Plan, Setting, Where } from './script';
+import {
+  type Carry,
+  type KindMind,
+  type Plan,
+  type Setting,
+  type Where,
+  carriesOf,
+} from './script';
 import { type Agent, type Body, simulate } from './sim';
 import { type BallPose, HZ, type Point, SET, type StripEvent, type Track } from './strip';
 import {
@@ -213,9 +221,10 @@ const tracksOf = (s: Setting, plan: Plan, ticks: number): Track[] => {
     const b = plan.ball(t, (id) => all.get(id)?.at);
     return [b.x, b.y];
   };
+  const { minds } = guard(s, plan);
   const agents: Agent[] = s.men.map((m) => {
     const spot = s.spots.get(m.id)!;
-    const mind = plan.minds.get(m.id);
+    const mind = minds.get(m.id);
     return {
       actor: m,
       start: spot.at,
@@ -261,6 +270,13 @@ const join = (prev: Plan, next: Plan, from: number, keep: ReadonlySet<string>): 
     minds,
     ball: (t, where) => (t < from ? prev.ball(t, where) : next.ball(t, where)),
     events: [...(prev.events ?? []).filter((e) => e.tick < from), ...(next.events ?? [])],
+    feats: [
+      ...(prev.feats ?? [])
+        .filter((f) => f.from < from)
+        .map((f) => ({ ...f, to: Math.min(f.to, from) })),
+      ...(next.feats ?? []),
+    ],
+    carries: [...carriesOf(prev).filter((c) => c.from < from), ...carriesOf(next)],
   };
 };
 
@@ -681,7 +697,12 @@ const heldStretch = (s: Setting, at: Next, bodies: Map<string, Body>): Stretch |
       minds.set(m.id, (t, me, all) => pursuerMind(f, 7)(t, me, holderAt(all)));
     else minds.set(m.id, (t, me, all) => teammateMind(f)(t, me, holderAt(all)));
   }
-  const carry: Carry = { holder: h.id, from: start, finish: f };
+  const carry: Carry = {
+    holder: h.id,
+    from: start,
+    finish: f,
+    tacklers: tacklers.map((m) => m.id),
+  };
   const plan: Plan = {
     snap: null,
     whistle: f.whistle,

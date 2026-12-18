@@ -82,9 +82,20 @@ All in `web/src/plays/`, pure:
    named man can make, is not drawn yet. A wiped play (an accepted foul,
    what happened unknown) is drawn as a plain short run. Each plan is timed backwards from where and when the record
    ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
-   and slowing for a turn of more than 60 degrees (`script.sharp`). `choreograph.ts` adds what
-   every kind shares: fouls after the whistle, men easing off, the
-   officials. Any other down gives no strip, and the field draws nothing for
+   and slowing for a turn of more than 60 degrees (`script.sharp`).
+   `encounter.ts` guards every carry as it is simulated: a man of the
+   other side the plan does not send at the carrier, about to be on him
+   before he is met, is stopped by something chosen then (seeded by the
+   down, the man and the tick): a block by a mate near him; else his
+   failure (a dive at air, a bad angle, a slip) or the carrier's feat (a
+   juke, a stiff arm, a broken tackle, a hurdle, at most two a carry, only
+   where the carry goes on past him), with its star. A man stopped once,
+   or busy at something of his own, keeps off him after; the carrier bends
+   round men on his line, as fast along it as he meant. On a carry that
+   scores, the last failure is called out (the down arrow). The plans add
+   the feats the record names: a sack, a pick, a breakup. `choreograph.ts`
+   adds what every kind shares: fouls after the whistle, men easing off,
+   the officials. Any other down gives no strip, and the field draws nothing for
    it.
 
 The strip is the set (`SET` ticks), the snap, the down to its whistle, then

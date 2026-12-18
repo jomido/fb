@@ -33,7 +33,9 @@
  * - a touchdown: carried over the offense's goal line by one of them, or over theirs by
  *   one of the defense, by the whistle;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
- *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
+ *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards);
+ * - a sack or a pick the record names a man for: his star; a failure called out only on a
+ *   down that scores, and no more than one.
  */
 
 import type { Down } from './down';
@@ -283,5 +285,18 @@ const throwBroken = (down: Down, strip: ActionStrip, i: number): string[] => {
     if (!b || b.flight !== null || b.height > 0)
       broken.push('the incomplete ball is not on the ground at the whistle');
   }
+  // The feats the record names get their star; a failure is called out only on a score.
+  const starred = (kind: string, who: readonly string[]) =>
+    strip.feats.some((f) => f.kind === kind && who.includes(f.by));
+  for (const [beat, feat] of [
+    ['sack', 'sack'],
+    ['interception', 'pick'],
+  ] as const)
+    for (const b of down.beats.filter((x) => x.kind === beat && x.who.length > 0))
+      if (!starred(feat, b.who)) broken.push(`the ${beat} has no star for ${b.who.join(', ')}`);
+  const called = strip.failures.filter((f) => f.called);
+  if (called.length > 1) broken.push(`${called.length} failures called out, not one`);
+  if (called.length && !down.beats.some((b) => b.kind === 'touchdown'))
+    broken.push('a failure called out on a down nobody scores');
   return broken;
 };
