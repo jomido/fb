@@ -8,7 +8,12 @@
  *   down has (all 22, or more where the record has more);
  * - seven officials;
  * - the set, then the snap at `SET`, unless a foul stopped play before it (no snap then);
- * - a down the record timed lasts its length to within `BEND` seconds, snap to whistle.
+ * - a down the record timed lasts its length to within `BEND` seconds, snap to whistle;
+ * - the center holds the ball from the set to the snap;
+ * - a kneel: an offensive man is down on a knee with the ball at the whistle;
+ * - a spike: an offensive man spikes it, and it lies on the ground at the whistle;
+ * - a flag for every foul: one that stopped play before the whistle, any other after the
+ *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
 
 import type { Down } from './down';
@@ -16,6 +21,8 @@ import { type ActionStrip, HZ, SET } from './strip';
 
 /** How far a strip's length may be from the record's timed length, seconds. */
 export const BEND = 1;
+/** How near the man a flag must land, yards. */
+export const FLAG_NEAR = 1.5;
 
 /** Every fact of `down` the strip breaks, in words; empty when it meets them all. */
 export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
@@ -43,5 +50,45 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (Math.abs(length - down.length!) > BEND)
       broken.push(`lasts ${length.toFixed(2)} s, not ${down.length} s`);
   }
+  const poseOf = (id: string, t: number) =>
+    strip.tracks.find((tr) => tr.actor.id === id)?.poses[Math.max(0, Math.min(strip.ticks - 1, t))];
+  const offense = new Set(players.filter((p) => p.team === 'offense').map((p) => p.id));
+  const end = Math.min(strip.ticks - 1, strip.whistle);
+  if (strip.snap !== null) {
+    const center = strip.ball[0]?.holder;
+    const held = strip.ball.slice(0, strip.snap).every((b) => b.holder === center && center);
+    if (!held || !offense.has(center ?? ''))
+      broken.push('the ball is not the center`s till the snap');
+  }
+  const has = (kind: string) => down.beats.some((b) => b.kind === kind);
+  if (has('kneel')) {
+    const holder = strip.ball[end]?.holder ?? '';
+    if (!offense.has(holder) || poseOf(holder, end)?.state !== 'kneel')
+      broken.push('nobody of the offense is down on a knee with the ball at the whistle');
+  }
+  if (has('spike')) {
+    const spiked = [...offense].some((id) =>
+      strip.tracks.find((tr) => tr.actor.id === id)?.poses.some((p) => p.state === 'spike'),
+    );
+    const b = strip.ball[end];
+    if (!spiked) broken.push('nobody spikes the ball');
+    if (!b || b.holder !== null || b.flight !== null || b.height > 0)
+      broken.push('the ball is not on the ground at the whistle');
+  }
+  const fouls = down.beats.filter((b) => b.kind === 'foul');
+  if (strip.flags.length < fouls.length)
+    broken.push(`${strip.flags.length} flags for ${fouls.length} fouls`);
+  fouls.forEach((f, i) => {
+    const flag = strip.flags[i];
+    if (!flag) return;
+    if (f.dead === true && flag.tick > strip.whistle)
+      broken.push('a dead-ball flag after the whistle');
+    if (f.dead !== true && strip.snap !== null && flag.tick < strip.snap)
+      broken.push('a flag before the snap for a foul after it');
+    const by = f.who.find((w) => poseOf(w, 0));
+    const at = by ? poseOf(by, flag.tick) : undefined;
+    if (at && Math.hypot(at.x - flag.to[0], at.y - flag.to[1]) > FLAG_NEAR)
+      broken.push(`the flag for ${by} lands away from him`);
+  });
   return broken;
 };

@@ -109,7 +109,9 @@ From earlier plans and still his (memory: story fits facts):
    (and `server/src/fb/nfl/down.py`'s docstring: the frame, the lanes,
    what `filled` means) and `web/src/plays/strip.ts`.
 2. Q1-Q5 are decided as recommended.
-3. Milestone 0 is done (awaiting Jon's commit). Next: milestone 1.
+3. Milestone 1 landed; Jon's look at lineups is its last box (contact
+   sheets: `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live
+   games need `fb build --all` for VERSION 78). Next: milestone 2, runs.
 
 ## The shape
 
@@ -194,16 +196,43 @@ As landed:
   Checked by hand on a stand-in strip; it says so when a down is not
   drawn yet.
 
-### 1. The set, the snap, and the downs that end there
+### 1. The set, the snap, and the downs that end there (landed 2026-12-18, awaiting Jon's look)
 
-- [ ] Line up all 22 and the officials from the look and the personnel,
+- [x] Line up all 22 and the officials from the look and the personnel,
       on the hash; the set (`SET` ticks), the snap.
-- [ ] The simulation's first form: men move, turn and stride (with
+- [x] The simulation's first form: men move, turn and stride (with
       `players/motion.ts`), start and stop like people.
-- [ ] Draw: kneels, spikes, and fouls before the snap (the flag, the
+- [x] Draw: kneels, spikes, and fouls before the snap (the flag, the
       officials, the walk-off is the server's).
 - [ ] Jon looks at lineups across eras and personnel (including a jumbo
       set and a dime defense) on the live field.
+
+As landed:
+
+- `men.ts` (group, build by weight, skin by ref), `lineup.ts`, `sim.ts`
+  (accel and top speed per man, a facing at a time, strides by distance),
+  `crew.ts` (seven officials, flags, the referee's signal), `anim.ts`,
+  `geometry.ts`; `choreograph.ts` draws kneels, spikes, dead-ball fouls
+  (not on kicks), and fouls after the whistle on those: 10 of the 228
+  fixture downs. The ball's track is worked out from the lineup, not the
+  simulation; that changes once a carrier moves (milestone 2).
+- Facts added: the center has the ball till the snap; a kneel ends down
+  on a knee with it; a spike's ball is on the ground at the whistle; a
+  flag for each foul, at its time, at the man the record names.
+- Q1's hold is in: `DownNow.whistle` is the strip's whistle
+  (`live/drawing.ts` `createDrawings`, one cache for the field and the
+  state); a play that comes before it is held (`LiveState.held`) till it.
+- Lineups of every down can be seen with `sheet.ts --lineup`
+  (`choreograph.setOnly`), drawn or not. `lineup.test.ts` checks every
+  fixture down: each side of the ball, in bounds, no two men within
+  0.9 yd (the QB under center aside), seven on the line, the QB by the
+  formation, men deep by the coverage.
+- Found by those tests: participation can list a man twice;
+  `evidence.players` keeps him once (`contract.json`'s one such down
+  fixed by hand). `build.VERSION` 78.
+- Cost: median 1.5 ms a down, worst 6 ms.
+- Not yet: pre-snap motion, a huddle, the U's modern spot in the
+  offensive backfield, kick formations (milestone 5).
 
 ### 2. Runs
 
@@ -284,3 +313,6 @@ page).
 - 2026-12-18: Jon took Q1-Q5 as recommended. Milestone 0 landed: the
   fixture, the facts test (0 of 228 drawn), the field wired, `fb downs`,
   the contact sheet.
+- 2026-12-18: milestone 1 landed: lineups, the simulation, the officials;
+  kneels, spikes and dead-ball fouls drawn (10 of 228); plays held till
+  the drawn whistle; a repeated participation id dropped (VERSION 78).

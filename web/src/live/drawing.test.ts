@@ -3,25 +3,31 @@ import { FIXTURE } from '../plays/fixture';
 import type { Down } from '../plays/down';
 import type { ActionStrip } from '../plays/strip';
 import { seedOf } from '../plays/choreograph';
-import { createDrawingOf } from './drawing';
+import { createDrawings } from './drawing';
 import { type DownOut, EMPTY, type LiveState } from './state';
 
 const down: Down = { ...FIXTURE[0]!.down, yardline: 30, hash: -3 };
-const STRIP = { ticks: 1 } as ActionStrip;
+const STRIP = { ticks: 1, whistle: 99 } as ActionStrip;
 
-const at = (out: Partial<DownOut> = {}): LiveState => ({
+const out = (over: Partial<DownOut> = {}): DownOut => ({
+  seq: 9,
+  qtr: 2,
+  offense: 'home',
+  down,
+  lead: 0.75,
+  live: 5,
+  ...over,
+});
+const at = (over: Partial<DownOut> = {}): LiveState => ({
   ...EMPTY,
   game: 'g',
-  down: {
-    out: { seq: 9, qtr: 2, offense: 'home', down, lead: 0.75, live: 5, ...out },
-    age: 0,
-  },
+  down: { out: out(over), age: 0, whistle: null },
 });
 
 describe('the down the field draws', () => {
   it('is the latest down choreographed, snapped on its spot, going its way', () => {
     const seeds: number[] = [];
-    const drawingOf = createDrawingOf((_, seed) => (seeds.push(seed), STRIP));
+    const { drawingOf } = createDrawings((_, seed) => (seeds.push(seed), STRIP));
     expect(drawingOf(at())).toEqual({
       seq: 9,
       strip: STRIP,
@@ -32,9 +38,10 @@ describe('the down the field draws', () => {
     expect(seeds).toEqual([seedOf('g', down)]);
   });
 
-  it('is choreographed once a down, however often the field asks', () => {
+  it('is choreographed once a down, however often the field and the state ask', () => {
     let made = 0;
-    const drawingOf = createDrawingOf(() => (made++, STRIP));
+    const { drawingOf, whistleOf } = createDrawings(() => (made++, STRIP));
+    expect(whistleOf('g', out())).toBe(99);
     drawingOf(at());
     drawingOf(at());
     expect(made).toBe(1);
@@ -43,8 +50,9 @@ describe('the down the field draws', () => {
   });
 
   it('is none with no down, one the record cannot tell, or one not drawn yet', () => {
-    expect(createDrawingOf(() => STRIP)(EMPTY)).toBeNull();
-    expect(createDrawingOf(() => STRIP)(at({ down: null }))).toBeNull();
-    expect(createDrawingOf(() => null)(at())).toBeNull();
+    expect(createDrawings(() => STRIP).drawingOf(EMPTY)).toBeNull();
+    expect(createDrawings(() => STRIP).drawingOf(at({ down: null }))).toBeNull();
+    expect(createDrawings(() => null).drawingOf(at())).toBeNull();
+    expect(createDrawings(() => null).whistleOf('g', out())).toBeNull();
   });
 });

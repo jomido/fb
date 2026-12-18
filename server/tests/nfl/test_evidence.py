@@ -440,6 +440,14 @@ def test_participation_and_ftn_give_the_look_the_hash_and_all_22() -> None:
     assert look.motion is False
 
 
+def test_a_man_participation_lists_twice_is_on_the_field_once() -> None:
+    defense = ";".join([LB, LB, CB] + [f"00-00002{n:02d}" for n in range(8)])
+    p = of(rusher_player_id=RB, yards_gained=2.0, part_defense_players=defense,
+           part_defense_positions="ILB;ILB;CB;" + ";".join(["DT", "SS"] * 4))  # fmt: skip
+    assert [x.person for x in p.players].count(LB) == 1
+    assert len(p.players) == 10
+
+
 def test_ftn_says_when_a_ball_was_contested_and_when_the_receiver_made_the_catch() -> None:
     def catch(**ftn: object):
         return of(play_type="pass", play_type_nfl="PASS", passer_player_id=QB,

@@ -9,7 +9,7 @@
 import { Container } from 'pixi.js';
 import { type Keys, clearKeys } from '../core/keys';
 import { createRng } from '../core/rng';
-import { createDrawingOf } from '../live/drawing';
+import { createDrawings } from '../live/drawing';
 import { choreograph } from '../plays/choreograph';
 import type { GameWorld } from '../ecs/events';
 import { type System, runSystems } from '../ecs/system';
@@ -63,7 +63,8 @@ export const createPlayScene = ({
   }
 
   const render = renderSystem(world, entities);
-  const liveNow = liveSystem(world, hud, width, height);
+  const drawings = createDrawings(choreograph);
+  const liveNow = liveSystem(world, hud, width, height, drawings.whistleOf);
   // ORDER IS THE DESIGN: inputs in, intent, motion, constraints, outputs.
   const systems: readonly System[] = [
     netSystem(world, inbox),
@@ -74,7 +75,7 @@ export const createPlayScene = ({
     lifetimeSystem(world),
     hudSystem(world, hud, width),
     liveNow,
-    fieldSystem(liveNow.state, createDrawingOf(choreograph), field, keys, width, height),
+    fieldSystem(liveNow.state, drawings.drawingOf, field, keys, width, height),
     render,
   ];
 

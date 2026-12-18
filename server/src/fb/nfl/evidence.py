@@ -201,7 +201,8 @@ def look(row: Row, p: Play) -> Look:
 
 def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[Man]:
     """All 22 from participation (positions from it, 2023+, or the roster);
-    else everyone the row names, sided by roster."""
+    else everyone the row names, sided by roster. A man is on the field once: an id
+    participation repeats is kept the first time."""
 
     def one(pid: str, unit: Unit, pos: str | None) -> Man:
         r = roster.get(pid)
@@ -220,7 +221,11 @@ def players(row: Row, p: Play, roster: Mapping[str, RosterEntry]) -> list[Man]:
         if ids == [""]:
             continue
         charted = pos if len(pos) == len(ids) else [None] * len(ids)
-        out += [one(i, unit, q) for i, q in zip(ids, charted, strict=True)]
+        seen = {m.person for m in out}
+        for i, q in zip(ids, charted, strict=True):
+            if i not in seen:
+                out.append(one(i, unit, q))
+                seen.add(i)
     if out:
         return out
     named = dict.fromkeys(

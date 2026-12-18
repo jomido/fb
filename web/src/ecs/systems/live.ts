@@ -5,6 +5,7 @@ import { ramp } from '../../gfx/palette';
 import {
   EMPTY,
   type LiveState,
+  type WhistleOf,
   applyMessage,
   downtimeLine,
   feedLines,
@@ -38,9 +39,10 @@ export const reduceEvents = (
   state: LiveState,
   events: ReturnType<GameWorld['events']>,
   dt = 0,
+  whistleOf?: WhistleOf,
 ): LiveState => {
   let next = state;
-  for (const ev of events) if (ev.type === 'net') next = applyMessage(next, ev.message);
+  for (const ev of events) if (ev.type === 'net') next = applyMessage(next, ev.message, whistleOf);
   return tick(next, dt);
 };
 
@@ -49,12 +51,13 @@ export const reduceEvents = (
  * play-by-play feed (m5x7); and while the clock is stopped, a banner over the
  * field naming the down time (m6x11 at 2x, ruled in flame). Each sits on ink.
  * Repaints a label only when its text changes. `state` is the live state as of this step, for
- * the field. */
+ * the field; `whistleOf` is each down's drawn whistle, which a play's text waits for. */
 export const liveSystem = (
   world: GameWorld,
   layer: Container,
   width: number,
   height: number,
+  whistleOf?: WhistleOf,
 ): System & { state: () => LiveState } => {
   const feedWidth = Math.floor(width / 2) - MARGIN * 2;
   const feedRows = FEED_ROWS;
@@ -110,7 +113,7 @@ export const liveSystem = (
     name: 'live',
     state: () => state,
     update: (dt) => {
-      const next = reduceEvents(state, world.events(), dt);
+      const next = reduceEvents(state, world.events(), dt, whistleOf);
       if (next === state) return;
       state = next;
       paint('score', scoreLine(state), score.set);

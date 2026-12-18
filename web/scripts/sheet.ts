@@ -7,7 +7,8 @@
  *   node scripts/sheet.ts --file /outside/the/repo/game.json --seq 42 --out /tmp/sheet.png
  *
  * `--file` reads `fb downs` output. Options: --seed N (else the down's own), --zoom 5|8|16
- * (8), --every N ticks (30), --columns N (4), --left (the offense going left).
+ * (8), --every N ticks (30), --columns N (4), --left (the offense going left), --lineup
+ * (just the set, for any down with a scrimmage lineup, drawn or not).
  */
 
 import './resolve.ts';
@@ -25,12 +26,13 @@ const { values: a } = parseArgs({
     every: { type: 'string', default: '30' },
     columns: { type: 'string', default: '4' },
     left: { type: 'boolean', default: false },
+    lineup: { type: 'boolean', default: false },
     out: { type: 'string' },
   },
 });
 
 const { FIXTURE } = await import('../src/plays/fixture.ts');
-const { choreograph, seedOf } = await import('../src/plays/choreograph.ts');
+const { choreograph, seedOf, setOnly } = await import('../src/plays/choreograph.ts');
 const { createDownView, ZOOMS } = await import('../src/plays/view.ts');
 const { sheetOf } = await import('../src/plays/sheet.ts');
 const { kitFor } = await import('../src/players/kit.ts');
@@ -63,7 +65,8 @@ const out = a.out ?? fail('give --out PATH.png');
 const zoom = Number(a.zoom) as (typeof ZOOMS)[number];
 if (!ZOOMS.includes(zoom)) fail(`--zoom is one of ${ZOOMS.join(', ')}`);
 const { down } = picked;
-const strip = choreograph(down, a.seed ? Number(a.seed) : seedOf(picked.game, down));
+const seed = a.seed ? Number(a.seed) : seedOf(picked.game, down);
+const strip = a.lineup ? setOnly(down, seed) : choreograph(down, seed);
 if (!strip) fail('the choreographer does not draw this down yet');
 const size = [640, 360] as const;
 const view = createDownView({

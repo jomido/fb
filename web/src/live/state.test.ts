@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { m5x7, m6x11 } from '../gfx/fonts';
 import { lineWidth } from '../gfx/text';
 import type { ServerMessage } from '../net/messages';
-import { SET } from '../plays/strip';
+import { HZ, SET } from '../plays/strip';
 import {
   type DownOut,
   type DowntimeNow,
@@ -280,7 +280,7 @@ describe('the down on the field', () => {
 
   it('arrives with its snap message, and a join mid-down carries it', () => {
     const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()));
-    expect(s.down).toEqual({ out: out(), age: 0 });
+    expect(s.down).toEqual({ out: out(), age: 0, whistle: null });
     const late = applyMessage(EMPTY, joined([play(0)], { down: out({ lead: -1 }) }));
     expect(late.down?.out.lead).toBe(-1);
     expect(applyMessage(s, { type: 'snap', session: 'other', down: out({ seq: 9 }) })).toBe(s);
@@ -294,10 +294,10 @@ describe('the down on the field', () => {
   });
 
   it('is at its snap `lead` seconds after it came, on the strip`s ticks', () => {
-    const d = { out: out({ lead: 0.75 }), age: 0 };
+    const d = { out: out({ lead: 0.75 }), age: 0, whistle: null };
     expect(downTick(d)).toBe(SET - 45);
     expect(downTick({ ...d, age: 0.75 })).toBe(SET);
-    expect(downTick({ out: out({ lead: -1 }), age: 0 })).toBe(SET + 60);
+    expect(downTick({ out: out({ lead: -1 }), age: 0, whistle: null })).toBe(SET + 60);
   });
 
   it('lands its play when it comes: text and score at the record`s whistle', () => {
@@ -310,6 +310,23 @@ describe('the down on the field', () => {
     const landed = applyMessage(tick(s, 5.75), msg);
     expect(landed.feed.at(-1)).toBe('play 2');
     expect(landed.homeScore).toBe(7);
+  });
+
+  it('holds its play till the drawn whistle, when the strip runs past the record`s', () => {
+    // The strip's whistle 2 s after the snap; the record's play comes 1 s after it.
+    const whistleOf = () => SET + 2 * HZ;
+    const s = applyMessage(applyMessage(EMPTY, joined([play(0)])), snap(out()), whistleOf);
+    const msg: ServerMessage = { type: 'play', session: 's1', play: play(2, { text: 'play 2' }) };
+    const early = applyMessage(tick(s, 1.75), msg, whistleOf);
+    expect(early.feed.at(-1)).not.toBe('play 2');
+    expect(early.held.map((p) => p.seq)).toEqual([2]);
+    expect(tick(early, 0.5).feed.at(-1)).not.toBe('play 2');
+    const shown = tick(early, 1.1);
+    expect(shown.feed.at(-1)).toBe('play 2');
+    expect(shown.held).toEqual([]);
+    // The next snap shows whatever is still held first.
+    const next = applyMessage(early, snap(out({ seq: 3 })), whistleOf);
+    expect(next.feed.at(-1)).toBe('play 2');
   });
 
   it('goes left for home in the second and fourth quarters, the visitors the others', () => {

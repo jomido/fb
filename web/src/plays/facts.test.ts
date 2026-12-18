@@ -25,13 +25,22 @@ const standing = (down: Down, over: Partial<ActionStrip> = {}): ActionStrip => {
     actor: { kind: 'official', id, skin: 0 },
     poses: Array.from({ length: ticks }, () => STILL),
   }));
+  const center = down.players.find((m) => m.unit === 'offense')!.person ?? 'u0';
   return {
     ticks,
     snap: SET,
     whistle: SET + Math.round((down.length ?? 4) * HZ),
     tracks: [...men, ...officials],
-    ball: [],
-    flags: [],
+    ball: Array.from({ length: ticks }, () => ({
+      x: 0,
+      y: 0,
+      height: 0,
+      holder: center,
+      flight: null,
+    })),
+    flags: down.beats
+      .filter((b) => b.kind === 'foul')
+      .map((b) => ({ by: 'R', from: [0, 0], to: [0, 0], tick: b.dead ? SET : SET + 10 })),
     feats: [],
     failures: [],
     events: [],
@@ -39,8 +48,10 @@ const standing = (down: Down, over: Partial<ActionStrip> = {}): ActionStrip => {
   };
 };
 
+const named = (name: string): Down => FIXTURE.find((f) => f.name === name)!.down;
+const plain = (d: Down) => d.beats.every((b) => ['handoff', 'tackle'].includes(b.kind));
 const timed = FIXTURE.map((f) => f.down).find(
-  (d) => d.length !== null && !d.filled.includes('length') && !d.beats.some((b) => b.dead),
+  (d) => d.length !== null && !d.filled.includes('length') && plain(d),
 )!;
 
 describe('the facts', () => {
@@ -74,6 +85,35 @@ describe('the facts', () => {
     expect(factsBroken(dead, standing(dead, { snap: null }))).toEqual([]);
     expect(factsBroken(dead, standing(dead))).toContain(
       'snapped, though a foul stopped play first',
+    );
+  });
+
+  it('want the ball the center`s till the snap', () => {
+    const s = standing(timed);
+    const ball = s.ball.map((b, t) => (t === 3 ? { ...b, holder: null } : b));
+    expect(factsBroken(timed, { ...s, ball })).toContain(
+      'the ball is not the center`s till the snap',
+    );
+  });
+
+  it('want a kneel down on a knee with the ball, and a spike on the ground', () => {
+    const kneel = named('2023 kneel');
+    expect(factsBroken(kneel, standing(kneel)).join()).toMatch(/down on a knee/);
+    const spike = named('2023 spike');
+    const broken = factsBroken(spike, standing(spike));
+    expect(broken).toContain('nobody spikes the ball');
+    expect(broken).toContain('the ball is not on the ground at the whistle');
+  });
+
+  it('want each flag thrown at the man the record names', () => {
+    const fouled = FIXTURE.map((f) => f.down).find((d) =>
+      d.beats.some((b) => b.kind === 'foul' && b.who.length > 0),
+    )!;
+    const by = fouled.beats.find((b) => b.kind === 'foul')!.who[0]!;
+    const s = standing(fouled);
+    const flags = s.flags.map((f) => ({ ...f, to: [9, 9] as const }));
+    expect(factsBroken(fouled, { ...s, flags })).toContain(
+      `the flag for ${by} lands away from him`,
     );
   });
 });
