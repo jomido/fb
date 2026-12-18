@@ -52,6 +52,7 @@ const FIXED: ReadonlySet<string> = new Set([
   'heldUp',
   'diveTackle',
   'tackled',
+  'slip',
   'down',
   'getUp',
   'kneel',

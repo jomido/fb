@@ -40,15 +40,19 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    with Jon choosing the order. Yards after contact is in (log): the
    record's first tackler there early takes hold where he meets him and is
    driven on to the spot, a man on the receiver from MAN_MEETS after the
-   catch. **Next:** what is left of R4 is mostly unnamed men in the open
-   field (second log entry: idle near him on a plain tackle, or hovering
-   before a join or a bad angle), which is the 4a entry "Trailing"; then
-   the first tackler met early, then `shade` and `bring` to the client.
+   catch. The open field has a last resort (Jon, 2026-12-18: detect it in
+   our code, then change the story to suit): a man on the carrier with
+   nothing to explain it slips, or the carrier jukes him. The contract
+   caps R4 (`CEILING`, 47 calls): lower it as R4 falls, never raise it.
+   **Next:** what is left of R4. Most of it is downs whose one slip and
+   one juke are spent; more kinds of last resort (a spin, a stiff arm, an
+   unlabelled stumble), not a higher R15 limit. Then trailing, the first
+   tackler met early, `shade` and `bring`.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
    <file> [--rule Rn]` (web). Baseline now (completion VERSION 76):
-   R1 283, R2 1, R3 444, R4 516, R5 1925, R6 36, R7 0, R8 18, R9 3821,
-   R10 297, R11 190, R12 26, R13 25, R14 13, R15 0, R16 35, R17 59.
+   R1 290, R2 1, R3 385, R4 443, R5 1925, R6 36, R7 0, R8 18, R9 3821,
+   R10 297, R11 192, R12 26, R13 25, R14 12, R15 0, R16 35, R17 60.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -57,7 +61,9 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
 6. Habits that worked: trace one bad down tick by tick (a scratch script
    that imports `scripts/sweep.ts`, then `choreograph`, printing x, y, speed,
    state per man), and break a rule's count down by state and by whether the
-   man was pinned before changing anything. Hand off to a new session after
+   man was pinned before changing anything. To show Jon a down from the
+   sweep, run the stack with `FB_LAB_SAMPLE=<the sample file>` and give
+   the full lab URL, `?page=downs&sample=g1-708`. Hand off to a new session after
    a compaction or two: long sessions get slow (Jon, 2026-12-16).
 
 ## What is wrong, and why
@@ -649,6 +655,33 @@ sweep. A first guess is given with each entry; nothing here is decided.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-18: milestone 4a, the last resort (Jon: if our code does not
+  detect it, it is worthless; once detected, change the story to suit).
+  The SS on g1:708 stood a yard off the back because the open field had
+  no option left: 29 ticks to the hit (MISS_SPARE 30), the join's spot
+  taken (JOIN_APART), and keeping off from inside it backs away at 0.9
+  yd/s. Now (`open.ts`) a defender within LAST_NEAR (2 yd) of the
+  carrier before the hit, with none of the rest, gets one of: a juke (a
+  feat, JUKES_MAX 1 a down: the carrier `cut`s away, his way as drawn;
+  the man dives past to his own side, down, up; not from behind) or a
+  slip (a failure, once a down within R15: new pose `slip`, feet out,
+  sat back on a hand, rolled to the turf; skids SLIP_SKID ticks of his
+  pace). Seeded which first; each needs a clear landing. `slip` joined
+  the state sets (rules FALL, choreo NOT_FREE and LYING, open PINNED,
+  strip BUSY, crowd FIXED, chain STILL); OpenKit has `frameOf`. The
+  contract now fails if more calls break R4 than 47 (`CEILING`). Sample:
+  R4 516 to 443, R3 444 to 385, R14 13 to 12; R1 283 to 290, R11 190 to
+  192, R17 59 to 60. 331 slips and 183 jukes in 3,891 downs. What is
+  left of R4 on runs: mostly downs with the slip or the juke already
+  spent (about 60 of 100 stretches). Draw time: median 23 ms.
+
+- 2026-12-18: the lab draws a sweep's down as swept. `FB_LAB_SAMPLE`
+  names an `fb sample` file; dev-only `GET /api/lab/sample/{down}`
+  (`lab_api.py`, id or slug, read each request) returns its completed
+  call; the Downs page's `sample=g1-708` draws it, before `real` and
+  `play`, and says why when it cannot. Tests on both sides. Checked
+  through Vite's proxy on spare ports, not drawn in a browser.
 
 - 2026-12-18: milestone 4a, a man on the receiver meets him early. The
   biggest R4 bucket left on catches was the first tackler in man on the

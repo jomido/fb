@@ -110,7 +110,14 @@ const unit = (v: Point): Point => {
 };
 
 /** States in which a man stays where he is (on the ground, or in a hit). */
-const STILL: ReadonlySet<string> = new Set(['tackled', 'down', 'getUp', 'tackle', 'diveTackle']);
+const STILL: ReadonlySet<string> = new Set([
+  'tackled',
+  'slip',
+  'down',
+  'getUp',
+  'tackle',
+  'diveTackle',
+]);
 
 /** The beat a chain goes on from: the down's last tackle or sack. */
 export const chainFrom = (call: PlayCall): Extract<Beat, { kind: 'tackle' | 'sack' }> | undefined =>

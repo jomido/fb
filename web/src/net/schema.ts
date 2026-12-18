@@ -69,6 +69,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lab/sample/{down}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sample Down */
+        get: operations["sample_down_api_lab_sample__down__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/saves": {
         parameters: {
             query?: never;
@@ -1908,6 +1925,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartialCall"][];
+                };
+            };
+        };
+    };
+    sample_down_api_lab_sample__down__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                down: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCompleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

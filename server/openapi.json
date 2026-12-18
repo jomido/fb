@@ -4387,6 +4387,45 @@
         "summary": "Partials"
       }
     },
+    "/api/lab/sample/{down}": {
+      "get": {
+        "operationId": "sample_down_api_lab_sample__down__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "down",
+            "required": true,
+            "schema": {
+              "title": "Down",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabCompleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sample Down"
+      }
+    },
     "/api/saves": {
       "get": {
         "operationId": "list_saves_api_saves_get",

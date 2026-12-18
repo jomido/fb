@@ -37,6 +37,7 @@ fb build --all                      # rebuild every captured game with the curre
 fb audit --season 2019              # how many of a season's games fit the method and its downs draw cleanly, and why not
 fb sample -s 2023 -o ~/fb-2023.jsonl # 24 games' downs completed, a call a line (never into the repo); then, from web/:
 #   node scripts/sweep.ts ~/fb-2023.jsonl   # draws each and counts the rules it breaks (plays/rules.ts)
+#   FB_LAB_SAMPLE=~/fb-2023.jsonl vp run dev, then lab.html?page=downs&sample=g1-708 draws one as swept
 fb teams name                       # pick each team's city, nickname, abbreviation (saved as you go)
 fb teams apply                      # put them in the database and rebuild every game
 fb refresh 2019 2023                # download nflverse data again (default: every season held)

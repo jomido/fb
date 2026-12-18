@@ -51,6 +51,16 @@ describe('the real plays list', () => {
     expect(names('2023-chain-a-sack', id)).toBe(false);
   });
 
+  it('keeps a sample down in the URL, before a real play or a hand-written one', () => {
+    const o = downsOptions(new URLSearchParams('page=downs&sample=g1-708&real=x&seed=3'));
+    expect(o.sample).toBe('g1-708');
+    const href = downsHref(o);
+    expect(href).toContain('&sample=g1-708');
+    expect(href).not.toContain('real=');
+    expect(href).not.toContain('play=');
+    expect(downsHref({ ...o, sample: 'g1:708' })).toContain('&sample=g1-708');
+  });
+
   it('gives every contract play its own slug', () => {
     const path = new URL('../../../server/src/fb/nfl/contract.json', import.meta.url);
     const ids = (JSON.parse(readFileSync(path, 'utf8')) as { id: string }[]).map((p) => p.id);

@@ -124,7 +124,9 @@ describe('failures in the open field', () => {
   const arm = failing('run-reach', 'armTackle');
   // A catch run in: the free safety goes for where he is and gets there behind him.
   const angle = failing('2012 throw catch touchdown foul', 'badAngle');
-  const all = [miss, arm, angle];
+  // The last resort: a lineman through the line, on the back with nothing to stop him, slips.
+  const slipped = failing('2019 foul', 'slip');
+  const all = [miss, arm, angle, slipped];
 
   it('are three a down at most, by different men, with no label, and break no rule', () => {
     for (const { call, s, f } of all) {
@@ -144,6 +146,33 @@ describe('failures in the open field', () => {
     expect(st.indexOf('diveTackle')).toBeLessThan(st.indexOf('down'));
     expect(st.indexOf('down')).toBeLessThan(st.indexOf('getUp'));
     expect(track.poses[f.to]!.state).not.toMatch(/^(down|getUp|tackled)$/);
+  });
+
+  it('a slip goes down where he was going, lies there and is up again', () => {
+    const { f, track, states } = slipped;
+    const st = states(f.from, f.to);
+    expect(st[0]).toBe('slip');
+    expect(st.indexOf('slip')).toBeLessThan(st.indexOf('down'));
+    expect(st.indexOf('down')).toBeLessThan(st.indexOf('getUp'));
+    const [was, at, after] = [f.from - 3, f.from, f.from + 20].map((t) => track.poses[t]!);
+    // He skids on the way he was going, a yard or two at most.
+    const going = [at!.x - was!.x, at!.y - was!.y];
+    const skid = [after!.x - at!.x, after!.y - at!.y];
+    expect(going[0]! * skid[0]! + going[1]! * skid[1]!).toBeGreaterThanOrEqual(0);
+    expect(Math.hypot(skid[0]!, skid[1]!)).toBeLessThan(2.5);
+  });
+
+  it('a juke: the carrier cuts away, and the man he meets dives past him (a feat, JUKE)', () => {
+    const call = real('2023 handoff touchdown foul');
+    const s = choreograph(call);
+    const f = s.feats.find((x) => x.kind === 'juke')!;
+    expect(f.label).toBe('JUKE');
+    const carrier = s.tracks.find((t) => t.actor.id === f.by)!;
+    expect(carrier.poses.slice(f.from, f.to).every((p) => p.state === 'cut')).toBe(true);
+    const diver = s.tracks.find((t) => t.poses[f.from]!.state === 'diveTackle');
+    expect(diver).toBeDefined();
+    const his = (b: { who: string }) => b.who === diver!.actor.id;
+    expect([...r4(s, call), ...r14(s, call)].filter(his)).toEqual([]);
   });
 
   it('a missed tackle and an arm tackle fall where nobody else is', () => {

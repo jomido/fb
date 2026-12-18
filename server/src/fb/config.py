@@ -15,3 +15,4 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{SERVER_DIR / 'fb.db'}"
     dev: bool = False  # the lab's dev-only routes (lab_api.py)
+    lab_sample: Path | None = None  # an `fb sample` file whose downs the lab can draw

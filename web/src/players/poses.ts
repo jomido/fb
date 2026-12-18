@@ -931,6 +931,46 @@ const SECOND = {
       { figure: prone(b), ticks: 20 },
     ],
   },
+  slip: {
+    title: 'slip: his feet go out from under him',
+    loop: false,
+    frames: (b) => [
+      {
+        // The plant foot skids on out ahead and wide; upright, he throws his arms out.
+        figure: {
+          lean: -0.5,
+          head: [1.5, 0.5],
+          right: { elbow: [0, b.pad + 2.5], hand: [1.5, out(b, 6.5)], high: true },
+          left: { elbow: [0.5, -(b.pad + 2.5)], hand: [2.5, -out(b, 6)], high: true },
+          feet: [
+            [-3, 3],
+            [7, -4],
+          ],
+          height: 28,
+        },
+        ticks: 6,
+      },
+      {
+        // Both feet out in front, he sits back, a hand going down to the turf behind him.
+        figure: {
+          lean: -2,
+          head: [-0.5, -1.5],
+          twist: -0.4,
+          right: { elbow: [1, b.pad + 2.5], hand: [3, out(b, 6)], high: true },
+          left: { elbow: [-2, -(b.pad + 1)], hand: [-4.5, -(b.pad + 2)] },
+          feet: [
+            [6, 4],
+            [9, -2],
+          ],
+          height: 16,
+        },
+        ticks: 8,
+      },
+      // He rolls over onto the turf.
+      { figure: prone(b, { height: 10 }), ticks: 8 },
+      { figure: prone(b), ticks: 12 },
+    ],
+  },
   down: {
     title: 'down on the ground',
     loop: true,

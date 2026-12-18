@@ -127,7 +127,7 @@ def create_app(
             live_sessions.leave_all(live.held, socket)
 
     app.include_router(nfl_router(session, live))
-    app.include_router(lab_router(settings.dev))
+    app.include_router(lab_router(settings.dev, settings.lab_sample))
     app.openapi = lambda: openapi_with_messages(app)
     return app
 

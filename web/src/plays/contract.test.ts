@@ -41,6 +41,11 @@ const enforced = (r: RuleId, call: PlayCall): boolean =>
   ENFORCED.includes(r) || (ENFORCED_ON[r]?.(call) ?? false);
 /** Calls breaking each rule not yet enforced. */
 const counted = new Map<RuleId, number>();
+/**
+ * Rules not yet kept everywhere that may break on no more calls than this: lower each as it
+ * falls, never raise it. R4: the open field's last resort (open.ts) is meant to drive it to 0.
+ */
+const CEILING: Partial<Record<RuleId, number>> = { R4: 47 };
 
 afterAll(() => {
   const lines = RULE_IDS.filter((r) => counted.has(r)).map(
@@ -203,5 +208,17 @@ describe('calls the server completed', () => {
     expect(rules.filter((b) => enforced(b.rule, call))).toEqual([]);
     for (const r of new Set(rules.map((b) => b.rule)))
       if (!enforced(r, call)) counted.set(r, (counted.get(r) ?? 0) + 1);
+  });
+});
+
+describe('rules on their way to being kept', () => {
+  // After the calls above: their counts.
+  it('break on no more calls than they did', () => {
+    const over = Object.entries(CEILING).filter(
+      ([r, most]) => (counted.get(r as RuleId) ?? 0) > most!,
+    );
+    expect(
+      over.map(([r, most]) => `${r}: ${counted.get(r as RuleId)} calls, at most ${most}`),
+    ).toEqual([]);
   });
 });

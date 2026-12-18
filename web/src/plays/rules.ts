@@ -156,7 +156,16 @@ const CUT_OFF = 1;
 
 const set = (...s: string[]): ReadonlySet<string> => new Set(s);
 /** Off his feet: falling, down, getting up, diving. */
-const FALL = set('tackled', 'down', 'getUp', 'diveTackle', 'diveCatch', 'diveBat', 'diveOver');
+const FALL = set(
+  'tackled',
+  'slip',
+  'down',
+  'getUp',
+  'diveTackle',
+  'diveCatch',
+  'diveBat',
+  'diveOver',
+);
 /** The struggle: a blocking pose, either side's. */
 const BOUT = set('block', 'passSet', 'drive', 'anchor', 'rushMove', 'grab');
 /** A hit or a move under way. */

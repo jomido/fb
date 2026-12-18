@@ -22,8 +22,11 @@
  *      and slides off to the ground) or, from the side, a bad angle (he goes for where the
  *      carrier is, gets there behind him, runs on, plants and turns). One there too late for
  *      that joins the tackle (`joinHit`: he takes hold beside the record's tackler and goes
- *      down with him, no label); else he keeps off (KEEP_OFF), and one who comes from behind
- *      him runs out of steam (STEAM);
+ *      down with him, no label). The last resort, for one within LAST_NEAR of him with none of
+ *      that: the carrier jukes him (a feat: he cuts away, the man bites and dives past) or the
+ *      man slips (a failure: his feet go out, down, up), whichever is seeded first and fits;
+ *      else he keeps off (KEEP_OFF), and one who comes from behind him runs out of steam
+ *      (STEAM);
  *   3. a teammate free before his drawn block goes to his own man; else he takes the most
  *      dangerous defender he can reach before that man reaches the carrier, and meets him on
  *      his side of the carrier; with nobody to take, he goes after the nearest defender
@@ -38,11 +41,13 @@
 import type { Facing } from '../players/body';
 import type { BuildName, StateName } from '../players/poses';
 import type { Beat, PlayCall, Point } from './call';
+import { featLabel } from './feats';
 import { seedOf } from './line';
 import {
   type ActionStrip,
   FAILURE_LABEL,
   type FailureSpan,
+  type FeatSpan,
   HZ,
   type OfficialActor,
   type PlayerActor,
@@ -56,6 +61,8 @@ export type OpenKit = {
   readonly simulate: (plan: OpenPlan, ticks: number) => Pose<string>[];
   readonly speedOf: (pos: string) => number;
   readonly durationOf: (state: StateName, build: BuildName) => number;
+  /** The index of a state's frame `tick` ticks into it. */
+  readonly frameOf: (state: StateName, build: BuildName, tick: number) => number;
 };
 
 type At = (t: number) => Point | null;
@@ -146,6 +153,16 @@ const JOIN_APART = 1.1;
 const TIMES: Readonly<Partial<Record<FailureSpan['kind'], number>>> = { missedTackle: 2 };
 /** At most this many failures on a down (rules.ts R15). */
 const FAILURES = 3;
+/**
+ * The last resort: a defender this near the carrier, yards, with nothing else to explain it,
+ * has something happen now (rules.ts R4 asks for it inside 1.5). A slip: he skids on
+ * SLIP_SKID ticks of his pace and goes down. A juke (a feat, JUKES_MAX a down): the carrier
+ * cuts away, and he bites and dives JUKE_WIDE yards to his own side of the carrier's way.
+ */
+const LAST_NEAR = 2;
+const SLIP_SKID = 12;
+const JUKES_MAX = 1;
+const JUKE_WIDE = 1.8;
 /** Between a blocker and his man, yards (choreo.ts GAP); they engage this much further out. */
 const GAP = 1.4;
 const ENGAGE = 0.35;
@@ -206,6 +223,7 @@ const PINNED: ReadonlySet<string> = new Set([
   'tackle',
   'diveTackle',
   'tackled',
+  'slip',
   'down',
   'getUp',
   'diveBat',
@@ -479,8 +497,12 @@ export const openField = (
    */
   const scripted = new Map<string, { at: (t: number) => Point; lands: Point; until: number }>();
   const failures: FailureSpan[] = [];
+  /** The carrier's feats here: jukes (the last resort). */
+  const feats: FeatSpan[] = [];
   /** Ticks the carrier spends twisting out of an arm tackle (his `shed`). */
   const sheds: { from: number; to: number }[] = [];
+  /** ...and cutting away on a juke, to which hand. */
+  const cuts: { from: number; to: number; hand: 'right' | 'left' }[] = [];
   const play = (id: string, list: { from: number; to: number; state: string; since?: number }[]) =>
     acts.set(id, [...(acts.get(id) ?? []), ...list]);
   const fail = (id: string, kind: FailureSpan['kind'], from: number, to: number): void => {
@@ -596,6 +618,57 @@ export const openField = (
     play(id, [{ from: plant, to: plant + n, state: 'cut', since: plant }]);
     scripted.set(id, { at, lands: at(plant + n), until: plant + n });
     fail(id, 'badAngle', t, plant + n);
+  };
+  /**
+   * A slip (the last resort): `id`, at `here` going `v`, loses his feet at tick `t`; he skids
+   * on SLIP_SKID ticks of his pace, goes down and gets up. False where he would land is taken,
+   * or the down has no room for it (rules.ts R15).
+   */
+  const slip = (id: string, here: Point, t: number, v: Point): boolean => {
+    const all = [...strip.failures, ...failures];
+    if (all.length + charging.size >= FAILURES || all.some((f) => f.kind === 'slip' || f.by === id))
+      return false;
+    const build = alignOf(id).build;
+    const flat = t + kit.durationOf('slip', build);
+    const lands = add(here, scale(v, SLIP_SKID / HZ));
+    const lies = flat + DOWN_FOR + kit.durationOf('getUp', build);
+    if (!clearAt(id, lands, t, t + SLIDE) || !clearOf(id, lands, t, t + SLIDE, lies)) return false;
+    play(id, [{ from: t, to: flat, state: 'slip', since: t }]);
+    const up = lieThenUp(id, flat);
+    scripted.set(id, { at: slide(here, lands, t, SLIDE), lands, until: up });
+    fail(id, 'slip', t, up);
+    return true;
+  };
+  /**
+   * A juke (the last resort, a feat): the carrier, at `c`, cuts away from `id`, at `here` and
+   * not behind him, who bites and dives past to his own side of the carrier's way, down, then
+   * up. False when the carrier is not running with it through the cut and the dive, or where
+   * he lands is taken.
+   */
+  const juke = (id: string, here: Point, t: number, c: Point): boolean => {
+    if (feats.length >= JUKES_MAX) return false;
+    const n = kit.durationOf('cut', alignOf(carrier).build);
+    const poses = tracks.get(carrier)!.poses;
+    for (let u = t; u < t + Math.max(n, SLIDE); u++)
+      if (!RUNNING.has(poses[Math.min(u, ticks - 1)]!.state)) return false;
+    if (sheds.some((x) => x.to > t && x.from < t + n)) return false;
+    const way = unit(sub(him(t + 6), him(t - 6)));
+    const across: Point = [-way[1], way[0]];
+    const off = sub(here, c);
+    if (off[0] * way[0] + off[1] * way[1] < -0.5 * len(off)) return false; // behind him
+    const own = off[0] * across[0] + off[1] * across[1] >= 0 ? 1 : -1;
+    const build = alignOf(id).build;
+    const flat = t + kit.durationOf('diveTackle', build);
+    const lies = flat + DOWN_FOR + kit.durationOf('getUp', build);
+    const lands = add(him(t + SLIDE), scale(across, own * JUKE_WIDE));
+    if (!clearAt(id, lands, t, t + SLIDE) || !clearOf(id, lands, t, t + SLIDE, lies)) return false;
+    play(id, [{ from: t, to: flat, state: 'diveTackle', since: t }]);
+    const up = lieThenUp(id, flat);
+    scripted.set(id, { at: slide(here, lands, t, SLIDE), lands, until: up });
+    // Away from him: his cut is to the other hand.
+    cuts.push({ from: t, to: t + n, hand: own > 0 ? 'right' : 'left' });
+    feats.push({ kind: 'juke', label: featLabel('juke', false), by: carrier, from: t, to: t + n });
+    return true;
   };
   /** Where each man joining the tackle takes hold, off the carrier as he goes down. */
   const joins = new Map<string, Point>();
@@ -897,6 +970,22 @@ export const openField = (
           moving.add(id);
           continue;
         }
+        // The last resort: on him with nothing yet to explain it, something happens now: the
+        // carrier jukes him, or his feet go out from under him (which first, seeded).
+        if (!charging.has(id) && t < hitTick && dist(here, c) < LAST_NEAR) {
+          const v = vel.get(id)!;
+          const jukeFirst = seedOf(`${call.id}|${id}|last`) % 2 === 0;
+          const done = jukeFirst
+            ? juke(id, here, t, c) || slip(id, here, t, v)
+            : slip(id, here, t, v) || juke(id, here, t, c);
+          if (done) {
+            trails.delete(id);
+            want.set(id, scripted.get(id)!.at(t));
+            vel.set(id, [0, 0]);
+            moving.add(id);
+            continue;
+          }
+        }
         if (!charging.has(id) && (trails.has(id) || (there && t < hitTick))) {
           // Coming from behind him: he runs out of steam (no label: it is no one's fault).
           if (!trails.has(id) && behind) spent.add(id);
@@ -1115,16 +1204,32 @@ export const openField = (
     memo.pos = pos;
     memo.tracks = new Map(out.map((t) => [t.actor.id, t]));
   }
-  // The carrier twists out of each arm tackle: his pose only, his way is as drawn.
+  // The carrier twists out of each arm tackle, and cuts away on a juke: his pose only, his
+  // way is as drawn.
+  const build = alignOf(carrier).build;
   const shedding = (track: Track): Track => {
     const poses = track.poses.map((p, t) => {
+      if (!RUNNING.has(p.state)) return p;
       const s = sheds.find((x) => t >= x.from && t < x.to);
-      return s && RUNNING.has(p.state)
-        ? { ...p, state: 'shed' as const, frame: Math.floor((t - s.from) / 6) % 4 }
-        : p;
+      if (s) return { ...p, state: 'shed' as const, frame: Math.floor((t - s.from) / 6) % 4 };
+      const k = cuts.find((x) => t >= x.from && t < x.to);
+      if (k)
+        return {
+          ...p,
+          state: 'cut' as const,
+          frame: kit.frameOf('cut', build, t - k.from),
+          hand: k.hand,
+        };
+      return p;
     });
     return { ...track, poses } as Track;
   };
-  const tracksOut = sheds.length ? out.map((t) => (t.actor.id === carrier ? shedding(t) : t)) : out;
-  return { ...strip, tracks: tracksOut, failures: [...strip.failures, ...failures] };
+  const tracksOut =
+    sheds.length || cuts.length ? out.map((t) => (t.actor.id === carrier ? shedding(t) : t)) : out;
+  return {
+    ...strip,
+    tracks: tracksOut,
+    feats: [...strip.feats, ...feats],
+    failures: [...strip.failures, ...failures],
+  };
 };

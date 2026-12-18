@@ -179,7 +179,8 @@ describe('the star', () => {
       ...EXAMPLES.find((e) => e.id === 'run-down')!,
       feats: [{ kind: 'burst', by: 'RB', start: 2, end: 3 }],
     });
-    expect(breakaway.feats.map((f) => f.label)).toEqual(['BREAKAWAY']);
+    const burst = breakaway.feats.filter((f) => f.kind === 'burst');
+    expect(burst.map((f) => f.label)).toEqual(['BREAKAWAY']);
   });
 });
 

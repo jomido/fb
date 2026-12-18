@@ -267,6 +267,7 @@ const NOT_FREE: ReadonlySet<string> = new Set([
   'grab',
   'tackle',
   'tackled',
+  'slip',
   'down',
   'diveTackle',
   'getUp',
@@ -963,6 +964,7 @@ const PILE_TURN = 0.3;
 /** States of a man on the ground, who stays there when the ball comes out. */
 const LYING: ReadonlySet<string> = new Set([
   'tackled',
+  'slip',
   'down',
   'diveTackle',
   'getUp',
@@ -1019,6 +1021,7 @@ export const choreograph = (call: PlayCall): ActionStrip => {
     simulate: simulate as OpenKit['simulate'],
     speedOf,
     durationOf,
+    frameOf,
   };
   const memo: OpenMemo = {};
   const opens = (strip: ActionStrip, pins?: ReadonlyMap<string, number>): ActionStrip =>

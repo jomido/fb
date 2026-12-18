@@ -14,6 +14,8 @@
  * with the seed in the URL, so a change to completion shows on reload. A
  * box above the list cuts it to the plays whose label has every word typed
  * (`find=` keeps them); a chained down is tagged if its id does not say so.
+ * A sweep's down (`sample=g1-708`): drawn exactly as the sweep drew it, from
+ * the `fb sample` file the server's FB_LAB_SAMPLE names (`/api/lab/sample`).
  *
  * Keys: Space play or pause · Left and Right step a tick (Shift: ten) · 0
  * from the start · S slow motion. Beside the field: the call, each field
@@ -60,6 +62,8 @@ type Options = {
   real?: string;
   /** Words the real plays' list is cut down to (`find=` in the URL). */
   find?: string;
+  /** A sweep sample's down (`g1:708`), as the sample completed it; before `real` and `play`. */
+  sample?: string;
   seed: number;
   team: string;
   opponent: string;
@@ -149,11 +153,12 @@ export const names = (real: string | undefined, id: string): boolean =>
   real !== undefined && (real === id || slug(real) === slug(id));
 
 export const downsHref = (o: Options): string =>
-  `?page=downs${o.real ? '' : `&play=${o.play}`}&team=${o.team}&opponent=${o.opponent}&scale=${o.scale}` +
+  `?page=downs${o.real || o.sample ? '' : `&play=${o.play}`}&team=${o.team}&opponent=${o.opponent}&scale=${o.scale}` +
   (o.frame !== 640 ? `&frame=${o.frame}` : '') +
   (o.zoom !== 16 ? `&zoom=${o.zoom}` : '') +
   (o.left ? '&dir=left' : '') +
-  (o.real ? `&real=${slug(o.real)}&seed=${o.seed}` : '') +
+  (o.sample ? `&sample=${slug(o.sample)}` : '') +
+  (o.real && !o.sample ? `&real=${slug(o.real)}&seed=${o.seed}` : '') +
   (o.find ? `&find=${encodeURIComponent(o.find).replace(/%20/g, '+')}` : '') +
   (o.track && Object.keys(o.track).length > 0 ? `&track=${trackParam(o.track)}` : '');
 
@@ -176,6 +181,7 @@ export const downsOptions = (params: URLSearchParams): Options => {
     seed: Math.max(1, Number.parseInt(params.get('seed') ?? '', 10) || 1),
     ...(params.get('real') ? { real: params.get('real')! } : {}),
     ...(params.get('find') ? { find: params.get('find')! } : {}),
+    ...(params.get('sample') ? { sample: params.get('sample')! } : {}),
     ...(params.has('tick') ? { tick: Math.max(0, Number(params.get('tick')) || 0) } : {}),
     ...(params.get('track') ? { track: parseTrack(params.get('track')!) } : {}),
   };
@@ -301,8 +307,27 @@ const loadReal = async (): Promise<PartialCall[] | string> => {
   }
 };
 
+/** A sweep sample's down, or why there is none (the server's word for it). */
+const loadSample = async (down: string): Promise<Down | string> => {
+  try {
+    const res = await fetch(`/api/lab/sample/${encodeURIComponent(down)}`);
+    if (res.ok) return (await res.json()) as Schemas['LabCompleted'];
+    const why = ((await res.json()) as { detail?: string }).detail;
+    return `sample ${down}: ${why ?? res.status} (FB_LAB_SAMPLE, with vp run dev)`;
+  } catch {
+    return 'sample downs need the server running: vp run dev';
+  }
+};
+
 export const renderDowns = (root: HTMLElement, o: Options): void => {
   void loadReal().then(async (real) => {
+    if (o.sample) {
+      const got = await loadSample(o.sample);
+      if (typeof got !== 'string') return drawDowns(root, o, got, real);
+      // None: the page as it would be without it, saying why.
+      const fallback = { call: EXAMPLES.find((c) => c.id === o.play)!, notes: [] };
+      return drawDowns(root, { ...o, sample: undefined, real: undefined }, fallback, got);
+    }
     const partial = typeof real === 'string' ? undefined : real.find((p) => names(o.real, p.id));
     let down: Down = { call: EXAMPLES.find((c) => c.id === o.play)!, notes: [] };
     if (partial) {
@@ -496,16 +521,20 @@ const drawDowns = (
   // ---- the page ----
   const plays = el('div', { display: 'flex', gap: '12px', flexWrap: 'wrap', margin: '4px 0 8px' });
   for (const c of EXAMPLES) {
-    const a = link(downsHref({ ...o, play: c.id }));
+    const a = link(downsHref({ ...o, sample: undefined, real: undefined, play: c.id }));
     a.textContent = c.id;
     a.title = c.title;
-    const on = !o.real && c.id === o.play;
+    const on = !o.real && !o.sample && c.id === o.play;
     a.style.color = css(on ? ramp('ash', 4) : ramp('ash', 2));
     if (on) a.style.textDecoration = 'underline';
     plays.append(a);
   }
   const reals = el('div', { margin: '2px 0 8px', color: css(ramp('ash', 2)) });
-  if (typeof real === 'string') reals.textContent = real;
+  if (o.sample)
+    reals.append(
+      el('span', { color: css(ramp('ash', 4)), marginRight: '12px' }, `sample down ${o.sample}`),
+    );
+  if (typeof real === 'string') reals.append(real);
   else {
     const search = el('input', { font: 'inherit', width: '220px', marginRight: '8px' });
     search.type = 'search';
@@ -531,7 +560,13 @@ const drawDowns = (
       history.replaceState(null, '', downsHref({ ...o, zoom, track, find: find() }));
     });
     pick.addEventListener('change', () => {
-      location.search = downsHref({ ...o, real: pick.value || undefined, seed: 1, find: find() });
+      location.search = downsHref({
+        ...o,
+        sample: undefined,
+        real: pick.value || undefined,
+        seed: 1,
+        find: find(),
+      });
     });
     reals.append(search, pick);
   }
@@ -646,7 +681,7 @@ const drawDowns = (
     ),
     plays,
     reals,
-    ...(o.real
+    ...(o.real && !o.sample
       ? [choose('seed', SEEDS, o.seed, (seed) => downsHref({ ...o, seed: Number(seed) }))]
       : []),
     choose('offense', teams, o.team, (team) => downsHref({ ...o, team: String(team) })),
