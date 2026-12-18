@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { laneRange } from './pass';
+import { laneRange } from './geometry';
 import { sharp } from './script';
 import { DOWN_TO_WHISTLE, RUN_PACE, finish, runTicks } from './tackle';
 import { HZ } from './strip';

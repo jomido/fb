@@ -21,11 +21,15 @@
  *   and on its side of the ball (left, right, or within `MIDDLE` of it), with every man the
  *   record names as tackler or sacker within `TACKLER_NEAR` yards of it; a sacked ball is
  *   the offense's;
+ * - out of bounds: the ball crosses the sideline (to `SPOT_NEAR` yards) on its side at the
+ *   record's spot downfield, and is out at the whistle;
+ * - a touchdown: the side that scores carries the ball over the goal line by the whistle;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
  *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
 
 import type { Down } from './down';
+import { HALF_WIDTH } from './geometry';
 import { type ActionStrip, type BallPose, HZ, type Point, SET } from './strip';
 
 const PASSES = new Set(['bullet', 'touch', 'lob']);
@@ -129,6 +133,31 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     }
     if (kind === 'sack' && !offense.has(ball.holder ?? ''))
       broken.push('the sacked ball is not the offense`s');
+  }
+  const out = down.beats.find((b) => b.kind === 'outOfBounds');
+  if (out && ball) {
+    // Where it crosses the sideline, which the record spots; it is still out at the whistle.
+    const across = (b: BallPose) => Math.abs(b.y + (down.hash ?? 0));
+    const crossed = strip.ball.slice(0, end + 1).find((b) => across(b) >= HALF_WIDTH) ?? ball;
+    if (out.at?.x !== undefined && out.at.x !== null && Math.abs(crossed.x - out.at.x) > SPOT_NEAR)
+      broken.push(`the ball goes out at ${crossed.x.toFixed(1)}, not ${out.at.x}`);
+    const past = across(ball) >= HALF_WIDTH - SPOT_NEAR;
+    const sideOf = Math.sign(ball.y + (down.hash ?? 0));
+    const side = out.at?.lane === 'left' ? -1 : out.at?.lane === 'right' ? 1 : 0;
+    if (!past || (side !== 0 && sideOf !== side))
+      broken.push(`the ball is not out of bounds on the ${out.at?.lane ?? 'either'} side`);
+  }
+  const score = down.beats.find((b) => b.kind === 'touchdown');
+  if (score?.at?.x !== undefined && score.at.x !== null) {
+    const goal = score.at.x;
+    const theirs = down.beats.some((b) => b.kind === 'interception');
+    const scorers = new Set(
+      players.filter((p) => p.team === (theirs ? 'defense' : 'offense')).map((p) => p.id),
+    );
+    const over = strip.ball
+      .slice(0, end + 1)
+      .some((b) => scorers.has(b.holder ?? '') && (goal >= 0 ? b.x >= goal : b.x <= goal));
+    if (!over) broken.push('nobody carries the ball over the goal line');
   }
   const fouls = down.beats.filter((b) => b.kind === 'foul');
   if (strip.flags.length < fouls.length)

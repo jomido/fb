@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { OFFICIALS } from '../players/officials';
 import type { Down } from './down';
 import { factsBroken } from './facts';
+import { HALF_WIDTH } from './geometry';
 import { FIXTURE } from './fixture';
 import { type ActionStrip, HZ, type Pose, SET, type Track } from './strip';
 
@@ -177,6 +178,37 @@ describe('the facts', () => {
     const defender = down.players.find((m) => m.unit === 'defense')!.person!;
     expect(factsBroken(down, { ...s, tracks, ball: there(beat.at!.x!, defender) })).toContain(
       'the sacked ball is not the offense`s',
+    );
+  });
+
+  it('want a ball out of bounds where the record spots it, on its side', () => {
+    const down = named('2023 handoff outOfBounds');
+    const beat = down.beats.find((b) => b.kind === 'outOfBounds')!;
+    const given = down.beats.find((b) => b.kind === 'handoff')!.who[0]!;
+    const s = standing(down);
+    const side = beat.at!.lane === 'left' ? -1 : 1;
+    const line = side * HALF_WIDTH - (down.hash ?? 0);
+    const run = (x: number, y: number) =>
+      s.ball.map((b, t) => (t > SET + 30 ? { ...b, x, y, holder: given } : b));
+    expect(factsBroken(down, { ...s, ball: run(beat.at!.x!, line + side * 2) })).toEqual([]);
+    expect(factsBroken(down, { ...s, ball: run(beat.at!.x! + 3, line + side * 2) }).join()).toMatch(
+      /goes out at/,
+    );
+    expect(factsBroken(down, { ...s, ball: run(beat.at!.x!, 0) }).join()).toMatch(
+      /not out of bounds/,
+    );
+  });
+
+  it('want a touchdown carried over the goal line by the side that scores', () => {
+    const down = named('2023 handoff touchdown');
+    const beat = down.beats.find((b) => b.kind === 'touchdown')!;
+    const given = down.beats.find((b) => b.kind === 'handoff')!.who[0]!;
+    const s = standing(down);
+    const run = (x: number) =>
+      s.ball.map((b, t) => (t > SET + 30 ? { ...b, x, y: 0, holder: given } : b));
+    expect(factsBroken(down, { ...s, ball: run(beat.at!.x! + 1) })).toEqual([]);
+    expect(factsBroken(down, { ...s, ball: run(beat.at!.x! - 1) })).toContain(
+      'nobody carries the ball over the goal line',
     );
   });
 });

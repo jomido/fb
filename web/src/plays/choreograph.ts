@@ -8,8 +8,9 @@
  * man means to do, who has the ball. Everyone then moves through one simulation (sim.ts),
  * the officials with them (crew.ts); after the whistle the men ease off. A foul the record
  * does not place gets its flag after the whistle, at its man. Drawn so far: kneels, spikes
- * and fouls before the snap (snapped.ts), runs that end in a tackle (run.ts), and dropbacks: passes caught or picked off and
- * run to a tackle, incompletions, sacks and scrambles to a tackle (pass.ts). Any other
+ * and fouls before the snap (snapped.ts), runs, handed off or kept (run.ts), and dropbacks: passes caught or picked off and run
+ * with, incompletions, sacks and scrambles (pass.ts); each carry ending in a tackle, out of
+ * bounds or in the end zone (tackle.ts). Any other
  * down gives null, and the field draws nothing for it.
  */
 
@@ -48,7 +49,7 @@ export const kindOf = (down: Down): Kind | null => {
   const kinds = main.map((b) => b.kind).join(' ');
   if (kinds === 'kneel') return 'kneel';
   if (kinds === 'spike') return 'spike';
-  if (kinds === 'handoff tackle') return 'run';
+  if (/^(handoff )?(tackle|outOfBounds|touchdown)$/.test(kinds)) return 'run';
   const dropback = dropbackOf(kinds);
   if (dropback) return dropback;
   if (main.length > 0 && main.every((b) => b.kind === 'foul' && b.dead === true)) return 'deadFoul';

@@ -50,6 +50,9 @@ export type Intent = {
   readonly through?: boolean;
   /** He runs with the ball tucked (a carrier's run). */
   readonly carry?: boolean;
+  /** Most change of speed this tick, if not his own `accel`: a hit stops a man harder than
+   * his legs could, yards per second per second. */
+  readonly accel?: number;
   /** A facing, or a point to look at; else he faces where he goes. */
   readonly face?: Facing | Point | null;
   readonly act?: Act | null;
@@ -104,7 +107,7 @@ const step = (r: Running, t: number, all: ReadonlyMap<string, Body>): Body => {
     if (d > 0.02) desired = scale(gap, speed / d);
   }
   const dv = sub(desired, body.v);
-  const most = agent.accel / HZ;
+  const most = (want.accel ?? agent.accel) / HZ;
   const k = Math.min(1, most / (Math.hypot(dv[0], dv[1]) || 1));
   const v: Point = [body.v[0] + dv[0] * k, body.v[1] + dv[1] * k];
   const at: Point = [body.at[0] + v[0] / HZ, body.at[1] + v[1] / HZ];

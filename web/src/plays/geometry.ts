@@ -22,3 +22,21 @@ export const sideline = (hash: number, side: -1 | 1): number => side * HALF_WIDT
 
 /** The middle of the field across, for a ball `hash` from it. */
 export const middle = (hash: number): number => -hash;
+
+/** How far from the snap across a pass or a run up the middle stays, yards (facts.MIDDLE). */
+const MIDDLE = 2.5;
+
+export type Range = readonly [lo: number, hi: number];
+
+/** Where across a lane is, keeping two yards in from the sidelines. */
+export const laneRange = (lane: string | null | undefined, hash: number): Range => {
+  const left = -(HALF_WIDTH - 2) - hash;
+  const right = HALF_WIDTH - 2 - hash;
+  if (lane === 'left') return [left, -1];
+  if (lane === 'right') return [1, right];
+  if (lane === 'middle') return [-MIDDLE, MIDDLE];
+  return [left, right];
+};
+
+/** `v` within a range. */
+export const clamp = (v: number, [lo, hi]: Range): number => Math.max(lo, Math.min(hi, v));

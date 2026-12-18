@@ -53,9 +53,13 @@ All in `web/src/plays/`, pure:
    it comes down, then a catch, a pick (its man sitting deeper and coming
    forward to it) or an incompletion; a sack, the sacker shedding to meet
    the passer at the spot; a scramble out of the pocket to the spot.
-   Each carry ends the same way (`tackle.ts`; runs still have their own
-   copy of it): the tacklers named by the record meet him short of the spot
-   and drive him to it, everyone else to the ball. Each plan is timed backwards from where and when the record
+   Every carry ends one of three ways (`tackle.ts`): the tacklers named by
+   the record meet him short of the spot and drive him to it (the hit stops
+   him harder than his legs could: `Intent.accel`), everyone else to the
+   ball; or he runs out of bounds there, the nearest man forcing him; or he
+   runs into the end zone, and his side comes to celebrate with him, the
+   referee signalling. A run may be the quarterback's own (or a direct
+   snap's man's), or a jet sweep by a receiver or an end handed it. Each plan is timed backwards from where and when the record
    ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
    and slowing for a turn of more than 60 degrees (`script.sharp`). `choreograph.ts` adds what
    every kind shares: fouls after the whistle, men easing off, the

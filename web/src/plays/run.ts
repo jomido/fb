@@ -1,19 +1,20 @@
 /**
- * A RUN that ends in a tackle: the quarterback hands off, the back takes it through the hole
- * the record's gap and lane name, and he is brought down where the record spots the ball, by
- * the men it names.
+ * A RUN: the quarterback hands off (or keeps it, or the man a direct snap goes to runs it),
+ * the back takes it through the hole the record's gap and lane name, and the carry ends where
+ * the record says: brought down at its spot by the men it names, run out of bounds there, or
+ * into the end zone (tackle.ts).
  *
  * Planned backward from the end. The spot is fixed; the back runs at his natural pace, and
  * any time the record has to spare is his patience behind the line (a second at most), then
  * contact: held up and driven to the spot with the tacklers on him, then the pile. The
  * tacklers are cast first: each is freed (shedding his block, or reading from depth) in time
- * to meet the back where contact comes. Every other man has a job: the line and the tight
- * ends block the front, a fullback leads on a linebacker, the receivers stalk the backs over
- * them; the rest of the defense flows to the ball, keeping off him till contact, then joins
- * it.
+ * to meet the back where contact comes. A receiver or an end handed it runs a jet sweep.
+ * Every other man has a job: the line and the tight ends block the front, a fullback leads
+ * on a linebacker, the receivers stalk the backs over them; the rest of the defense flows to
+ * the ball, keeping off him till contact, then joins it.
  */
 
-import { HALF_WIDTH, add, dist, scale, sub } from './geometry';
+import { add, dist, scale, sub } from './geometry';
 import { nearer } from './lineup';
 import type { Player } from './men';
 import {
@@ -28,12 +29,31 @@ import {
 } from './script';
 import type { Body, Intent } from './sim';
 import { HZ, type Point, SET } from './strip';
-import { CARRIER_ACCEL, DOWN_TO_WHISTLE, DRIVE, RUN_PACE, TACKLER_PACE, runTicks } from './tackle';
+import {
+  BREAKAWAY,
+  CARRIER_ACCEL,
+  DOWN_TO_WHISTLE,
+  DRIVE,
+  RUN_PACE,
+  TACKLER_PACE,
+  carrierMind,
+  endAt,
+  endEvent,
+  endSignal,
+  endingOf,
+  ended,
+  pursuerMind,
+  runTicks,
+  tacklerMind,
+  teammateMind,
+} from './tackle';
 
 /** The longest he waits behind the line for his hole, ticks. */
 export const PATIENCE = 48;
 /** Ticks into the quarterback's handoff that the ball leaves him (players/poses.ts). */
 const GIVE = 22;
+/** Ticks the keeper takes the snap before he runs. */
+const TAKE_SNAP = 10;
 /** Ticks into the back's takeHandoff that he has it. */
 const TAKE = 14;
 /** How near a block's two men stand, yards. */
@@ -41,10 +61,20 @@ const ENGAGED = 1.05;
 
 /** The setting with the record's tacklers standing on the side the run goes to. */
 export const castRun = (s: Setting): Setting => {
-  const tackle = s.down.beats.find((b) => b.kind === 'tackle');
+  const tackle = endingOf(s.down)?.beat;
   const lane = tackle?.at?.lane;
   const toward: Point = [tackle?.at?.x ?? 0, lane === 'left' ? -5 : lane === 'right' ? 5 : 0];
-  return tackle ? { ...s, spots: nearer(s.spots, s.men, tackle.who, toward) } : s;
+  const spots = tackle ? nearer(s.spots, s.men, tackle.who, toward) : new Map(s.spots);
+  // A receiver or an end handed it runs a jet sweep: he takes it at speed across the
+  // backfield, from a few yards off the line on the side away from where he goes.
+  const given = s.down.beats.find((b) => b.kind === 'handoff')?.who[0];
+  const jet = s.men.find((m) => m.id === given && (m.group === 'WR' || m.group === 'TE'));
+  const was = jet ? spots.get(jet.id) : undefined;
+  if (jet && was) {
+    const from = lane === 'left' ? 1 : lane === 'right' ? -1 : was.at[1] < 0 ? -1 : 1;
+    spots.set(jet.id, { ...was, at: [-1.5, from * 5.5], stance: 'stance2' });
+  }
+  return { ...s, spots };
 };
 
 type Block = { readonly by: Player; readonly on: Player; readonly until: number };
@@ -52,23 +82,27 @@ type Block = { readonly by: Player; readonly on: Player; readonly until: number 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
 export const planRun = (s: Setting): Plan | null => {
-  const { down, men, spots, rng, qb } = s;
+  const { down, men, spots, rng, qb, hash } = s;
   const handoff = down.beats.find((b) => b.kind === 'handoff');
-  const tackle = down.beats.find((b) => b.kind === 'tackle');
-  const endX = tackle?.at?.x;
-  if (!handoff || !tackle || endX === undefined || endX === null || !qb) return null;
+  const ending = endingOf(down);
+  const endX = ending?.beat.at?.x;
+  if (!ending || endX === undefined || endX === null || !qb) return null;
+  const { how, beat } = ending;
   const at = (m: Player) => spots.get(m.id)!.at;
   const offense = men.filter((m) => m.team === 'offense');
   const defense = men.filter((m) => m.team === 'defense');
+  // Handed off, or the quarterback's own (or the man a direct snap goes to).
+  const keeper = handoff ? undefined : (offense.find((m) => m.id === down.snapped) ?? qb);
   const carrier =
-    offense.find((m) => handoff.who.includes(m.id)) ??
+    keeper ??
+    offense.find((m) => handoff!.who.includes(m.id)) ??
     offense.find((m) => m.group === 'RB') ??
     offense.find((m) => m !== qb && m.group !== 'OL');
   if (!carrier) return null;
   const snap = SET;
 
   // Where: the hole by the gap and the lane, then the spot the record gives.
-  const lane = tackle.at?.lane ?? null;
+  const lane = beat.at?.lane ?? null;
   const side: -1 | 0 | 1 = lane === 'left' ? -1 : lane === 'right' ? 1 : 0;
   // The edge of the line: its outermost lineman or attached end, not a split receiver.
   const onLine = offense.filter(
@@ -81,31 +115,44 @@ export const planRun = (s: Setting): Plan | null => {
       ? rng.range(-0.75, 0.75)
       : side * (gap === 'guard' ? 1.5 : gap === 'tackle' ? 3 : edge(side) + 1.8);
   const drift = side * rng.range(0, Math.min(4, Math.max(0, endX) / 3)) + rng.range(-0.5, 0.5);
-  const inside = HALF_WIDTH - 2;
-  const end: Point = [endX, Math.max(-inside - s.hash, Math.min(inside - s.hash, holeY + drift))];
+  const end = endAt(how, endX, how === 'out' ? lane : null, hash, holeY + drift);
 
-  // The mesh, where the ball changes hands.
+  // The mesh, where the ball changes hands (where the keeper takes the snap).
   const qbAt = at(qb);
   const shotgun = qbAt[0] < -3;
   const toward = sign(holeY || at(carrier)[1] || 1);
-  const mesh: Point = shotgun
-    ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
-    : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
-  const handTick = snap + Math.max(36, Math.round((dist(at(carrier), mesh) / 5) * HZ));
+  const mesh: Point = keeper
+    ? add(at(keeper), [0.4, 0])
+    : shotgun
+      ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
+      : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
+  const handTick = keeper
+    ? snap + TAKE_SNAP
+    : snap + Math.max(36, Math.round((dist(at(carrier), mesh) / 5) * HZ));
 
-  // Who brings him down: the men the record names, else the defender nearest the end.
-  const named = defense.filter((m) => tackle.who.includes(m.id));
-  const tacklers = named.length
-    ? named
-    : [defense.reduce((a, b) => (dist(at(b), end) < dist(at(a), end) ? b : a))];
+  // Who brings him down: the men the record names, else the defender nearest the end; out of
+  // bounds, the nearest forces him; nobody stops a score.
+  const named = defense.filter((m) => beat.who.includes(m.id));
+  const tacklers =
+    how === 'score'
+      ? []
+      : named.length
+        ? named
+        : [defense.reduce((a, b) => (dist(at(b), end) < dist(at(a), end) ? b : a))];
 
   // When: the back's natural run to the contact, no sooner than a tackler can be there; then
-  // what the record leaves to spare is patience behind the line, contact, and the pile.
+  // what the record leaves to spare is patience behind the line, contact, and the pile. Out of
+  // bounds or into the end zone, nobody meets him: what is left he takes getting there.
+  const pace = how === 'tackle' ? RUN_PACE : BREAKAWAY;
   const hole: Point = [0.3, holeY];
-  const stuffed = endX < 0.5;
+  const stuffed = endX < 0.5 && how === 'tackle';
   const from = stuffed ? mesh : hole;
   const reach = (p: Point) =>
-    Math.max(...tacklers.map((m) => snap + 14 + Math.round((dist(at(m), p) / TACKLER_PACE) * HZ)));
+    how === 'tackle'
+      ? Math.max(
+          ...tacklers.map((m) => snap + 14 + Math.round((dist(at(m), p) / TACKLER_PACE) * HZ)),
+        )
+      : 0;
   const wait: Point = [-1, holeY];
   // From the mesh (or, after waiting, from the wait) through the hole to a point.
   const route = (p: Point, waited: boolean): Point[] =>
@@ -115,19 +162,29 @@ export const planRun = (s: Setting): Plan | null => {
   const toWait = handTick + runTicks(dist(mesh, wait), RUN_PACE, CARRIER_ACCEL);
   const along = (p: Point, patience: number) =>
     patience > 0
-      ? toWait + patience + runTicks(length(route(p, true)), RUN_PACE, CARRIER_ACCEL)
-      : handTick + runTicks(length(route(p, false)), RUN_PACE, CARRIER_ACCEL);
+      ? toWait + patience + runTicks(length(route(p, true)), pace, CARRIER_ACCEL)
+      : handTick + runTicks(length(route(p, false)), pace, CARRIER_ACCEL);
   const record = snap + Math.round((down.length ?? 4) * HZ) - DOWN_TO_WHISTLE;
   const first = Math.max(along(end, 0), reach(end));
   const spare = Math.max(0, record - first);
-  const patience = stuffed ? 0 : Math.min(spare, PATIENCE);
-  const drive = Math.min(spare - patience, DRIVE);
+  const patience =
+    stuffed || keeper || (how !== 'tackle' && down.filled.includes('length'))
+      ? 0
+      : Math.min(spare, PATIENCE);
+  const drive = how === 'tackle' ? Math.min(spare - patience, DRIVE) : 0;
   // He is met short of the spot, and driven on to it.
   const driven = drive > 10 ? Math.min(1.5, Math.max(0.3, dist(from, end))) : 0;
   const contact: Point = add(end, scale(sub(from, end), driven / Math.max(0.01, dist(from, end))));
-  const meet = Math.max(along(contact, patience), reach(contact));
-  const downTick = Math.max(meet + drive, record);
-  const whistle = downTick + DOWN_TO_WHISTLE;
+  // Nobody stops him: he takes longer only to fit a length the record really timed.
+  const timed = !down.filled.includes('length');
+  const meet = Math.max(
+    along(contact, patience),
+    reach(contact),
+    how === 'tackle' || !timed ? 0 : record,
+  );
+  const downTick = how === 'tackle' ? Math.max(meet + drive, record) : meet;
+  const fin = ended(how, from, contact, end, meet, downTick);
+  const whistle = fin.whistle;
 
   // His appointments: the mesh, any wait, the hole, the contact.
   const leaving = patience > 0 ? toWait + patience : handTick;
@@ -195,41 +252,39 @@ export const planRun = (s: Setting): Plan | null => {
   const carrierAt = (all: ReadonlyMap<string, Body>) => all.get(carrier.id)!.at;
   const forward = (m: Player) => (m.team === 'offense' ? 1 : -1);
 
-  // The back.
+  // The back (or the keeper).
   minds.set(carrier.id, (t, me) => {
     const set = atSet(s, carrier, t, snap);
     if (set) return set;
-    if (t >= downTick + 36 && t < whistle + 20)
-      return { act: { state: 'down', since: downTick + 36 } };
-    if (t >= whistle + 20 && t < whistle + 76)
-      return { act: { state: 'getUp', since: whistle + 20 } };
-    if (t >= whistle + 76) return null;
-    if (t >= downTick) return { act: { state: 'tackled', since: downTick }, to: me.at };
-    if (t >= meet)
-      return { to: end, by: downTick, act: { state: 'heldUp', since: meet }, face: 'E' };
+    if (t >= meet) return carrierMind(fin, add(end, fin.toward))(t, me);
+    if (keeper && t < handTick) return { act: { state: 'takeSnap', since: snap } };
     const go = keep(legs, t, 8.5);
-    const exchange = t >= handTick - TAKE && t < handTick + 21;
-    if (exchange) return { ...go, act: { state: 'takeHandoff', since: handTick - TAKE } };
-    return { ...go, carry: t >= handTick };
+    // Over the sideline or the goal line he runs on through it.
+    const last = go?.to === contact;
+    const on = go && last && how !== 'tackle' ? { ...go, through: true } : go;
+    const exchange = !keeper && t >= handTick - TAKE && t < handTick + 21;
+    if (exchange) return { ...on, act: { state: 'takeHandoff', since: handTick - TAKE } };
+    return { ...on, carry: t >= handTick };
   });
 
   // The quarterback: to the mesh, the handoff, then a fake away from it.
   const giveAt: Point = shotgun ? qbAt : [mesh[0] + 0.5, mesh[1] - 0.7 * toward];
   const fake: Point = add(giveAt, [-1.5, -3 * toward]);
-  minds.set(qb.id, (t) => {
-    const set = atSet(s, qb, t, snap);
-    if (set) return set;
-    if (t < snap + 10) return { act: { state: 'takeSnap', since: snap } };
-    if (t < handTick - GIVE) return { to: giveAt, by: handTick - GIVE, face: mesh };
-    if (t < handTick + 26)
-      return { to: giveAt, act: { state: 'handoff', since: handTick - GIVE }, face: mesh };
-    if (t < whistle) return { to: fake, pace: 4 };
-    return null;
-  });
+  if (!keeper)
+    minds.set(qb.id, (t) => {
+      const set = atSet(s, qb, t, snap);
+      if (set) return set;
+      if (t < snap + 10) return { act: { state: 'takeSnap', since: snap } };
+      if (t < handTick - GIVE) return { to: giveAt, by: handTick - GIVE, face: mesh };
+      if (t < handTick + 26)
+        return { to: giveAt, act: { state: 'handoff', since: handTick - GIVE }, face: mesh };
+      if (t < whistle) return { to: fake, pace: 4 };
+      return null;
+    });
 
   // Blockers and the blocked.
   for (const m of men) {
-    if (m === carrier || m === qb) continue;
+    if (m === carrier || (m === qb && !keeper)) continue;
     const mine = blockOf.get(m.id);
     const theirs = blockOn.get(m.id);
     const tackler = tacklers.includes(m);
@@ -258,34 +313,20 @@ export const planRun = (s: Setting): Plan | null => {
       const shed = shedAt.get(m.id);
       if (tackler && shed !== undefined && theirs && t < shed + 12)
         return { act: { state: 'rushMove', since: shed }, to: me.at };
-      if (t >= whistle) {
-        if (tackler && t < whistle + 40) return { act: { state: 'down', since: downTick + 30 } };
-        return null;
-      }
       if (tackler) {
-        if (t >= downTick)
-          return { act: { state: 'tackle', since: downTick - 8 }, to: add(ball, [0.6, 0]) };
-        if (t >= meet - 4 && dist(me.at, ball) < 1.6)
-          return { act: { state: 'anchor', since: meet }, to: add(ball, [0.8, 0]), face: 'W' };
-        if (t >= meet - 4) return { to: add(ball, [0.8, 0]), face: ball };
         if (t < go) return { to: me.at, face: ball };
-        return { to: add(contact, [0.8, 0]), by: meet, face: ball };
+        return tacklerMind(fin, 8.5)(t, me, ball);
       }
+      if (t >= whistle && how !== 'score') return null;
       if (t < go) return { to: me.at, face: ball };
       if (m.team === 'offense') {
+        if (how === 'score' && t >= meet) return teammateMind(fin)(t, me, ball);
+        if (t >= whistle) return null;
         // No man to block: downfield a few steps, then watch.
         return { to: add(spots.get(m.id)!.at, [4 * forward(m), 0]), pace: 3, face: ball };
       }
       // The rest of the defense flows to the ball: off him till contact, then onto him.
-      const off = sub(me.at, ball);
-      const d = Math.hypot(off[0], off[1]) || 1;
-      if (t >= meet && d < 6)
-        return {
-          to: add(ball, scale(off, 1 / d)),
-          act: d < 1.3 ? { state: 'drive', since: meet } : null,
-          face: ball,
-        };
-      return { to: add(ball, scale(off, 3 / d)), pace: 7, face: ball };
+      return pursuerMind(fin, 7)(t, me, ball);
     });
   }
 
@@ -296,6 +337,10 @@ export const planRun = (s: Setting): Plan | null => {
     minds,
     ball: (t, where) => held(holder(t), where),
     dead: end,
-    events: [{ tick: handTick, kind: 'handoff', text: 'handoff' }],
+    signal: endSignal(fin),
+    events: [
+      ...(keeper ? [] : [{ tick: handTick, kind: 'handoff', text: 'handoff' }]),
+      ...endEvent(fin),
+    ],
   };
 };

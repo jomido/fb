@@ -113,8 +113,9 @@ From earlier plans and still his (memory: story fits facts):
    sheets: `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live
    games need `fb build --all` for VERSION 78). Milestone 2 landed (runs
    ending in a tackle) and milestone 3 (dropbacks to a tackle or an
-   incompletion, sacks, scrambles to a tackle); Jon looks at both on the
-   live field after the lab page. Next: milestone 4, the ends of downs.
+   incompletion, sacks, scrambles to a tackle) and milestone 4 (out of
+   bounds and touchdowns, quarterback runs, returns); Jon looks at them on
+   the live field after the lab page. Next: milestone 5, kicks.
 
 ## The shape
 
@@ -285,9 +286,7 @@ As landed:
 
 - `pass.ts` (`castDropback`, `planDropback`), `tackle.ts` (the end of a
   carry after the ball: `finish`, the carrier's, tacklers' and pursuers'
-  minds; runs take only its constants and `runTicks` so far, their own
-  minds still in `run.ts`); `script.sharp` (a turn past 60 degrees slows a
-  man).
+  minds); `script.sharp` (a turn past 60 degrees slows a man).
   54 of 228 fixture downs drawn: catches, picks and incompletions, sacks and
   scrambles, with and without a foul after the whistle, a throwaway.
 - Coverage: man when the look says so (the named tackler on the target),
@@ -314,8 +313,32 @@ As landed:
 
 - [ ] Out of bounds (someone forces him there), touchdowns, safeties, the
       celebration, the officials' signals.
-- [ ] Draw: runs, passes and scrambles that end this way; picks and their
+- [x] Draw: runs, passes and scrambles that end this way; picks and their
       returns.
+
+As landed:
+
+- `tackle.ts` ends every carry, runs' too now: a tackle, out of bounds
+  (the nearest foe forcing him, the record's spot where he crosses the
+  sideline) or a touchdown (through the goal line, his side celebrating, the
+  referee's signal). `endingOf`, `endAt`, `ended`.
+- Runs: the quarterback's own when there is no handoff (or the man a direct
+  snap goes to); a receiver or an end handed it runs a jet sweep from a few
+  yards off the line on the far side (`castRun`: there is no pre-snap
+  motion). A carry nobody stops goes at `BREAKAWAY` pace, and slows to fit
+  only a length the record timed (Q1).
+- Catches that go out place the catch nearer that sideline; a pick's spot is
+  near the man who picks it, who may break on the ball as it is thrown.
+- `Intent.accel`: a hit stops a held-up carrier harder than his legs could.
+- 119 of 228 fixture downs drawn.
+- Facts added: out of bounds, the ball crosses the sideline on its side at
+  the record's spot and is out at the whistle; a touchdown, the side that
+  scores carries it over the goal line by the whistle.
+- Not yet (so the first box stays open): safeties (the fixture has no
+  scrimmage safety: one would draw as a tackle, with no signal); an out of
+  bounds signal (the officials have none); the forcer is often a step
+  behind rather than on him.
+- Cost: median 3.8 ms a down, worst 13 ms.
 
 ### 5. Kicks
 
@@ -378,3 +401,6 @@ page).
 - 2026-12-18: milestone 3 landed: dropbacks to a tackle or an incompletion,
   sacks, scrambles to a tackle (54 of 228 drawn); `tackle.ts` ends the
   carries after the ball.
+- 2026-12-18: milestone 4 landed: out of bounds and touchdowns for runs,
+  catches, picks and scrambles; quarterback runs and jet sweeps (119 of 228
+  drawn). Safeties not drawn.
