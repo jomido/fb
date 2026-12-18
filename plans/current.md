@@ -112,8 +112,9 @@ From earlier plans and still his (memory: story fits facts):
 3. Milestone 1 landed; Jon's look at lineups is its last box (contact
    sheets: `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live
    games need `fb build --all` for VERSION 78). Milestone 2 landed (runs
-   ending in a tackle); Jon looks at them on the live field. Next:
-   milestone 3, passes.
+   ending in a tackle) and milestone 3 (dropbacks to a tackle or an
+   incompletion, sacks, scrambles to a tackle); Jon looks at both on the
+   live field after the lab page. Next: milestone 4, the ends of downs.
 
 ## The shape
 
@@ -277,8 +278,37 @@ As landed:
 - [ ] The throw at its time to its spot; a catch, an incompletion (a drop,
       a throwaway, a contested ball as charted), an interception; the run
       after the catch on the same simulation.
-- [ ] Sacks and scrambles.
-- [ ] Draw: every pass down that ends in a tackle or an incompletion.
+- [x] Sacks and scrambles.
+- [x] Draw: every pass down that ends in a tackle or an incompletion.
+
+As landed:
+
+- `pass.ts` (`castDropback`, `planDropback`), `tackle.ts` (the end of a
+  carry after the ball: `finish`, the carrier's, tacklers' and pursuers'
+  minds; runs take only its constants and `runTicks` so far, their own
+  minds still in `run.ts`); `script.sharp` (a turn past 60 degrees slows a
+  man).
+  54 of 228 fixture downs drawn: catches, picks and incompletions, sacks and
+  scrambles, with and without a foul after the whistle, a throwaway.
+- Coverage: man when the look says so (the named tackler on the target),
+  else zones with men deep by the coverage's name (a named tackler's zone
+  just past the catch). Rushers: `look.rushers`, the named sackers and
+  hitters first. A throw may fly 0.6 to 1.4 times its kind's speed to meet
+  the target or fit the record (`players/ball.ts` speeds are slow for deep
+  balls).
+- Not yet (so the first two boxes stay open): a hit on the passer
+  (`qb_hit`) drawn as one, drops, contested balls, a throwaway as a
+  throwaway; routes for men other than the target are generic; screens
+  have no blockers out front; a deep pick with no return slow-walks to the
+  record's whistle.
+- Facts added: the throw leaves at the record's time (0.5 s, when not
+  filled) and comes down at its spot and side; the man named in a catch or
+  a pick keeps the ball to the whistle; an incomplete ball is nobody's and on
+  the ground at the whistle; a sack dies at its spot, the offense's, the
+  sackers at it.
+- To look at: the scramble's carrier is held up a long while (up to
+  `DRIVE`, as runs); the protectors stand where they were after the throw.
+- Cost: median 3.7 ms a down, worst 11 ms.
 
 ### 4. The ends of downs
 
@@ -345,3 +375,6 @@ page).
 - 2026-12-18: milestone 2 landed: runs that end in a tackle (17 of 228
   drawn); the kinds' plans split out of `choreograph.ts`. One run scheme
   so far.
+- 2026-12-18: milestone 3 landed: dropbacks to a tackle or an incompletion,
+  sacks, scrambles to a tackle (54 of 228 drawn); `tackle.ts` ends the
+  carries after the ball.

@@ -75,6 +75,16 @@ export const held = (holder: string, where: Where): BallPose => {
  */
 export type Leg = { readonly to: Point; readonly by: number };
 
+/** A turn of more than 60 degrees at `b`, from `a` to `c` (none where two are one point). */
+export const sharp = (a: Point, b: Point, c: Point): boolean => {
+  const u = [b[0] - a[0], b[1] - a[1]];
+  const v = [c[0] - b[0], c[1] - b[1]];
+  const lu = Math.hypot(u[0]!, u[1]!);
+  const lv = Math.hypot(v[0]!, v[1]!);
+  if (lu < 0.01 || lv < 0.01) return false;
+  return (u[0]! * v[0]! + u[1]! * v[1]!) / (lu * lv) < 0.5;
+};
+
 export const keep = (legs: readonly Leg[], t: number, top: number): Intent | null => {
   const leg = legs.find((l) => l.by > t);
   if (!leg) return null;
@@ -82,7 +92,10 @@ export const keep = (legs: readonly Leg[], t: number, top: number): Intent | nul
   const from = i > 0 ? legs[i - 1]! : null;
   // A leg to the same place as the last is a wait there.
   if (from && from.to[0] === leg.to[0] && from.to[1] === leg.to[1]) return { to: leg.to, pace: 0 };
+  // He runs on through a point on his way, unless he turns sharply there (and slows to).
   const next = legs[i + 1];
-  const through = next !== undefined && (next.to[0] !== leg.to[0] || next.to[1] !== leg.to[1]);
+  const here = from?.to ?? null;
+  const on = next !== undefined && (next.to[0] !== leg.to[0] || next.to[1] !== leg.to[1]);
+  const through = on && (here === null || !sharp(here, leg.to, next.to));
   return { to: leg.to, pace: top, by: leg.by, through };
 };

@@ -8,7 +8,8 @@
  * man means to do, who has the ball. Everyone then moves through one simulation (sim.ts),
  * the officials with them (crew.ts); after the whistle the men ease off. A foul the record
  * does not place gets its flag after the whistle, at its man. Drawn so far: kneels, spikes
- * and fouls before the snap (snapped.ts), and runs that end in a tackle (run.ts). Any other
+ * and fouls before the snap (snapped.ts), runs that end in a tackle (run.ts), and dropbacks: passes caught or picked off and
+ * run to a tackle, incompletions, sacks and scrambles to a tackle (pass.ts). Any other
  * down gives null, and the field draws nothing for it.
  */
 
@@ -19,6 +20,7 @@ import type { Down } from './down';
 import { add, dist } from './geometry';
 import { lineup } from './lineup';
 import { type Player, menOf } from './men';
+import { type Dropback, castDropback, dropbackOf, planDropback } from './pass';
 import { castRun, planRun } from './run';
 import { type Plan, type Setting, type Where, stance } from './script';
 import { type Agent, type Body, type Intent, simulate } from './sim';
@@ -32,7 +34,10 @@ export const seedOf = (game: string, down: Down): number => {
   return h >>> 0;
 };
 
-export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run';
+export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run' | Dropback;
+
+const isSnapped = (k: Kind): k is 'kneel' | 'spike' | 'deadFoul' =>
+  k === 'kneel' || k === 'spike' || k === 'deadFoul';
 
 const KICKS = new Set(['punt', 'kickoff', 'field goal', 'extra point']);
 
@@ -44,6 +49,8 @@ export const kindOf = (down: Down): Kind | null => {
   if (kinds === 'kneel') return 'kneel';
   if (kinds === 'spike') return 'spike';
   if (kinds === 'handoff tackle') return 'run';
+  const dropback = dropbackOf(kinds);
+  if (dropback) return dropback;
   if (main.length > 0 && main.every((b) => b.kind === 'foul' && b.dead === true)) return 'deadFoul';
   return null;
 };
@@ -134,8 +141,9 @@ export const choreograph = (down: Down, seed: number): ActionStrip | null => {
   const kind = kindOf(down);
   if (kind === null) return null;
   const set = settingOf(down, seed);
-  const s = kind === 'run' ? castRun(set) : set;
-  const plan: Plan | null = kind === 'run' ? planRun(s) : planSnapped(s, kind);
+  const s = kind === 'run' ? castRun(set) : isSnapped(kind) ? set : castDropback(set);
+  const plan: Plan | null =
+    kind === 'run' ? planRun(s) : isSnapped(kind) ? planSnapped(s, kind) : planDropback(s, kind);
   if (!plan) return null;
   const { men, spots, rng, hash, yardline } = s;
   const { snap, whistle } = plan;

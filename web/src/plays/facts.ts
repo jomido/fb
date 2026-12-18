@@ -12,16 +12,31 @@
  * - the center holds the ball from the set to the snap;
  * - a kneel: an offensive man is down on a knee with the ball at the whistle;
  * - a spike: an offensive man spikes it, and it lies on the ground at the whistle;
- * - a handoff: the man it names has the ball from it to the whistle;
- * - a tackle: the ball dies at the record's spot, to `SPOT_NEAR` yards downfield and on
- *   its side of the ball (left, right, or within `MIDDLE` of it), with every man the record
- *   names as tackler within `TACKLER_NEAR` yards of it;
+ * - a handoff, a catch, a pick: the man it names has the ball from then to the whistle;
+ * - a throw: it leaves at the record's time (to `THROW_NEAR` seconds, where the time is not
+ *   filled), and comes down at its spot (to `SPOT_NEAR` yards downfield, on its side);
+ * - an incompletion: nobody has the ball after the throw, and it lies on the ground at the
+ *   whistle;
+ * - a tackle or a sack: the ball dies at the record's spot, to `SPOT_NEAR` yards downfield
+ *   and on its side of the ball (left, right, or within `MIDDLE` of it), with every man the
+ *   record names as tackler or sacker within `TACKLER_NEAR` yards of it; a sacked ball is
+ *   the offense's;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
  *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
 
 import type { Down } from './down';
-import { type ActionStrip, HZ, SET } from './strip';
+import { type ActionStrip, type BallPose, HZ, type Point, SET } from './strip';
+
+const PASSES = new Set(['bullet', 'touch', 'lob']);
+
+/** Whether a point is on a lane's side of the ball. */
+const onSide = (lane: string | null | undefined, y: number): boolean =>
+  !(
+    (lane === 'left' && y > 0) ||
+    (lane === 'right' && y < 0) ||
+    (lane === 'middle' && Math.abs(y) > MIDDLE)
+  );
 
 /** How far a strip's length may be from the record's timed length, seconds. */
 export const BEND = 1;
@@ -31,6 +46,8 @@ export const SPOT_NEAR = 1;
 export const MIDDLE = 3;
 /** How near the ball a named tackler is at the whistle, yards. */
 export const TACKLER_NEAR = 2;
+/** How near the record's time a throw leaves, seconds. */
+export const THROW_NEAR = 0.5;
 /** How near the man a flag must land, yards. */
 export const FLAG_NEAR = 1.5;
 
@@ -85,31 +102,34 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (!b || b.holder !== null || b.flight !== null || b.height > 0)
       broken.push('the ball is not on the ground at the whistle');
   }
-  const handoff = down.beats.find((b) => b.kind === 'handoff');
-  if (handoff && handoff.who.length > 0) {
-    const to = handoff.who[0]!;
+  for (const kind of ['handoff', 'catch', 'interception']) {
+    const beat = down.beats.find((b) => b.kind === kind);
+    if (!beat || beat.who.length === 0) continue;
+    const to = beat.who[0]!;
     const first = strip.ball.findIndex((b) => b.holder === to);
     const kept = first >= 0 && strip.ball.slice(first, end + 1).every((b) => b.holder === to);
-    if (!kept) broken.push(`${to} does not have the ball from the handoff to the whistle`);
+    if (!kept) broken.push(`${to} does not have the ball from the ${kind} to the whistle`);
   }
-  const tackle = down.beats.find((b) => b.kind === 'tackle');
+  const thrown = down.beats.findIndex((b) => b.kind === 'throw');
+  if (thrown >= 0) broken.push(...throwBroken(down, strip, thrown));
   const ball = strip.ball[end];
-  if (tackle?.at?.x !== undefined && tackle.at.x !== null && ball) {
-    if (Math.abs(ball.x - tackle.at.x) > SPOT_NEAR)
-      broken.push(`the ball dies at ${ball.x.toFixed(1)}, not ${tackle.at.x}`);
-    const lane = tackle.at.lane;
-    const wrong =
-      (lane === 'left' && ball.y > 0) ||
-      (lane === 'right' && ball.y < 0) ||
-      (lane === 'middle' && Math.abs(ball.y) > MIDDLE);
-    if (wrong) broken.push(`the ball dies at ${ball.y.toFixed(1)} across, not ${lane}`);
-  }
-  if (tackle && ball)
-    for (const w of tackle.who) {
+  for (const kind of ['tackle', 'sack'] as const) {
+    const beat = down.beats.find((b) => b.kind === kind);
+    if (!beat || !ball) continue;
+    if (beat.at?.x !== undefined && beat.at.x !== null) {
+      if (Math.abs(ball.x - beat.at.x) > SPOT_NEAR)
+        broken.push(`the ball dies at ${ball.x.toFixed(1)}, not ${beat.at.x}`);
+      if (!onSide(beat.at.lane, ball.y))
+        broken.push(`the ball dies at ${ball.y.toFixed(1)} across, not ${beat.at.lane}`);
+    }
+    for (const w of beat.who) {
       const p = poseOf(w, end);
       if (p && Math.hypot(p.x - ball.x, p.y - ball.y) > TACKLER_NEAR)
-        broken.push(`${w}, who made the tackle, is not at the ball`);
+        broken.push(`${w}, who made the ${kind}, is not at the ball`);
     }
+    if (kind === 'sack' && !offense.has(ball.holder ?? ''))
+      broken.push('the sacked ball is not the offense`s');
+  }
   const fouls = down.beats.filter((b) => b.kind === 'foul');
   if (strip.flags.length < fouls.length)
     broken.push(`${strip.flags.length} flags for ${fouls.length} fouls`);
@@ -125,5 +145,37 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     if (at && Math.hypot(at.x - flag.to[0], at.y - flag.to[1]) > FLAG_NEAR)
       broken.push(`the flag for ${by} lands away from him`);
   });
+  return broken;
+};
+
+/** The facts of a throw: when it leaves, where it comes down, and an incompletion's ball. */
+const throwBroken = (down: Down, strip: ActionStrip, i: number): string[] => {
+  const broken: string[] = [];
+  const beat = down.beats[i]!;
+  const inAir = (b: BallPose | undefined) => b?.flight && PASSES.has(b.flight.kind);
+  const first = strip.ball.findIndex(inAir);
+  if (first < 0) return ['no throw'];
+  let last = first;
+  while (inAir(strip.ball[last + 1])) last++;
+  const timed = beat.t !== null && beat.t !== undefined && !down.filled.includes(`beats.${i}.t`);
+  if (timed && strip.snap !== null) {
+    const t = (first - strip.snap) / HZ;
+    if (Math.abs(t - beat.t!) > THROW_NEAR)
+      broken.push(`the throw leaves at ${t.toFixed(2)} s, not ${beat.t} s`);
+  }
+  const landing = strip.ball[last]!;
+  const at: Point = [landing.x, landing.y];
+  if (beat.at?.x !== undefined && beat.at.x !== null && Math.abs(at[0] - beat.at.x) > SPOT_NEAR)
+    broken.push(`the throw comes down at ${at[0].toFixed(1)}, not ${beat.at.x}`);
+  if (!onSide(beat.at?.lane, at[1]))
+    broken.push(`the throw comes down at ${at[1].toFixed(1)} across, not ${beat.at?.lane}`);
+  if (down.beats.some((b) => b.kind === 'incomplete')) {
+    const end = Math.min(strip.ticks - 1, strip.whistle);
+    if (strip.ball.slice(first, end + 1).some((b) => b.holder !== null))
+      broken.push('someone has the ball after an incompletion');
+    const b = strip.ball[end];
+    if (!b || b.flight !== null || b.height > 0)
+      broken.push('the incomplete ball is not on the ground at the whistle');
+  }
   return broken;
 };

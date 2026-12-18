@@ -28,27 +28,10 @@ import {
 } from './script';
 import type { Body, Intent } from './sim';
 import { HZ, type Point, SET } from './strip';
+import { CARRIER_ACCEL, DOWN_TO_WHISTLE, DRIVE, RUN_PACE, TACKLER_PACE, runTicks } from './tackle';
 
-/** A back's pace with the ball when nobody is on him, yards per second. */
-export const RUN_PACE = 6.5;
 /** The longest he waits behind the line for his hole, ticks. */
 export const PATIENCE = 48;
-/** The longest he is held up and driven before he goes down, ticks. */
-export const DRIVE = 130;
-/** How fast a back gets up to speed, yards per second per second. */
-export const CARRIER_ACCEL = 6;
-
-/** Ticks to cover `d` yards from a standstill, speeding up at `accel` to `top`. */
-export const runTicks = (d: number, top: number, accel: number): number => {
-  const ramp = (top * top) / (2 * accel);
-  const s = d <= ramp ? Math.sqrt((2 * d) / accel) : top / accel + (d - ramp) / top;
-  return Math.round(s * HZ);
-};
-
-/** A tackler's pace to the ball when the plan times him, yards per second. */
-export const TACKLER_PACE = 6;
-/** Ticks from his going down to the whistle. */
-export const DOWN_TO_WHISTLE = 18;
 /** Ticks into the quarterback's handoff that the ball leaves him (players/poses.ts). */
 const GIVE = 22;
 /** Ticks into the back's takeHandoff that he has it. */

@@ -14,7 +14,7 @@ const spotOf = (down: Down): [number, number] => {
 
 /** Everyone standing still: the down's men (an unnamed one as `u<i>`) and seven officials. */
 const standing = (down: Down, over: Partial<ActionStrip> = {}): ActionStrip => {
-  const ticks = SET + 5 * HZ;
+  const ticks = SET + 10 * HZ;
   const [x, y] = spotOf(down);
   const STILL: Pose<'idle'> = { x, y, facing: 'E', state: 'idle', frame: 0, hand: 'right' };
   const given = down.beats.find((b) => b.kind === 'handoff')?.who[0];
@@ -122,6 +122,61 @@ describe('the facts', () => {
     const flags = s.flags.map((f) => ({ ...f, to: [9, 9] as const }));
     expect(factsBroken(fouled, { ...s, flags })).toContain(
       `the flag for ${by} lands away from him`,
+    );
+  });
+
+  it('want a throw at its time, down at its spot, and an incompletion on the ground', () => {
+    const down = named('2023 throw incomplete');
+    const beat = down.beats.find((b) => b.kind === 'throw')!;
+    const s = standing(down);
+    expect(factsBroken(down, s)).toContain('no throw');
+    const at = SET + Math.round(beat.t! * HZ);
+    const x = beat.at!.x!;
+    const y = beat.at!.lane === 'left' ? -5 : 5;
+    const thrown = (from: number, to: [number, number], holder: string | null = null) =>
+      s.ball.map((b, t) =>
+        t < from
+          ? b
+          : t < from + 20
+            ? {
+                x: to[0],
+                y: to[1],
+                height: 2,
+                holder: null,
+                flight: { kind: 'touch' as const, tick: t - from, facing: 'E' as const },
+              }
+            : { x: to[0], y: to[1], height: 0, holder, flight: null },
+      );
+    expect(factsBroken(down, { ...s, ball: thrown(at, [x, y]) })).toEqual([]);
+    expect(factsBroken(down, { ...s, ball: thrown(at + HZ, [x, y]) }).join()).toMatch(
+      /the throw leaves at/,
+    );
+    expect(factsBroken(down, { ...s, ball: thrown(at, [x + 3, y]) }).join()).toMatch(
+      /comes down at .*, not/,
+    );
+    expect(factsBroken(down, { ...s, ball: thrown(at, [x, -y]) }).join()).toMatch(/across/);
+    expect(factsBroken(down, { ...s, ball: thrown(at, [x, y], 'p1') })).toContain(
+      'someone has the ball after an incompletion',
+    );
+  });
+
+  it('want a sack at its spot, the sacker at the ball and the ball the offense`s', () => {
+    const down = named('2023 sack');
+    const beat = down.beats.find((b) => b.kind === 'sack')!;
+    const s = standing(down);
+    const qb = down.players.find((m) => m.unit === 'offense')!.person!;
+    const there = (x: number, holder: string) => s.ball.map((b) => ({ ...b, x, y: 0, holder }));
+    const tracks = s.tracks.map((tr) => ({
+      ...tr,
+      poses: tr.poses.map((p) => ({ ...p, x: beat.at!.x!, y: 0 })),
+    })) as Track[];
+    expect(factsBroken(down, { ...s, tracks, ball: there(beat.at!.x!, qb) })).toEqual([]);
+    expect(factsBroken(down, { ...s, tracks, ball: there(beat.at!.x! - 3, qb) }).join()).toMatch(
+      /the ball dies at/,
+    );
+    const defender = down.players.find((m) => m.unit === 'defense')!.person!;
+    expect(factsBroken(down, { ...s, tracks, ball: there(beat.at!.x!, defender) })).toContain(
+      'the sacked ball is not the offense`s',
     );
   });
 });

@@ -1,0 +1,677 @@
+/**
+ * A DROPBACK: the quarterback drops to pass and the down ends one of three ways the record
+ * tells: a throw (caught and run with to a tackle, incomplete, or picked off and returned to
+ * a tackle), a sack, or a scramble he runs to a tackle.
+ *
+ * The line and any back or end kept in protect; the record's rushers (`look.rushers`, the
+ * men it names as sackers or hitters first, then the front, then blitzers) take them on, a
+ * man each; the rest of the defense covers, man or zone as the look says. The receivers run
+ * routes, the target the one the record charts, built to bring him to the spot where the
+ * ball comes down (`throw.at`) when it gets there: the throw leaves at the record's time,
+ * and its flight is timed to meet him (a later throw only when he cannot get there sooner).
+ * What follows the ball is the end of a carry (tackle.ts), timed to the record's whistle.
+ *
+ * A sack: the sacker sheds his block in time to meet the passer where the record spots it,
+ * the passer stepping up or drifting to it. A scramble: he holds in the pocket, breaks out
+ * to the side the record gives, and runs to the spot.
+ */
+
+import { FLIGHTS, type FlightKind, flightAt, flightTicks } from '../players/ball';
+import { facingOf } from '../players/motion';
+import { HALF_WIDTH, add, dist, lerp, scale } from './geometry';
+import { nearer } from './lineup';
+import type { Player } from './men';
+import {
+  type KindMind,
+  type Leg,
+  type Plan,
+  type Setting,
+  atSet,
+  held,
+  keep,
+  sharp,
+} from './script';
+import type { Body, Intent } from './sim';
+import { HZ, type Point, SET, type StripEvent } from './strip';
+import {
+  DOWN_TO_WHISTLE,
+  type Finish,
+  RUN_PACE,
+  carrierMind,
+  finish,
+  pursuerMind,
+  runTicks,
+  tacklerMind,
+} from './tackle';
+
+export type Dropback = 'pass' | 'sack' | 'scramble';
+
+/** Ticks the quarterback takes the snap. */
+const TAKE = 10;
+/** Ticks into the throwing drawing that the ball leaves his hand (players/poses.ts `throw`). */
+export const THROW_RELEASE = 24;
+/** Ticks before the ball gets to him that a catcher reaches for it. */
+const CATCH_REACH = 10;
+/** How near a block's two men stand, yards. */
+const ENGAGED = 1.05;
+/** A receiver's top speed and how fast he gets to it (choreograph.ts speeds). */
+const RECEIVER_TOP = 8.5;
+const RECEIVER_ACCEL = 6;
+/** The slowest and fastest a throw may be made, as shares of its kind's speed
+ * (players/ball.ts): slower to meet a man who is late, faster to fit the record's time. */
+const SLOWEST = 0.6;
+const FASTEST = 1.4;
+/** How far from the snap across a pass or a run up the middle stays, yards (facts.MIDDLE). */
+const MIDDLE = 2.5;
+
+type Range = readonly [lo: number, hi: number];
+
+/** Where across a lane is, keeping two yards in from the sidelines. */
+export const laneRange = (lane: string | null | undefined, hash: number): Range => {
+  const left = -(HALF_WIDTH - 2) - hash;
+  const right = HALF_WIDTH - 2 - hash;
+  if (lane === 'left') return [left, -1];
+  if (lane === 'right') return [1, right];
+  if (lane === 'middle') return [-MIDDLE, MIDDLE];
+  return [left, right];
+};
+
+const clamp = (v: number, [lo, hi]: Range) => Math.max(lo, Math.min(hi, v));
+const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
+
+/** The men the record names moved nearer where they do it (lineup.ts `nearer`). */
+export const castDropback = (s: Setting): Setting => {
+  const { down, hash } = s;
+  let spots = s.spots;
+  const move = (ids: readonly string[], to: Point) => {
+    if (ids.length > 0) spots = nearer(spots, s.men, ids, to);
+  };
+  const toward = (x: number | null | undefined, lane: string | null | undefined): Point => {
+    const r = laneRange(lane, hash);
+    return [x ?? 8, clamp(lane === 'left' ? -12 : lane === 'right' ? 12 : 0, r)];
+  };
+  const beat = (k: string) => down.beats.find((b) => b.kind === k);
+  const thrown = beat('throw');
+  if (thrown) move(thrown.who, toward(thrown.at?.x, thrown.at?.lane));
+  for (const k of ['interception', 'incomplete'])
+    if (thrown && beat(k)) move(beat(k)!.who, toward(thrown.at?.x, thrown.at?.lane));
+  const tackle = beat('tackle');
+  if (tackle) move(tackle.who, toward(tackle.at?.x, tackle.at?.lane));
+  return { ...s, spots };
+};
+
+/** Where a route breaks, by its charted name, for a man from `from` to the catch at `c`. */
+const breakOf = (route: string | null | undefined, from: Point, c: Point): Point | null => {
+  const r = (route ?? '').toUpperCase();
+  const depth = c[0];
+  if (depth < 2 || /SCREEN|FLAT|SWING|SHALLOW|DRAG/.test(r)) return null;
+  if (/SLANT|CROSS|ANGLE/.test(r)) return [Math.min(2, depth), from[1]];
+  if (/HITCH|CURL|COMEBACK/.test(r)) return [depth + 2, from[1] + (c[1] - from[1]) * 0.3];
+  if (/OUT|IN|DIG/.test(r)) return [depth, from[1]];
+  if (/POST|CORNER|WHEEL/.test(r)) return [depth * 0.55, from[1]];
+  // A go, a seam or a fade, or anything else: a stem, then on to the ball.
+  return Math.abs(c[1] - from[1]) < 3 ? null : [depth * 0.5, from[1]];
+};
+
+/** Deep zones by the coverage's name. */
+const deepIn = (coverage: string | null | undefined): number => {
+  const c = coverage ?? '';
+  if (c.includes('0')) return 0;
+  if (c.includes('1')) return 1;
+  if (c.includes('3')) return 3;
+  if (c.includes('4') || c.includes('6') || c.includes('quarters')) return 4;
+  return 2;
+};
+
+const flightOf = (air: number): FlightKind => (air < 10 ? 'bullet' : air < 22 ? 'touch' : 'lob');
+
+export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
+  const { down, men, spots, rng, qb, hash } = s;
+  if (!qb) return null;
+  const at = (m: Player) => spots.get(m.id)!.at;
+  const byId = new Map(men.map((m) => [m.id, m]));
+  const beat = (k: string) => down.beats.find((b) => b.kind === k);
+  const offense = men.filter((m) => m.team === 'offense');
+  const defense = men.filter((m) => m.team === 'defense');
+  const ofSide = (ids: readonly string[], team: Player['team']) =>
+    ids.flatMap((id) => {
+      const m = byId.get(id);
+      return m && m.team === team ? [m] : [];
+    });
+  const nearestTo = (from: readonly Player[], p: Point) =>
+    from.reduce((a, b) => (dist(at(b), p) < dist(at(a), p) ? b : a));
+  const snap = SET;
+  const record = snap + Math.round((down.length ?? 5) * HZ) - DOWN_TO_WHISTLE;
+
+  // The drop: five steps from under center, a step or two from the shotgun.
+  const qbAt = at(qb);
+  const shotgun = qbAt[0] < -3;
+  const full: Point = [shotgun ? qbAt[0] - 1.5 : -7, qbAt[1]];
+  const dropTicks = shotgun ? 30 : 60;
+
+  // The throw, its time and where it comes down.
+  const thrown = kind === 'pass' ? beat('throw') : undefined;
+  if (kind === 'pass' && !thrown) return null;
+  const caught = beat('catch');
+  const picked = beat('interception');
+  const target = thrown ? offense.find((m) => thrown.who.includes(m.id) && m !== qb) : undefined;
+  let release = thrown
+    ? Math.max(
+        snap + TAKE + THROW_RELEASE + 4,
+        snap + Math.round((thrown.t ?? rng.range(2.2, 2.9)) * HZ),
+      )
+    : Number.POSITIVE_INFINITY;
+  const dropBy = Math.min(snap + TAKE + dropTicks, release - THROW_RELEASE);
+  const pocket = lerp(qbAt, full, Math.min(1, (dropBy - snap - TAKE) / dropTicks));
+  const hand = add(pocket, [0.5, 0.3]);
+  const air = thrown?.at?.x ?? 8;
+  const lanes = laneRange(thrown?.at?.lane, hash);
+  const cY = target
+    ? clamp(at(target)[1] + rng.range(-3, 3), lanes)
+    : clamp(sign(lanes[0] + lanes[1] || 1) * HALF_WIDTH, lanes);
+  const c: Point = [air, cY];
+  const flight = flightOf(air);
+  const reach = dist(hand, c);
+  // His route as charted, unless it cannot get him there in time: then straight there.
+  const usual = flightTicks(flight, hand, c, 1);
+  const timeOf = (pts: readonly Point[]) =>
+    snap +
+    4 +
+    (pts.length === 3 && sharp(pts[0]!, pts[1]!, pts[2]!)
+      ? runTicks(dist(pts[0]!, pts[1]!), RECEIVER_TOP, RECEIVER_ACCEL) +
+        runTicks(dist(pts[1]!, pts[2]!), RECEIVER_TOP, RECEIVER_ACCEL)
+      : runTicks(
+          pts.slice(1).reduce((n, p, i) => n + dist(pts[i]!, p), 0),
+          RECEIVER_TOP,
+          RECEIVER_ACCEL,
+        ));
+  const charted = target ? breakOf(down.route, at(target), c) : null;
+  const late = (pts: readonly Point[]) => timeOf(pts) > Math.max(release + usual, record - 60);
+  const route = target && charted && !late([at(target), charted, c]) ? charted : null;
+  const path = target ? (route ? [at(target), route, c] : [at(target), c]) : [];
+  const pathLength = path.slice(1).reduce((n, p, i) => n + dist(path[i]!, p), 0);
+  const natural = target ? timeOf(path) : snap;
+  const fastest = flightTicks(flight, hand, c, 1, FLIGHTS[flight].speed * FASTEST);
+  const slowest = Math.round((reach / (FLIGHTS[flight].speed * SLOWEST)) * HZ);
+  // The men of the defense at the ball (the pick, a breakup) sit deeper than it, and come
+  // forward to it as it comes.
+  const incomplete = beat('incomplete');
+  const atBall = [
+    ...ofSide(picked?.who ?? [], 'defense'),
+    ...ofSide(incomplete?.who ?? [], 'defense'),
+  ];
+  if (picked && !ofSide(picked.who, 'defense').length) {
+    const backs = defense.filter((m) => m.group !== 'DL');
+    atBall.unshift(nearestTo(backs.length ? backs : defense, c));
+  }
+  // One too far to sit there before the throw goes straight for the ball.
+  const sitOf = (i: number): Point => [c[0] + 2.5, c[1] + (i % 2 ? -1 : 1)];
+  const go = (from: Point, to: Point) => runTicks(dist(from, to), RECEIVER_TOP, RECEIVER_ACCEL);
+  const sits = atBall.map((m, i) => snap + 6 + go(at(m), sitOf(i)) <= release);
+  const theirs = atBall.map((m, i) =>
+    sits[i] ? release + go(sitOf(i), c) : snap + 6 + go(at(m), c),
+  );
+  // As the throw allows, it comes down when the men get there; sooner when the record's
+  // whistle leaves too little time for what follows.
+  const endX = beat('tackle')?.at?.x;
+  const following =
+    endX === undefined || endX === null
+      ? flightTicks('loose', c, add(c, [1.5, 0]), 1)
+      : 16 + runTicks(Math.abs(endX - air) + 1.5, RUN_PACE, 6);
+  const ready = Math.max(target ? natural : 0, ...theirs);
+  let arrival = Math.max(release + usual, ready);
+  if (arrival > record - following)
+    arrival = Math.max(record - following, release + fastest, ready);
+  if (arrival - release > slowest) release = arrival - slowest;
+  const speed = reach / Math.max(1 / HZ, (arrival - release) / HZ);
+
+  // Who rushes and who protects.
+  const sacked = beat('sack');
+  const want = Math.max(3, Math.min(8, down.look.rushers ?? 4));
+  const named = ofSide([...(sacked?.who ?? []), ...down.qb_hit], 'defense').filter(
+    (m) => !atBall.includes(m),
+  );
+  const byFront = (m: Player) => at(m)[0] + Math.abs(at(m)[1]) * 0.3;
+  const rushers = [...named];
+  for (const g of ['DL', 'LB', 'DB'] as const)
+    for (const m of defense.filter((d) => d.group === g).sort((a, b) => byFront(a) - byFront(b)))
+      if (rushers.length < want && !rushers.includes(m) && !atBall.includes(m)) rushers.push(m);
+  const covers = defense.filter((m) => !rushers.includes(m));
+  const protect = offense.filter((m) => m.group === 'OL');
+  const extra = rushers.length - protect.length;
+  const spare = offense
+    .filter((m) => (m.group === 'RB' || m.group === 'TE') && m !== target)
+    .sort((a, b) => dist(at(a), qbAt) - dist(at(b), qbAt));
+  for (const m of spare.slice(0, Math.max(0, extra))) protect.push(m);
+  const runners = offense.filter((m) => m !== qb && !protect.includes(m));
+  const pairOf = new Map<string, Player>();
+  const free = new Set(protect.map((m) => m.id));
+  for (const r of [...rushers].sort((a, b) => Math.abs(at(a)[1]) - Math.abs(at(b)[1]))) {
+    const mine = protect
+      .filter((p) => free.has(p.id))
+      .sort((a, b) => Math.abs(at(a)[1] - at(r)[1]) - Math.abs(at(b)[1] - at(r)[1]))[0];
+    if (!mine) continue;
+    free.delete(mine.id);
+    pairOf.set(r.id, mine);
+    pairOf.set(mine.id, r);
+  }
+
+  // How it ends: the carry after the ball, the sack, or the scramble.
+  const tackle = beat('tackle');
+  const tackleLanes = laneRange(tackle?.at?.lane, hash);
+  let carrier: Player | null = null;
+  let carry: Finish | null = null;
+  let carryFrom = 0;
+  let tacklers: Player[] = [];
+  let escape = Number.POSITIVE_INFINITY;
+  let out: Point = pocket;
+  // Where a tackler is about when the carry starts: the men at the ball are there.
+  const estimate = (m: Player, p: Point) =>
+    m === target || atBall.includes(m) ? c : lerp(at(m), p, 0.6);
+  if (
+    kind === 'pass' &&
+    (caught || picked) &&
+    tackle?.at?.x !== undefined &&
+    tackle.at.x !== null
+  ) {
+    const catcher = caught ? target : atBall[0];
+    if (!catcher) return null;
+    carrier = catcher;
+    const foes = catcher.team === 'offense' ? defense : offense;
+    const end: Point = [
+      tackle.at.x,
+      clamp(
+        c[1] + rng.range(-4, 4) * (caught ? 0.6 : 1),
+        caught ? tackleLanes : laneRange(null, hash),
+      ),
+    ];
+    const them = ofSide(tackle.who, catcher.team === 'offense' ? 'defense' : 'offense');
+    tacklers = them.length
+      ? them
+      : [
+          nearestTo(
+            foes.filter((m) => m !== qb),
+            end,
+          ),
+        ];
+    carryFrom = arrival + 6;
+    carry = finish({
+      from: c,
+      start: carryFrom,
+      end,
+      tacklers: tacklers.map((m) => estimate(m, c)),
+      record,
+    });
+  } else if (kind === 'pass' && !beat('incomplete')) return null;
+  if (kind === 'sack') {
+    const x = sacked?.at?.x;
+    if (x === undefined || x === null) return null;
+    carrier = qb;
+    const them = ofSide(sacked!.who, 'defense');
+    tacklers = them.length ? them : [nearestTo(defense, pocket)];
+    const end: Point = [Math.min(x, -0.5), pocket[1] + rng.range(-1.5, 1.5)];
+    carryFrom = snap + TAKE + dropTicks + 10;
+    carry = finish({
+      from: pocket,
+      start: carryFrom,
+      end,
+      tacklers: tacklers.map((m) => lerp(at(m), pocket, 0.3)),
+      record,
+      pushed: [-1, 0],
+    });
+  }
+  if (kind === 'scramble') {
+    const x = tackle?.at?.x;
+    if (x === undefined || x === null) return null;
+    carrier = qb;
+    const side = tackle!.at!.lane === 'left' ? -1 : tackle!.at!.lane === 'right' ? 1 : 0;
+    const end: Point = [
+      x,
+      clamp(pocket[1] + side * rng.range(4, 10) + rng.range(-1, 1), tackleLanes),
+    ];
+    out = [pocket[0] + 1, pocket[1] + (side || sign(end[1] - pocket[1])) * 3.5];
+    const them = ofSide(tackle!.who, 'defense');
+    tacklers = them.length ? them : [nearestTo(defense, end)];
+    const earliest = snap + TAKE + dropTicks + 30;
+    const toOut = runTicks(dist(pocket, out), RUN_PACE, 6);
+    const plan = (go: number) =>
+      finish({
+        from: out,
+        start: go + toOut,
+        end,
+        tacklers: tacklers.map((m) => estimate(m, end)),
+        record,
+      });
+    let first = plan(earliest);
+    const lag = first.meet - (earliest + toOut + runTicks(dist(out, first.contact), RUN_PACE, 6));
+    escape = Math.min(snap + Math.round(4.5 * HZ), earliest + Math.max(0, lag - 10));
+    first = plan(escape);
+    carryFrom = escape + toOut;
+    carry = first;
+  }
+  const land: Point = add(c, [1.5, rng.range(-1, 1)]);
+  const landTicks = flightTicks('loose', c, land, 1);
+  const whistle = carry
+    ? carry.whistle
+    : Math.max(arrival + landTicks + DOWN_TO_WHISTLE, record + DOWN_TO_WHISTLE);
+  // The pass rush gives way: at the throw, the sack, or the scramble.
+  const rushEnds = Math.min(release, escape, kind === 'sack' && carry ? carry.meet : Infinity);
+
+  // A man's man in man coverage; a zone's spot otherwise.
+  const man = down.look.man === true || /man|cover 0|cover 1/.test(down.look.coverage ?? '');
+  const covering = new Map<string, Player>();
+  // The men the record has bring down the catch cover where it is made: on the target in
+  // man, a zone just past the catch otherwise.
+  const chasers =
+    carrier && carrier.team === 'offense' && carrier !== qb
+      ? tacklers.filter((m) => covers.includes(m))
+      : [];
+  if (man) {
+    const left = covers.filter((d) => !(target && d === chasers[0]));
+    if (target && chasers[0]) covering.set(chasers[0].id, target);
+    const open = runners.filter((r) => !(r === target && chasers[0]));
+    for (const r of [...open].sort((a, b) => Math.abs(at(b)[1]) - Math.abs(at(a)[1]))) {
+      const fits = left.filter((d) => (r.group === 'WR' ? d.group === 'DB' : true));
+      const pool = fits.length ? fits : left;
+      if (!pool.length) break;
+      const d = pool.reduce((a, b) =>
+        Math.abs(at(b)[1] - at(r)[1]) < Math.abs(at(a)[1] - at(r)[1]) ? b : a,
+      );
+      covering.set(d.id, r);
+      left.splice(left.indexOf(d), 1);
+    }
+  }
+  const zoned = covers.filter((d) => !covering.has(d.id)).sort((a, b) => at(b)[0] - at(a)[0]);
+  const deep = Math.min(
+    zoned.length,
+    man ? Math.min(1, deepIn(down.look.coverage)) : deepIn(down.look.coverage),
+  );
+  const [fieldL, fieldR] = laneRange(null, hash);
+  const zoneOf = new Map<string, Point>();
+  zoned.forEach((d, i) => {
+    if (i < deep) {
+      const y = fieldL + ((i + 0.5) / deep) * (fieldR - fieldL);
+      zoneOf.set(d.id, [rng.range(14, 18), clamp(y, [fieldL + 4, fieldR - 4])]);
+    } else zoneOf.set(d.id, [rng.range(6, 9), clamp(at(d)[1] * 0.8, [fieldL + 3, fieldR - 3])]);
+  });
+  chasers.forEach((d, i) => {
+    if (!covering.has(d.id)) zoneOf.set(d.id, [c[0] + 3, clamp(c[1] + i * 2, [fieldL, fieldR])]);
+  });
+
+  const minds = new Map<string, KindMind>();
+  const ballAt = (all: ReadonlyMap<string, Body>, t: number): Point => {
+    if (t >= release && t < arrival) return c;
+    const h = holder(t);
+    return (h && all.get(h)?.at) || c;
+  };
+  const after = (m: Player, t: number, me: Body, all: ReadonlyMap<string, Body>) => {
+    // Once the ball is caught or he has run with it: the end of the carry.
+    if (!carry || !carrier || t < carryFrom) return null;
+    if (m === carrier) return carrierMind(carry, add(carry.end, carry.toward))(t, me);
+    const ball = all.get(carrier.id)!.at;
+    if (tacklers.includes(m)) return tacklerMind(carry, 8.5)(t, me, ball);
+    if (m.team !== carrier.team) return pursuerMind(carry, 7)(t, me, ball);
+    if (t >= carry.whistle) return null;
+    // His own side: those near get out ahead of him while he runs; the rest watch.
+    const ahead = add(ball, scale(carry.toward, 3));
+    const running = kind !== 'sack' && t < carry.meet && dist(me.at, ball) < 12;
+    return running
+      ? { to: lerp(me.at, ahead, 0.5), pace: 5, face: ball }
+      : { to: me.at, face: ball };
+  };
+
+  // The quarterback.
+  const qbFace = c;
+  minds.set(qb.id, (t, me, all): Intent | null => {
+    const set = atSet(s, qb, t, snap);
+    if (set) return set;
+    if (t < snap + TAKE) return { act: { state: 'takeSnap', since: snap } };
+    if (carrier === qb && carry) {
+      if (t >= carryFrom) return carrierMind(carry, add(carry.end, carry.toward))(t, me);
+      if (t >= escape) return { to: out, pace: RUN_PACE, carry: true };
+      if (kind === 'sack' && t >= dropBy)
+        return { to: pocket, act: { state: 'pocket', since: dropBy }, face: 'E' };
+    }
+    if (t < dropBy)
+      return { to: pocket, by: dropBy, act: { state: 'drop', since: snap + TAKE }, face: 'E' };
+    if (t < release - THROW_RELEASE)
+      return { to: pocket, act: { state: 'pocket', since: dropBy }, face: 'E' };
+    if (t < release + 20)
+      return { to: pocket, act: { state: 'throw', since: release - THROW_RELEASE }, face: qbFace };
+    if (t >= whistle) return null;
+    return { to: me.at, face: ballAt(all, t) };
+  });
+
+  // The line, and the backs and ends kept in: set, then a man each.
+  const setOf = (m: Player): Point => [at(m)[0] - 1.3, at(m)[1] * 1.08];
+  for (const m of protect) {
+    const go = snap + rng.int(1, 4);
+    const leave = rushEnds + rng.int(10, 40);
+    minds.set(m.id, (t, me, all) => {
+      const set = atSet(s, m, t, snap);
+      if (set) return set;
+      if (t < rushEnds) {
+        if (t < go) return { to: me.at, face: 'E' };
+        const him = pairOf.get(m.id);
+        const them = him ? all.get(him.id)!.at : null;
+        if (them && dist(them, me.at) < ENGAGED + 0.4) {
+          const to = add(them, [-ENGAGED, 0]);
+          return { to, pace: 1.5, act: { state: 'block', since: snap + 6 }, face: 'E' };
+        }
+        const sunk = Math.min(1.2, Math.max(0, (t - snap) / HZ) * 0.35);
+        const spot = add(setOf(m), [-sunk, 0]);
+        return { to: spot, pace: 3, act: { state: 'passSet', since: go }, face: 'E' };
+      }
+      const own = after(m, t, me, all);
+      if (own) return own;
+      if (t >= whistle) return null;
+      const ball = ballAt(all, t);
+      if (t >= leave) return { to: add(me.at, [0.5, 0]), pace: 2, face: ball };
+      return { to: me.at, face: ball };
+    });
+  }
+
+  // The rush.
+  const shedAt = new Map<string, number>();
+  if (carry && carrier?.team === 'offense')
+    for (const m of tacklers)
+      if (rushers.includes(m) && pairOf.has(m.id)) {
+        const far = (dist(lerp(at(m), [-1, at(m)[1]], 1), carry.contact) / 6.5) * HZ;
+        shedAt.set(
+          m.id,
+          Math.max(snap + 30, Math.min(carry.meet - Math.round(far) - 12, rushEnds)),
+        );
+      }
+  for (const m of rushers) {
+    const blocker = pairOf.get(m.id);
+    const shed = shedAt.get(m.id);
+    const hurry = kind === 'pass' ? release + (down.pressure ? 2 : 18) : rushEnds + 10;
+    minds.set(m.id, (t, me, all) => {
+      const set = atSet(s, m, t, snap);
+      if (set) return set;
+      const qbNow = all.get(qb.id)!.at;
+      if (shed !== undefined && t >= shed && t < shed + 12)
+        return { act: { state: 'rushMove', since: shed }, to: me.at, face: qbNow };
+      const loose = shed !== undefined && t >= shed;
+      if (blocker && !loose && t < rushEnds) {
+        const them = all.get(blocker.id)!.at;
+        const into = add(them, [ENGAGED, 0]);
+        if (dist(them, me.at) < ENGAGED + 0.4)
+          return { to: into, pace: 1.5, act: { state: 'drive', since: snap + 6 }, face: 'W' };
+        return { to: into, pace: 5 };
+      }
+      const own = after(m, t, me, all);
+      if (own) return own;
+      if (t >= whistle) return null;
+      if (t >= rushEnds && !loose) return { to: me.at, face: ballAt(all, t) };
+      // Free: at the passer.
+      if (t < hurry) return { to: add(qbNow, [1.2, 0]), by: hurry, face: qbNow };
+      return { to: add(qbNow, [1.2, 0]), pace: 2, face: qbNow };
+    });
+  }
+
+  // The routes: the target's to the ball, the rest to their depths, then to the ball.
+  const holdAt = arrival - Math.min(30, Math.max(0, arrival - natural) / 2);
+  const targetLegs: Leg[] = target
+    ? [
+        ...(route
+          ? [
+              {
+                to: route,
+                by:
+                  snap +
+                  4 +
+                  Math.round(
+                    ((holdAt - snap - 4) * dist(at(target), route)) / Math.max(0.1, pathLength),
+                  ),
+              },
+            ]
+          : []),
+        { to: c, by: Math.round(holdAt) },
+        { to: c, by: arrival },
+      ]
+    : [];
+  for (const m of runners) {
+    const start = at(m);
+    const out = sign(start[1] || 1);
+    const depth = m.group === 'RB' ? rng.range(1, 4) : rng.range(5, 16);
+    const turn: Point = [depth, start[1]];
+    const away: Point = [
+      depth + 2,
+      clamp(start[1] + (rng.next() < 0.5 ? out : -out) * rng.range(4, 8), [fieldL + 2, fieldR - 2]),
+    ];
+    const go = snap + rng.int(2, 6);
+    minds.set(m.id, (t, me, all) => {
+      const set = atSet(s, m, t, snap);
+      if (set) return set;
+      const own = after(m, t, me, all);
+      if (own) return own;
+      if (t >= whistle) return null;
+      if (m === target) {
+        if (t >= arrival - CATCH_REACH && t < arrival + 24 && (caught || !picked))
+          return { to: c, act: { state: 'catch', since: arrival - CATCH_REACH }, face: hand };
+        if (t < arrival)
+          return { ...keep(targetLegs, t, RECEIVER_TOP), face: t > release ? hand : undefined };
+        return { to: me.at, face: ballAt(all, t) };
+      }
+      if (t < go) return { to: me.at };
+      if (t >= release) return { to: lerp(me.at, c, 0.3), pace: 4, face: ballAt(all, t) };
+      if (me.at[0] < depth - 0.5 && dist(me.at, away) > dist(turn, away))
+        return { to: turn, through: true };
+      return { to: away, pace: 7 };
+    });
+  }
+
+  // The coverage: on his man, or to his spot and on whoever comes into it; then the ball.
+  const catcher = kind === 'pass' && picked ? carrier : null;
+  for (const m of covers) {
+    const his = covering.get(m.id);
+    const zone = zoneOf.get(m.id);
+    const inside = -sign(at(m)[1] || 1);
+    minds.set(m.id, (t, me, all) => {
+      const set = atSet(s, m, t, snap);
+      if (set) return set;
+      const own = after(m, t, me, all);
+      if (own) return own;
+      if (t >= whistle) return null;
+      const ball = ballAt(all, t);
+      const i = atBall.indexOf(m);
+      if (i >= 0 && t < arrival + 20) {
+        const sit = sitOf(i);
+        if (m === catcher && t >= arrival - CATCH_REACH)
+          return { to: c, act: { state: 'catch', since: arrival - CATCH_REACH }, face: hand };
+        if (m !== catcher && t >= arrival - 8) {
+          const act = { state: 'batDown', since: arrival - 8 };
+          return { to: add(c, [0.6, 0]), act, face: hand };
+        }
+        const near = m === catcher ? c : add(c, [0.8, 0.4]);
+        const by = m === catcher ? arrival - 2 : arrival - 8;
+        if (t >= release || !sits[i] || dist(me.at, sit) < 1) return { to: near, by, face: hand };
+        return { to: sit, by: release, face: ball };
+      }
+      if (t >= release && chasers.includes(m)) return { to: add(c, [1.5, 0]), face: ball };
+      if (t >= release) {
+        const near = dist(me.at, c) < 15;
+        return { to: add(c, [1.2, 0]), pace: near ? 8 : 4, face: ball };
+      }
+      if (his) {
+        const them = all.get(his.id)!.at;
+        return { to: add(them, [1.2, inside * 0.6]), face: t > snap + 30 ? ball : undefined };
+      }
+      if (zone) {
+        if (dist(me.at, zone) > 1.5 && t < snap + 90) return { to: zone, face: ball };
+        const there = runners
+          .map((r) => all.get(r.id)!.at)
+          .filter((p) => dist(p, zone) < 7)
+          .sort((a, b) => dist(a, zone) - dist(b, zone))[0];
+        return { to: there ? lerp(zone, there, 0.4) : zone, pace: 5, face: ball };
+      }
+      return { to: me.at, face: ball };
+    });
+  }
+
+  // The ball: the center's, the passer's, in the air, then caught, or down and bouncing.
+  const catchHolder = carrier && carrier !== qb ? carrier.id : null;
+  function holder(t: number): string | null {
+    if (t < snap) return s.center.id;
+    if (t < release) return qb!.id;
+    if (t < arrival) return null;
+    return catchHolder;
+  }
+  const facing = facingOf(c[0] - hand[0], c[1] - hand[1]);
+  const events: StripEvent[] = [];
+  if (kind === 'pass') {
+    events.push({ tick: release, kind: 'throw', text: 'throw' });
+    events.push({
+      tick: arrival,
+      kind: caught ? 'catch' : picked ? 'interception' : 'incomplete',
+      text: caught ? 'caught' : picked ? 'picked off' : 'incomplete',
+    });
+  }
+  if (kind === 'sack' && carry) events.push({ tick: carry.meet, kind: 'sack', text: 'sack' });
+  if (kind === 'scramble') events.push({ tick: escape, kind: 'scramble', text: 'scramble' });
+  return {
+    snap,
+    whistle,
+    minds,
+    ball: (t, where) => {
+      if (kind !== 'pass' || t < release) return held(holder(t)!, where);
+      if (t < arrival) {
+        const into = t - release;
+        const f = flightAt(flight, hand, c, 1, into, speed);
+        return {
+          x: f.x,
+          y: f.y,
+          height: f.height,
+          holder: null,
+          flight: { kind: flight, tick: into, facing },
+        };
+      }
+      if (catchHolder) return held(catchHolder, where);
+      const into = t - arrival;
+      if (into < landTicks) {
+        const f = flightAt('loose', c, land, 1, into);
+        return {
+          x: f.x,
+          y: f.y,
+          height: f.height,
+          holder: null,
+          flight: { kind: 'loose', tick: into, facing },
+        };
+      }
+      return { x: land[0], y: land[1], height: 0, holder: null, flight: null };
+    },
+    dead: carry ? carry.end : [0, 0],
+    signal: carry ? undefined : { state: 'incomplete', from: whistle + 10, to: whistle + 70 },
+    events,
+  };
+};
+
+/** Which dropback a down is, by its beats' kinds in order, if one this module draws. */
+export const dropbackOf = (kinds: string): Dropback | null => {
+  if (['throw catch tackle', 'throw incomplete', 'throw interception tackle'].includes(kinds))
+    return 'pass';
+  if (kinds === 'sack') return 'sack';
+  if (kinds === 'scramble tackle') return 'scramble';
+  return null;
+};

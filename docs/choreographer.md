@@ -46,10 +46,18 @@ All in `web/src/plays/`, pure:
    with a mate at his position nearer the spot). `snapped.ts` makes kneels,
    spikes and fouls that stop play before the snap; `run.ts` makes runs
    that end in a tackle: the hole from the lane and gap, blocks a man each,
-   the back's patience, the tacklers named by the record met short of the
-   spot and driven to it, everyone else to the ball. Each plan is timed
-   backwards from where and when the record ends it, and the carrier's legs
-   allow for his speeding up (`run.runTicks`). `choreograph.ts` adds what
+   the back's patience. `pass.ts` makes dropbacks: the pocket and the rush
+   (a man each, the record's rushers), man or zone coverage from the look,
+   routes (the target's as charted, or straighter when it cannot make the
+   record's time), the throw at the record's time timed to meet him where
+   it comes down, then a catch, a pick (its man sitting deeper and coming
+   forward to it) or an incompletion; a sack, the sacker shedding to meet
+   the passer at the spot; a scramble out of the pocket to the spot.
+   Each carry ends the same way (`tackle.ts`; runs still have their own
+   copy of it): the tacklers named by the record meet him short of the spot
+   and drive him to it, everyone else to the ball. Each plan is timed backwards from where and when the record
+   ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
+   and slowing for a turn of more than 60 degrees (`script.sharp`). `choreograph.ts` adds what
    every kind shares: fouls after the whistle, men easing off, the
    officials. Any other down gives no strip, and the field draws nothing for
    it.
