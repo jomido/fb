@@ -201,6 +201,7 @@ DRIVEN_MAX = 2.0  # ...as far as this, yards, over a whole HOLD_MAX
 # at least), and is driven on to the spot no faster than DRIVE_PACE yards a second.
 AFTER_MIN, AFTER_MAX, AFTER_STEP = 1.0, 5.0, 0.25
 DRIVE_PACE = 3.0
+MAN_MEETS = 0.35  # seconds after the catch a man on the receiver can take hold of him
 WAIT_MIN, WAIT_MAX = 0.15, 1.0  # seconds a back with time to spare waits behind the line
 DRAG_MIN, DRAG_MAX = 0.3, 0.8  # seconds then spent dragging a man through a broken tackle...
 DRAG_PACE = 1.5  # ...going on this many yards a second meanwhile (choreo.ts DRAG_PACE)
@@ -1296,9 +1297,12 @@ def complete(
             return plain
 
         def meets(s: str, to: Point) -> float:
-            """When the first tackler can meet him at `to` on his way: `ready`, or for one cast
+            """When the first tackler can meet him at `to` on his way: `ready`; a man on the
+            receiver, who keeps to him past the catch (choreo.ts), MAN_MEETS after it; one cast
             on the throw, straight there from his spot as choreo.ts runs him."""
             job = jobs.get(s)
+            if thrown is not None and isinstance(job, Man) and job.on == carrier:
+                return min(ready(s, to), max(reach(s, to, CLOSE), start_t + MAN_MEETS))
             if thrown is None or not isinstance(job, Zone):
                 return ready(s, to)
             straight = thrown.t + BREAK_AFTER + dist(posted(s), to) / (speed_of[s] * CLOSE)

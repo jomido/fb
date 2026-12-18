@@ -39,16 +39,16 @@ Nobody blocks a man who has left, and nobody slows down to wait for the clock.
    **Milestone 4a is under way**, reassessing what the strict facts built,
    with Jon choosing the order. Yards after contact is in (log): the
    record's first tackler there early takes hold where he meets him and is
-   driven on to the spot. **Next:** what is left of R4 (on runs mostly
-   unnamed men, 157 downs; on catches still 144 first tacklers early, most
-   in a zone, cast or met just after the catch, where the server's 0.25 s
-   margin keeps contact off the catch itself), then the first tackler met
-   early, then `shade` and `bring` to the client.
+   driven on to the spot, a man on the receiver from MAN_MEETS after the
+   catch. **Next:** what is left of R4 is mostly unnamed men in the open
+   field (second log entry: idle near him on a plain tackle, or hovering
+   before a join or a bad angle), which is the 4a entry "Trailing"; then
+   the first tackler met early, then `shade` and `bring` to the client.
 5. Measure before and after: `uv run fb sample --season 2023 --games 24
    --seed 7 --out <scratch>/x.jsonl` (server), then `node scripts/sweep.ts
-   <file> [--rule Rn]` (web). Baseline now (completion VERSION 75):
-   R1 283, R2 1, R3 446, R4 570, R5 1925, R6 37, R7 0, R8 18, R9 3821,
-   R10 330, R11 191, R12 26, R13 25, R14 13, R15 0, R16 35, R17 59.
+   <file> [--rule Rn]` (web). Baseline now (completion VERSION 76):
+   R1 283, R2 1, R3 444, R4 516, R5 1925, R6 36, R7 0, R8 18, R9 3821,
+   R10 297, R11 190, R12 26, R13 25, R14 13, R15 0, R16 35, R17 59.
    Draw cost budget:
    median under 30 ms, worst under 100 ms warm. Time warm (draw each down
    once first, then time it): median 22 ms. The worst downs are the longest
@@ -649,6 +649,24 @@ sweep. A first guess is given with each entry; nothing here is decided.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
+
+- 2026-12-18: milestone 4a, a man on the receiver meets him early. The
+  biggest R4 bucket left on catches was the first tackler in man on the
+  receiver, backpedalling through the catch till contact (about 95). He
+  keeps to the receiver past the catch (choreo's `react`), but the
+  server bounded him as running from the catch spot with a 0.25 s
+  margin, so contact could not come within about 4 yd of the catch.
+  Now (`complete.py` `meets`) a man on the carrier can take hold
+  anywhere on his way from MAN_MEETS (0.35 s) after the catch. Sample:
+  R4 570 to 516, R10 330 to 297, R3 446 to 444, R6 37 to 36, R11 191
+  to 190; one-tick jumps over 12 yd/s 18 to 20 (both new ones 12.1 and
+  12.9). VERSION 76. What is left of R4 (unnamed men, sample): on runs 62 stretches
+  idle within 1.5 yd on a plain tackle, 35 hovering before a join, 13
+  before a bad angle; on catches 59 idle on plain tackles, 40 idle on
+  held-up ones, 30 before a join, 33 before a bad angle. Two shapes:
+  a carrier cutting back into a man in front, who stands by him (he is
+  past MISS_SPARE, or his failure is spent), and a man beside a slow
+  carrier long before the hit, trailing too close.
 
 - 2026-12-17: milestone 4a, yards after contact. R4 broken down first
   (VERSION 74 sample): of its stretches, the record's first tackler at
