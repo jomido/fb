@@ -105,6 +105,17 @@ describe('the facts', () => {
     );
   });
 
+  it('want a kickoff`s ball lying still on its tee till the kick', () => {
+    const down = named('2023 kickoff touchback');
+    const s = standing(down);
+    const lying = s.ball.map((b) => ({ ...b, x: 0, y: 0, holder: null }));
+    expect(factsBroken(down, { ...s, ball: lying })).toEqual([]);
+    const moved = lying.map((b, t) => (t === 3 ? { ...b, x: 1 } : b));
+    expect(factsBroken(down, { ...s, ball: moved })).toContain(
+      'the ball does not lie on its tee till the kick',
+    );
+  });
+
   it('want a kneel down on a knee with the ball, and a spike on the ground', () => {
     const kneel = named('2023 kneel');
     expect(factsBroken(kneel, standing(kneel)).join()).toMatch(/down on a knee/);
@@ -210,5 +221,18 @@ describe('the facts', () => {
     expect(factsBroken(down, { ...s, ball: run(beat.at!.x! - 1) })).toContain(
       'nobody carries the ball over the goal line',
     );
+  });
+
+  it('want a kick return`s touchdown carried over by the side that receives it', () => {
+    const down = named('2023 punt return touchdown');
+    const goal = down.beats.find((b) => b.kind === 'touchdown')!.at!.x!;
+    const s = standing(down);
+    const by = (team: 'offense' | 'defense') =>
+      down.players.find((m) => m.unit === team && m.person !== null)!.person!;
+    const run = (holder: string) =>
+      s.ball.map((b, t) => (t > SET + 30 ? { ...b, x: goal - 1, y: 0, holder } : b));
+    const broken = (holder: string) => factsBroken(down, { ...s, ball: run(holder) });
+    expect(broken(by('defense'))).not.toContain('nobody carries the ball over the goal line');
+    expect(broken(by('offense'))).toContain('nobody carries the ball over the goal line');
   });
 });

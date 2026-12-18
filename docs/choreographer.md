@@ -59,7 +59,15 @@ All in `web/src/plays/`, pure:
    ball; or he runs out of bounds there, the nearest man forcing him; or he
    runs into the end zone, and his side comes to celebrate with him, the
    referee signalling. A run may be the quarterback's own (or a direct
-   snap's man's), or a jet sweep by a receiver or an end handed it. Each plan is timed backwards from where and when the record
+   snap's man's), or a jet sweep by a receiver or an end handed it.
+   `kicks.ts` makes kicks in their own lineups: a field goal or a try (the
+   long snap, the hold, the kick through the posts, wide, off the iron or
+   short; a timed one's whistle as it passes the posts); a punt or a
+   kickoff (the hang fitted to what follows it in the record, the coverage
+   down its lanes, the gunners from the snap, the kicker a safety; the
+   return team walling for a returner who catches it and runs, signals a
+   fair catch, or kneels in the end zone; a kick downed, out of bounds or
+   in the end zone left to lie). Each plan is timed backwards from where and when the record
    ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
    and slowing for a turn of more than 60 degrees (`script.sharp`). `choreograph.ts` adds what
    every kind shares: fouls after the whistle, men easing off, the

@@ -115,7 +115,9 @@ From earlier plans and still his (memory: story fits facts):
    ending in a tackle) and milestone 3 (dropbacks to a tackle or an
    incompletion, sacks, scrambles to a tackle) and milestone 4 (out of
    bounds and touchdowns, quarterback runs, returns); Jon looks at them on
-   the live field after the lab page. Next: milestone 5, kicks.
+   the live field after the lab page. Milestone 5 landed (kicks that end
+   clean). Next: milestone 6, loose balls (which takes the muffs, blocked
+   kicks and onside kicks milestone 5 left).
 
 ## The shape
 
@@ -342,15 +344,40 @@ As landed:
 
 ### 5. Kicks
 
-- [ ] Field goals and tries, blocked kicks.
-- [ ] Punts and kickoffs: coverage lanes, the return, fair catches,
-      touchbacks, downed and out-of-bounds kicks, onside kicks.
+- [x] Field goals and tries (blocked kicks moved to milestone 6: a
+      blocked kick is a loose ball).
+- [x] Punts and kickoffs: coverage lanes, the return, fair catches,
+      touchbacks, downed and out-of-bounds kicks (muffs and onside kicks
+      moved to milestone 6, with the loose balls they are).
+
+As landed:
+
+- `kicks.ts`: `kickOf` takes a field goal or a try, and a punt or a kickoff
+  that ends dead, in a fair catch, or fielded and carried to a tackle, out
+  of bounds or a touchdown; `castKick` lines up each kick's units;
+  `planKick` plays it. Returns end through `tackle.ts` like every carry.
+- Field goals: the posts on the end line, a good kick between the uprights
+  over the bar, a miss wide on the record's side, off an upright, the
+  crossbar, or short. The clock stops as it passes the posts, so a timed
+  one's whistle is there (or as late as the record), and the kick's speed
+  is fitted to make it.
+- Punts and kickoffs: the hang fitted (within 0.75 to 1.3 of the flight's
+  speed) so what follows ends with the record; a returner under it, a fair
+  catch signalled, a kickoff touchback kneeled; a downed punt downed by a
+  gunner; a dead kick left to lie waits for the record's whistle. The
+  kicker plays safety, and makes the tackle when the record names him.
+- Facts: a kickoff's ball lies on its tee till the kick; a return's
+  touchdown is the receiving side's.
+- 149 of 228 fixture downs drawn. Cost: median 3.8 ms a down, worst 12 ms.
+- Not yet: the officials' kick signals (touchback, fair catch); a held kick
+  is not blocked by anyone in particular; the sheet script lets cells
+  overlap at zoom 8 on deep kicks.
 
 ### 6. Loose balls, laterals and chains, and wiped plays
 
 - [ ] Fumbles and recoveries, laterals, a chain of them (the `chain`
-      beats), muffs; a play wiped by a live-ball foul (a plain play with
-      the flag at the foul).
+      beats), muffs, blocked kicks, onside kicks; a play wiped by a
+      live-ball foul (a plain play with the flag at the foul).
 
 ### 7. Feats and failures
 
@@ -404,3 +431,6 @@ page).
 - 2026-12-18: milestone 4 landed: out of bounds and touchdowns for runs,
   catches, picks and scrambles; quarterback runs and jet sweeps (119 of 228
   drawn). Safeties not drawn.
+- 2026-12-18: milestone 5 landed: field goals, tries, punts and kickoffs
+  that end clean (149 of 228 drawn). Muffs, blocks and onside kicks moved
+  to milestone 6.

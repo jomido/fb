@@ -21,6 +21,7 @@ import type { Down } from './down';
 import { add, dist } from './geometry';
 import { lineup } from './lineup';
 import { type Player, menOf } from './men';
+import { type KickKind, castKick, kickOf, planKick } from './kicks';
 import { type Dropback, castDropback, dropbackOf, planDropback } from './pass';
 import { castRun, planRun } from './run';
 import { type Plan, type Setting, type Where, stance } from './script';
@@ -35,18 +36,21 @@ export const seedOf = (game: string, down: Down): number => {
   return h >>> 0;
 };
 
-export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run' | Dropback;
+export type Kind = 'kneel' | 'spike' | 'deadFoul' | 'run' | Dropback | KickKind;
 
 const isSnapped = (k: Kind): k is 'kneel' | 'spike' | 'deadFoul' =>
   k === 'kneel' || k === 'spike' || k === 'deadFoul';
+
+const isKick = (k: Kind): k is KickKind => k === 'fieldGoal' || k === 'punt' || k === 'kickoff';
 
 const KICKS = new Set(['punt', 'kickoff', 'field goal', 'extra point']);
 
 /** The kind of down this is, of those drawn so far; null for any other. */
 export const kindOf = (down: Down): Kind | null => {
-  if (down.wiped || down.chain.length > 0 || KICKS.has(down.concept ?? '')) return null;
+  if (down.wiped || down.chain.length > 0) return null;
   const main = down.beats.filter((b) => !(b.kind === 'foul' && b.dead !== true));
   const kinds = main.map((b) => b.kind).join(' ');
+  if (KICKS.has(down.concept ?? '')) return kickOf(down, kinds);
   if (kinds === 'kneel') return 'kneel';
   if (kinds === 'spike') return 'spike';
   if (/^(handoff )?(tackle|outOfBounds|touchdown)$/.test(kinds)) return 'run';
@@ -142,9 +146,22 @@ export const choreograph = (down: Down, seed: number): ActionStrip | null => {
   const kind = kindOf(down);
   if (kind === null) return null;
   const set = settingOf(down, seed);
-  const s = kind === 'run' ? castRun(set) : isSnapped(kind) ? set : castDropback(set);
+  const s =
+    kind === 'run'
+      ? castRun(set)
+      : isSnapped(kind)
+        ? set
+        : isKick(kind)
+          ? castKick(set, kind)
+          : castDropback(set);
   const plan: Plan | null =
-    kind === 'run' ? planRun(s) : isSnapped(kind) ? planSnapped(s, kind) : planDropback(s, kind);
+    kind === 'run'
+      ? planRun(s)
+      : isSnapped(kind)
+        ? planSnapped(s, kind)
+        : isKick(kind)
+          ? planKick(s, kind)
+          : planDropback(s, kind);
   if (!plan) return null;
   const { men, spots, rng, hash, yardline } = s;
   const { snap, whistle } = plan;

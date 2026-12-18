@@ -9,7 +9,8 @@
  * - seven officials;
  * - the set, then the snap at `SET`, unless a foul stopped play before it (no snap then);
  * - a down the record timed lasts its length to within `BEND` seconds, snap to whistle;
- * - the center holds the ball from the set to the snap;
+ * - the center holds the ball from the set to the snap (on a kickoff it lies on its tee
+ *   till the kick);
  * - a kneel: an offensive man is down on a knee with the ball at the whistle;
  * - a spike: an offensive man spikes it, and it lies on the ground at the whistle;
  * - a handoff, a catch, a pick: the man it names has the ball from then to the whistle;
@@ -23,7 +24,8 @@
  *   the offense's;
  * - out of bounds: the ball crosses the sideline (to `SPOT_NEAR` yards) on its side at the
  *   record's spot downfield, and is out at the whistle;
- * - a touchdown: the side that scores carries the ball over the goal line by the whistle;
+ * - a touchdown: the side that scores (the defense, on a pick or a kick return) carries
+ *   the ball over the goal line by the whistle;
  * - a flag for every foul: one that stopped play before the whistle, any other after the
  *   snap, each thrown at the man the record names (within `FLAG_NEAR` yards).
  */
@@ -33,6 +35,9 @@ import { HALF_WIDTH } from './geometry';
 import { type ActionStrip, type BallPose, HZ, type Point, SET } from './strip';
 
 const PASSES = new Set(['bullet', 'touch', 'lob']);
+
+/** Kicks the other side returns: a touchdown on one is theirs. */
+const RETURNED = new Set(['punt', 'kickoff']);
 
 /** Whether a point is on a lane's side of the ball. */
 const onSide = (lane: string | null | undefined, y: number): boolean =>
@@ -85,7 +90,13 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
     strip.tracks.find((tr) => tr.actor.id === id)?.poses[Math.max(0, Math.min(strip.ticks - 1, t))];
   const offense = new Set(players.filter((p) => p.team === 'offense').map((p) => p.id));
   const end = Math.min(strip.ticks - 1, strip.whistle);
-  if (strip.snap !== null) {
+  if (strip.snap !== null && down.concept === 'kickoff') {
+    const first = strip.ball[0];
+    const lies = strip.ball
+      .slice(0, strip.snap)
+      .every((b) => b.holder === null && b.x === first?.x && b.y === first.y);
+    if (!lies) broken.push('the ball does not lie on its tee till the kick');
+  } else if (strip.snap !== null) {
     const center = strip.ball[0]?.holder;
     const held = strip.ball.slice(0, strip.snap).every((b) => b.holder === center && center);
     if (!held || !offense.has(center ?? ''))
@@ -150,7 +161,8 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
   const score = down.beats.find((b) => b.kind === 'touchdown');
   if (score?.at?.x !== undefined && score.at.x !== null) {
     const goal = score.at.x;
-    const theirs = down.beats.some((b) => b.kind === 'interception');
+    const theirs =
+      down.beats.some((b) => b.kind === 'interception') || RETURNED.has(down.concept ?? '');
     const scorers = new Set(
       players.filter((p) => p.team === (theirs ? 'defense' : 'offense')).map((p) => p.id),
     );
