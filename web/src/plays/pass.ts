@@ -21,7 +21,7 @@ import { facingOf } from '../players/motion';
 import { featLabel } from './feats';
 import { HALF_WIDTH, add, clamp, dist, laneRange, lerp, scale, sub } from './geometry';
 import { nearer } from './lineup';
-import type { Player } from './men';
+import { type Player, speedOf } from './men';
 import {
   type KindMind,
   type Leg,
@@ -61,8 +61,7 @@ export const THROW_RELEASE = 24;
 const CATCH_REACH = 10;
 /** How near a block's two men stand, yards. */
 const ENGAGED = 1.05;
-/** A receiver's top speed and how fast he gets to it (choreograph.ts speeds). */
-const RECEIVER_TOP = 8.5;
+/** How fast a receiver gets to his top speed (`men.speedOf`). */
 const RECEIVER_ACCEL = 6;
 /** The slowest and fastest a throw may be made, as shares of its kind's speed
  * (players/ball.ts): slower to meet a man who is late, faster to fit the record's time. */
@@ -143,16 +142,24 @@ export const castDropback = (s: Setting): Setting => {
   // The men who make the tackle too, when they could not get there in the down's time.
   const ending = ends;
   if (ending) {
-    const to = toward(ending.beat.at?.x, ending.beat.at?.lane);
+    // After a pick, the passing side's tacklers come from around where it was thrown.
+    const picked = !!beat('interception');
+    const to =
+      picked && thrown
+        ? toward(thrown.at?.x, thrown.at?.lane)
+        : toward(ending.beat.at?.x, ending.beat.at?.lane);
     move(ending.beat.who, to);
     // On a scramble he is in coverage till it starts: whoever is nearest it.
     const most = beat('scramble')
       ? 0
       : TACKLER_PACE * Math.max(1, (down.length ?? 5) - TACKLE_SPARE);
-    for (const m of s.men.filter((p) => p.team === 'defense' && ending.beat.who.includes(p.id))) {
+    const catches = (m: Player) => ['WR', 'TE', 'RB'].includes(m.group);
+    const side = picked ? 'offense' : 'defense';
+    const may = picked ? catches : covers;
+    for (const m of s.men.filter((p) => p.team === side && ending.beat.who.includes(p.id))) {
       const from = spots.get(m.id)?.at;
-      if (from && covers(m) && dist(from, to) > most)
-        spots = nearer(spots, s.men, [m.id], to, (mate, him) => covers(mate) && covers(him));
+      if (from && may(m) && dist(from, to) > (picked ? 0 : most))
+        spots = nearer(spots, s.men, [m.id], to, (mate, him) => may(mate) && may(him));
     }
   }
   return { ...s, spots };
@@ -213,6 +220,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   const caught = beat('catch');
   const picked = beat('interception');
   const target = thrown ? offense.find((m) => thrown.who.includes(m.id) && m !== qb) : undefined;
+  // The target's top speed, and the defense's at the ball (`men.speedOf`).
+  const top = target ? speedOf(target).top : 8.5;
+  const backTop = (m: Player) => speedOf(m).top;
   let release = thrown
     ? Math.max(
         snap + TAKE + THROW_RELEASE + 4,
@@ -243,11 +253,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // caught where he is, and he runs on to the sideline after.
   const flight = flightOf(air);
   const by = (release - snap - 4 + flightTicks(flight, hand, [air, cY], 1)) / HZ;
-  const speeding = RECEIVER_TOP / RECEIVER_ACCEL;
+  const speeding = top / RECEIVER_ACCEL;
   const gets =
-    by < speeding
-      ? (RECEIVER_ACCEL * by * by) / 2
-      : (RECEIVER_TOP * speeding) / 2 + RECEIVER_TOP * (by - speeding);
+    by < speeding ? (RECEIVER_ACCEL * by * by) / 2 : (top * speeding) / 2 + top * (by - speeding);
   const from = target && !picker ? at(target) : null;
   const across = from ? Math.sqrt(Math.max(0, (gets - 1) ** 2 - (air - from[0]) ** 2)) : 0;
   const c: Point = [air, from ? clamp(clamp(cY, [from[1] - across, from[1] + across]), lanes) : cY];
@@ -258,11 +266,11 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     snap +
     4 +
     (pts.length === 3 && sharp(pts[0]!, pts[1]!, pts[2]!)
-      ? runTicks(dist(pts[0]!, pts[1]!), RECEIVER_TOP, RECEIVER_ACCEL) +
-        runTicks(dist(pts[1]!, pts[2]!), RECEIVER_TOP, RECEIVER_ACCEL)
+      ? runTicks(dist(pts[0]!, pts[1]!), top, RECEIVER_ACCEL) +
+        runTicks(dist(pts[1]!, pts[2]!), top, RECEIVER_ACCEL)
       : runTicks(
           pts.slice(1).reduce((n, p, i) => n + dist(pts[i]!, p), 0),
-          RECEIVER_TOP,
+          top,
           RECEIVER_ACCEL,
         ));
   // A catch that goes straight out of bounds, about where it is made, is caught on the way.
@@ -290,12 +298,13 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // One too far to sit there before the throw goes straight for the ball; one who sits
   // breaks on it as it is thrown.
   const sitOf = (i: number): Point => [c[0] + 2.5, c[1] + (i % 2 ? -1 : 1)];
-  const go = (from: Point, to: Point) => runTicks(dist(from, to), RECEIVER_TOP, RECEIVER_ACCEL);
-  const sits = atBall.map((m, i) => snap + 6 + go(at(m), sitOf(i)) <= release);
+  const go = (m: Player, from: Point, to: Point) =>
+    runTicks(dist(from, to), backTop(m), RECEIVER_ACCEL);
+  const sits = atBall.map((m, i) => snap + 6 + go(m, at(m), sitOf(i)) <= release);
   const theirs = atBall.map((m, i) =>
     sits[i]
-      ? Math.max(snap + 6 + go(at(m), sitOf(i)) + go(sitOf(i), c), release + 12)
-      : snap + 6 + go(at(m), c),
+      ? Math.max(snap + 6 + go(m, at(m), sitOf(i)) + go(m, sitOf(i), c), release + 12)
+      : snap + 6 + go(m, at(m), c),
   );
   // As the throw allows, it comes down when the men get there; sooner when the record's
   // whistle leaves too little time for what follows.
@@ -679,7 +688,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         }
         if (t < arrival)
           return {
-            ...keep(targetLegs, t, RECEIVER_TOP, me.at),
+            ...keep(targetLegs, t, top, me.at),
             face: t > release ? hand : undefined,
           };
         return { to: me.at, face: ballAt(all, t) };

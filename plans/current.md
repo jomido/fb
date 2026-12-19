@@ -119,9 +119,9 @@ From earlier plans and still his (memory: story fits facts):
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
    under way: `web/scripts/season.ts` and a first round of fixes (see its
-   As landed). Next: the second box: nothing is null; 623 downs break a
-   fact, largest class first (length 258, tackler 150, throw time 105,
-   spot 65, out of bounds 108, sacker 17). Sweep a sample of 60 games while
+   As landed). Next: the second box: nothing is null; 610 downs break a
+   fact, largest class first (length 247, tackler 160, throw time 101,
+   spot 75, out of bounds 98, sacker 17). Sweep a sample of 60 games while
    fixing (about 50 s), the whole season to report (about 4 min). The
    season's dumps are in the scratchpad (`season/dumps/`); if they are
    gone, make them again with `fb downs` against a scratch database.
@@ -472,7 +472,7 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 623 downs
+      it is. (The doc is up to date; nothing is null now, and 610 downs
       of the season break a fact.)
 
 As landed so far:
@@ -522,6 +522,14 @@ As landed so far:
   handed it from the backfield runs as a back (only one on the line is a
   jet, meshing in front of a shotgun quarterback, with no patience); the
   cast aims a catch going out within the throw's lane.
+- Fifth round: 45,231 meet every fact; median 3.9 ms, worst 66 ms.
+  Receivers run at 9.5 yd/s (8.5 before), in the simulation and in the
+  pass plan, which times its target and the men at the ball by their own
+  top speed; the same for the defense's backs made no difference to the
+  season and was left out. After a pick, the passing side's named tacklers
+  are cast around where it was thrown, trading with any nearer receiver.
+  Tackler breaks rose (150 to 160) and spot breaks (65 to 75) while length
+  and throw time fell: not yet traced.
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -588,3 +596,5 @@ page).
   drawn (45,841); 45,097 meet every fact; worst 71 ms.
 - 2026-12-18: milestone 8, fourth round: 45,218 of 45,841 meet every fact
   (jets, goal-line catches, incompletions, sideline casts).
+- 2026-12-18: milestone 8, fifth round: 45,231 of 45,841 meet every fact
+  (faster receivers, pick tacklers cast near the throw).

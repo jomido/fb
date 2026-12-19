@@ -59,4 +59,8 @@ export const menOf = (down: Down, rng: Rng): Player[] =>
 
 /** A man's top speed (yards per second) and how fast he gets to it: a lineman is slower. */
 export const speedOf = (p: Player): { readonly top: number; readonly accel: number } =>
-  p.group === 'OL' || p.group === 'DL' ? { top: 6.5, accel: 5 } : { top: 8.5, accel: 6 };
+  p.group === 'OL' || p.group === 'DL'
+    ? { top: 6.5, accel: 5 }
+    : p.group === 'WR'
+      ? { top: 9.5, accel: 6 }
+      : { top: 8.5, accel: 6 };
