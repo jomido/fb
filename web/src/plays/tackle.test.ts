@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { laneRange } from './geometry';
 import { sharp } from './script';
-import { DOWN_TO_WHISTLE, RUN_PACE, finish, runTicks } from './tackle';
+import { DOWN_TO_WHISTLE, RUN_PACE, endSignal, finish, runTicks, safetySignal } from './tackle';
 import { HZ } from './strip';
 
 describe('the end of a carry', () => {
@@ -50,6 +50,30 @@ describe('the end of a carry', () => {
     const timed = finish({ ...base, record: 400, how: 'out' });
     expect(untimed.whistle).toBeGreaterThan(untimed.downTick + DOWN_TO_WHISTLE);
     expect(timed.whistle).toBe(400 + DOWN_TO_WHISTLE);
+  });
+});
+
+describe('the signal at the end of a carry', () => {
+  const to = (end: [number, number], how: 'tackle' | 'out' | 'score') =>
+    finish({ from: [0, 0], start: 100, end, tacklers: [[2, 0]], record: 300, how });
+
+  it('is the referee`s for a touchdown, and none for a tackle', () => {
+    expect(endSignal(to([10, 0], 'score'))).toMatchObject({ state: 'touchdown' });
+    expect(endSignal(to([10, 0], 'score'))?.by).toBeUndefined();
+    expect(endSignal(to([10, 0], 'tackle'))).toBeUndefined();
+  });
+
+  it('is the judge`s on that sideline, stopping the clock, out of bounds', () => {
+    expect(endSignal(to([10, -26], 'out'))).toMatchObject({ state: 'timeOut', by: 'LJ' });
+    expect(endSignal(to([10, 26], 'out'))).toMatchObject({ state: 'timeOut', by: 'DJ' });
+  });
+
+  it('is a safety when the offense`s carry dies in its own end zone', () => {
+    const f = to([-6, 0], 'tackle');
+    expect(safetySignal(f, true, 5)).toMatchObject({ state: 'safety', from: f.whistle });
+    expect(safetySignal(f, true, 20)).toBeUndefined();
+    expect(safetySignal(f, false, 5)).toBeUndefined();
+    expect(safetySignal(to([-6, 0], 'score'), true, 5)).toBeUndefined();
   });
 });
 

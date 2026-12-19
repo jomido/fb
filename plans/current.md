@@ -109,24 +109,29 @@ From earlier plans and still his (memory: story fits facts):
    (and `server/src/fb/nfl/down.py`'s docstring: the frame, the lanes,
    what `filled` means) and `web/src/plays/strip.ts`.
 2. Q1-Q5 are decided as recommended.
-3. Milestone 1 landed; Jon's look at lineups is its last box (contact
-   sheets: `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live
-   games need `fb build --all` for VERSION 78). Milestone 2 landed (runs
-   ending in a tackle) and milestone 3 (dropbacks to a tackle or an
-   incompletion, sacks, scrambles to a tackle) and milestone 4 (out of
-   bounds and touchdowns, quarterback runs, returns); Jon looks at them on
-   the live field after the lab page. Milestone 5 landed (kicks that end
-   clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
-   213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8
+3. Every milestone's code has landed (2026-12-19): the only open boxes
+   are Jon's looks (lineups in milestone 1, runs in milestone 2, and each
+   kind on the live field). The open code boxes of milestones 2 to 4
+   landed last: run schemes, what the record charts of a dropback (fakes,
+   rolls, drops, contested balls, hits on the passer, screens, route
+   combinations), safeties and the officials' signals (see each
+   milestone's As landed). Contact sheets:
+   `node web/scripts/sheet.ts --fixture NAME [--lineup]`; live games need
+   `fb build --all` for VERSION 78. Milestone 8
    landed (2026-12-19): `web/scripts/season.ts`, eleven rounds of fixes,
    and a triage of the 138 downs still breaking a fact (see its As
-   landed and the round notes). Next: Jon's look on the live field, the
-   open boxes of milestones 1 to 4; then After this plan. To go back to
+   landed and the round notes; 140 now, with the drop fact added and the
+   new looks in). Next: Jon's look on the live field; then After this
+   plan (Jon may carry the looks into `second.md`, whose first milestone
+   is his watching). To go back to
    the season's breaks: sweep a sample of 57 games
    (every fifth dump, about 100 s) while fixing, the whole season to report
    (about 4 min); time it only on a quiet machine (a busy one doubled the
    median once). The season's dumps were last at
-   `/private/tmp/claude-501/s/801356928358/scratchpad/season/dumps/`; if
+   `/private/tmp/claude-501/s/801356928358/scratchpad/season/dumps/` (the
+   later scripts, `looks.ts` and `find.ts`, which count and find the downs
+   showing each charted look, are in
+   `/private/tmp/claude-501/s/075758274956/scratchpad/tools/`); if
    they are gone, make them again: copy `server/fb.db` to the scratchpad,
    point `FB_DATABASE_URL` at the copy, `fb select` every 2023 game id in
    its `cataloggame` table (about a minute), then `fb downs` each built
@@ -272,9 +277,10 @@ As landed:
 
 ### 2. Runs
 
-- [ ] The run game: a scheme from the gap and the lane (zone, power,
+- [x] The run game: a scheme from the gap and the lane (zone, power,
       draw, sneak), blocks that hold with a man each, the back's patience,
-      the carrier at his natural pace to the record's spot.
+      the carrier at his natural pace to the record's spot. (Schemes
+      landed 2026-12-19: `run.schemeOf`.)
 - [x] Defenders to the ball, by the angle that meets him; the record's
       tackler in the tackle; contact, held up and driven, the pile.
 - [x] Draw: runs that end in a tackle in the field of play.
@@ -287,7 +293,14 @@ As landed:
   gained an arrive-by tick, a through point and the carry gait;
   `lineup.nearer`. 17 of 228 fixture downs drawn (the six handoff tackles,
   with and without a foul after the whistle).
-- One scheme only so far (so the first box stays open): the hole from the lane and gap (guard, tackle,
+- Schemes (2026-12-19): a sneak where the record charts one; else seeded
+  among those the down allows: zone (the line steps to the play's side on
+  a plain handoff; on a keeper or a jet the step put the line in the
+  runner's way, so none there), power (the far guard pulls to the
+  linebacker nearest the hole), a draw (inside only, its late handoff out
+  of time the record has to spare). Over the fixture's handoffs at 40
+  seeds each, 1 of 760 breaks a fact (a draw a hair over a yard short).
+- One scheme only at first: the hole from the lane and gap (guard, tackle,
   end outside the last man on the line), the back's mesh by the formation,
   his patience and the drive from the time the record leaves. Zone, power,
   draw and sneak as distinct schemes are not drawn yet; nor is a QB run.
@@ -305,10 +318,10 @@ As landed:
 
 ### 3. Passes
 
-- [ ] The coverage from the look (man or zone, men deep, blitzers,
+- [x] The coverage from the look (man or zone, men deep, blitzers,
       rushers), routes that work together (the target's from the record),
       the pocket and the rush, pressure where charted.
-- [ ] The throw at its time to its spot; a catch, an incompletion (a drop,
+- [x] The throw at its time to its spot; a catch, an incompletion (a drop,
       a throwaway, a contested ball as charted), an interception; the run
       after the catch on the same simulation.
 - [x] Sacks and scrambles.
@@ -327,11 +340,21 @@ As landed:
   hitters first. A throw may fly 0.6 to 1.4 times its kind's speed to meet
   the target or fit the record (`players/ball.ts` speeds are slow for deep
   balls).
-- Not yet (so the first two boxes stay open): a hit on the passer
-  (`qb_hit`) drawn as one, drops, contested balls, a throwaway as a
-  throwaway; routes for men other than the target are generic; screens
-  have no blockers out front; a deep pick with no return slow-walks to the
-  record's whistle.
+- Landed 2026-12-19 (the first two boxes): what the record charts of a
+  dropback. A play fake to the nearest back who is not the target, the
+  linebackers stepping up (none when the throw comes inside 0.9 s from
+  the shotgun, 1.2 s from under center); out of the pocket, a roll toward
+  the throw's side; a drop in the hands of its man, who goes straight to
+  it (off a break he was a step or two from it) and is set, the ball at
+  his feet; a contested ball with the nearest man in coverage who can be
+  there going up for it, a catch then a leaping one with its star; a hit
+  on the passer just after the ball leaves, the passer put down (QB HIT,
+  its star); a screen's two nearest linemen out in front of it; the other
+  routes a combination a side. A throwaway never names a target in the
+  record, so it already went to the sideline: the roll is what it lacked.
+- Still not: a deep pick with no return slow-walks to the record's
+  whistle; `created` receptions are drawn as any catch; pressure with no
+  hit is only the free rushers hurrying.
 - Facts added: the throw leaves at the record's time (0.5 s, when not
   filled) and comes down at its spot and side; the man named in a catch or
   a pick keeps the ball to the whistle; an incomplete ball is nobody's and on
@@ -343,7 +366,7 @@ As landed:
 
 ### 4. The ends of downs
 
-- [ ] Out of bounds (someone forces him there), touchdowns, safeties, the
+- [x] Out of bounds (someone forces him there), touchdowns, safeties, the
       celebration, the officials' signals.
 - [x] Draw: runs, passes and scrambles that end this way; picks and their
       returns.
@@ -366,10 +389,13 @@ As landed:
 - Facts added: out of bounds, the ball crosses the sideline on its side at
   the record's spot and is out at the whistle; a touchdown, the side that
   scores carries it over the goal line by the whistle.
-- Not yet (so the first box stays open): safeties (the fixture has no
-  scrimmage safety: one would draw as a tackle, with no signal); an out of
-  bounds signal (the officials have none); the forcer is often a step
-  behind rather than on him.
+- Landed 2026-12-19 (the first box): a safety is a carry of the offense's
+  that dies in its own end zone (`tackle.safetySignal`; the season has
+  11, the fixture none), the referee's new signal for it (palms together
+  overhead: `officials.ts`, in the lab's players page for Jon's look); out
+  of bounds, the judge on that sideline stops the clock (the time out
+  signal there already was).
+- Still: the forcer is often a step behind rather than on him.
 - Cost: median 3.8 ms a down, worst 13 ms.
 
 ### 5. Kicks
@@ -758,3 +784,14 @@ page).
   break one); median 4.0 ms, worst 48 ms. Untimed free carries planned
   under top speed (pick-sixes that fell short of the line). The rest
   triaged (see the round notes).
+- 2026-12-19: the open code boxes of milestones 2 to 4 landed. Runs:
+  `schemeOf` (zone, power, draw, sneak). Dropbacks: play fakes, rolls out
+  of the pocket, drops (a new fact: a drop comes down at its target),
+  contested balls and leaping catches, hits on the passer, screens with
+  linemen out front, route combinations. Ends: the safety signal (new
+  official art) and the sideline judge stopping the clock out of bounds.
+  Season: all 45,841 drawn, 45,701 meet every fact (140 break one; 138
+  before, with one fact fewer); median 4.4 ms, worst 60.5 ms. Over the
+  every-fifth-game sample: 650 of 719 charted fakes drawn, 351 of 359
+  hits on a thrown ball starred (308 land within reach), 255 of 260
+  contested catches leaping. Left open: Jon's looks.

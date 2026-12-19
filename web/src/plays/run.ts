@@ -12,6 +12,16 @@
  * Every other man has a job: the line and the tight ends block the front, a fullback leads
  * on a linebacker, the receivers stalk the backs over them; the rest of the defense flows to
  * the ball, keeping off him till contact, then joins it.
+ *
+ * How the line blocks it is the scheme (`schemeOf`), the record's where it charts one (a
+ * sneak), else chosen to suit the down, seeded:
+ * - **zone**: the line steps to the play's side together (on a handoff to a back for a
+ *   gain), then takes the men in front of it; farther on a run round the end.
+ * - **power**: the guard from the far side pulls behind the line and leads through the hole
+ *   onto a linebacker, who reads till he comes.
+ * - **draw**: the line sets as for a pass and the quarterback shows one, the linebackers
+ *   dropping, and the ball is handed off late; only where the record leaves the time.
+ * - **sneak**: the quarterback follows the center straight ahead, the line driving.
  */
 
 import { add, dist, scale, sub } from './geometry';
@@ -71,6 +81,42 @@ const TAKE_SNAP = 10;
 const TAKE = 14;
 /** How near a block's two men stand, yards. */
 const ENGAGED = 1.05;
+/** A draw: ticks later the ball is handed off, and before it the line stops showing pass. */
+const DRAW_HOLD = 24;
+const DRAW_SET = 12;
+/** Yards a linebacker drops at a draw's show of pass. */
+const DRAW_DROP = 2.5;
+/** Zone: ticks the line steps to the play's side, and how far, yards; round the end. */
+const ZONE_STEP = 16;
+const ZONE_WIDE = 1;
+const STRETCH_STEP = 28;
+const STRETCH_WIDE = 2.2;
+/** A puller's pace behind the line, yards a second. */
+const PULL_PACE = 6;
+
+export type Scheme = 'zone' | 'power' | 'draw' | 'sneak';
+
+/**
+ * How the line blocks a run. A sneak is the record's; a draw needs `room` ticks to spare for
+ * its late handoff and a hole inside; power needs a side and a hole inside the end. `pick`
+ * (0 to 1) is the seeded choice among those the down allows.
+ */
+export const schemeOf = (run: {
+  readonly sneak: boolean;
+  /** Handed to a back from the backfield, through a hole, for a gain. */
+  readonly plain: boolean;
+  readonly side: -1 | 0 | 1;
+  readonly gap: string | null;
+  readonly room: number;
+  readonly pick: number;
+}): Scheme => {
+  if (run.sneak) return 'sneak';
+  if (!run.plain) return 'zone';
+  const inside = run.side === 0 || run.gap === 'guard';
+  if (inside && run.room >= DRAW_HOLD + 10 && run.pick < 0.3) return 'draw';
+  if (run.side !== 0 && run.gap !== 'end' && run.pick >= 0.3 && run.pick < 0.7) return 'power';
+  return 'zone';
+};
 
 /** The setting with the record's tacklers standing on the side the run goes to. */
 export const castRun = (s: Setting): Setting => {
@@ -104,7 +150,14 @@ export const castRun = (s: Setting): Setting => {
   return { ...s, spots };
 };
 
-type Block = { readonly by: Player; readonly on: Player; readonly until: number };
+type Block = {
+  readonly by: Player;
+  readonly on: Player;
+  readonly until: number;
+  /** A puller: behind the line to here by this tick, then onto his man. */
+  readonly via?: Point;
+  readonly viaBy?: number;
+};
 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -142,10 +195,13 @@ export const planRun = (s: Setting): Plan | null => {
   const bounce = how === 'out' && endX < BOUNCE_UNDER;
   const gap = bounce ? 'end' : side === 0 ? null : (down.gap ?? 'tackle');
   const holeSide = bounce ? outSide : side;
-  const holeY =
+  // A sneak goes straight ahead, behind the center.
+  const sneak = down.concept === 'sneak' && keeper === qb && !bounce;
+  const gapY =
     holeSide === 0 || gap === null
       ? rng.range(-0.75, 0.75)
       : holeSide * (gap === 'guard' ? 1.5 : gap === 'tackle' ? 3 : edge(holeSide) + 1.8);
+  const holeY = sneak ? holeSide * 0.7 : gapY;
   const drift = side * rng.range(0, Math.min(4, Math.max(0, endX) / 3)) + rng.range(-0.5, 0.5);
   const end = endAt(how, endX, how === 'out' ? (lane ?? null) : null, hash, holeY + drift);
 
@@ -166,12 +222,11 @@ export const planRun = (s: Setting): Plan | null => {
       : shotgun
         ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
         : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
-  const handTick = keeper
+  const handBase = keeper
     ? snap + TAKE_SNAP
     : jet
       ? snap + JET_HAND
       : snap + Math.max(36, Math.round((dist(at(carrier), mesh) / 5) * HZ));
-  const motion = jet ? handTick - runTicks(dist(at(carrier), mesh), JET_PACE, CARRIER_ACCEL) : null;
 
   // Who brings him down: the men the record names, else the defender nearest the end; out of
   // bounds, the nearest forces him; nobody stops a score.
@@ -200,12 +255,25 @@ export const planRun = (s: Setting): Plan | null => {
   // From the mesh (or, after waiting, from the wait) through the hole to a point.
   const route = (p: Point, waited: boolean): Point[] =>
     stuffed ? [mesh, p] : waited ? [wait, hole, p] : [mesh, hole, p];
+  const record = snap + Math.round((down.length ?? 4) * HZ) - DOWN_TO_WHISTLE;
+  // The scheme: a draw's handoff comes late, out of the time the record has to spare.
+  const quickest = handBase + pathTicks(route(end, false), pace, CARRIER_ACCEL);
+  const plain = !keeper && !jet && !stuffed && !bounce && endX >= 1;
+  const scheme = schemeOf({
+    sneak,
+    plain,
+    side,
+    gap,
+    room: record - Math.max(quickest, reach(end)),
+    pick: ((s.seed >>> 8) % 1000) / 1000,
+  });
+  const handTick = handBase + (scheme === 'draw' ? DRAW_HOLD : 0);
+  const motion = jet ? handTick - runTicks(dist(at(carrier), mesh), JET_PACE, CARRIER_ACCEL) : null;
   const toWait = handTick + runTicks(dist(mesh, wait), RUN_PACE, CARRIER_ACCEL);
   const along = (p: Point, patience: number) =>
     patience > 0
       ? toWait + patience + pathTicks(route(p, true), pace, CARRIER_ACCEL)
       : handTick + pathTicks(route(p, false), pace, CARRIER_ACCEL);
-  const record = snap + Math.round((down.length ?? 4) * HZ) - DOWN_TO_WHISTLE;
   const first = Math.max(along(end, 0), reach(end));
   const spare = Math.max(0, record - first);
   const waits =
@@ -262,13 +330,34 @@ export const planRun = (s: Setting): Plan | null => {
     blocks.push({ by, on, until: whistle + 10 });
   };
   const of = (g: string) => offense.filter((m) => m.group === g);
+  // Power: the guard from the far side pulls, to the man off the line nearest the hole.
+  const across = [...of('OL')].sort((a, b) => at(a)[1] - at(b)[1]);
+  const puller =
+    scheme === 'power' && across.length >= 5 ? across[side > 0 ? 1 : across.length - 2] : undefined;
+  const lead: Point = [2.5, holeY];
+  const led = puller
+    ? front.filter((d) => d.group !== 'DL').sort((a, b) => dist(at(a), lead) - dist(at(b), lead))[0]
+    : undefined;
+  if (puller && led && puller !== s.center) {
+    const via: Point = [-1.6, holeY - side * 0.8];
+    taken.add(led.id);
+    blocks.push({
+      by: puller,
+      on: led,
+      until: whistle + 10,
+      via,
+      viaBy: snap + 6 + runTicks(dist(at(puller), via), PULL_PACE, 5),
+    });
+  }
+  const blocking = (m: Player) => blocks.some((b) => b.by === m);
   for (const m of of('OL'))
-    pick(
-      m,
-      front.filter((d) => d.group === 'DL'),
-      2.5,
-    );
-  for (const m of of('OL')) if (!blocks.some((b) => b.by === m)) pick(m, front, 4);
+    if (!blocking(m))
+      pick(
+        m,
+        front.filter((d) => d.group === 'DL'),
+        2.5,
+      );
+  for (const m of of('OL')) if (!blocking(m)) pick(m, front, 4);
   for (const m of of('TE')) pick(m, front, 4);
   for (const m of of('RB').filter((r) => r !== carrier)) pick(m, front, 6);
   for (const m of of('WR'))
@@ -292,6 +381,9 @@ export const planRun = (s: Setting): Plan | null => {
     return t < b.until && (shed === undefined || t < shed);
   };
 
+  const zoneWay = sign(holeY || 1);
+  const [zoneTicks, zoneWide] =
+    gap === 'end' ? [STRETCH_STEP, STRETCH_WIDE] : [ZONE_STEP, ZONE_WIDE];
   const minds = new Map<string, KindMind>();
   const react = new Map(men.map((m) => [m.id, snap + rng.int(4, 14)]));
   const carrierAt = (all: ReadonlyMap<string, Body>) => all.get(carrier.id)!.at;
@@ -320,6 +412,16 @@ export const planRun = (s: Setting): Plan | null => {
       const set = atSet(s, qb, t, snap);
       if (set) return set;
       if (t < snap + 10) return { act: { state: 'takeSnap', since: snap } };
+      // A draw: he shows pass till he gives it.
+      if (scheme === 'draw' && t < handTick - GIVE)
+        return shotgun
+          ? { to: giveAt, act: { state: 'pocket', since: snap + 10 }, face: 'E' }
+          : {
+              to: giveAt,
+              by: handTick - GIVE,
+              act: { state: 'drop', since: snap + 10 },
+              face: 'E',
+            };
       if (t < handTick - GIVE) return { to: giveAt, by: handTick - GIVE, face: mesh };
       if (t < handTick + 26)
         return { to: giveAt, act: { state: 'handoff', since: handTick - GIVE }, face: mesh };
@@ -334,19 +436,46 @@ export const planRun = (s: Setting): Plan | null => {
     const theirs = blockOn.get(m.id);
     const tackler = tacklers.includes(m);
     const go = react.get(m.id)!;
+    const home = spots.get(m.id)!.at;
     minds.set(m.id, (t, me, all): Intent | null => {
       const set = atSet(s, m, t, snap);
       if (set) return set;
       const ball = carrierAt(all);
       if (mine && engaged(mine, t)) {
+        const lineman = m.group === 'OL' || m.group === 'TE';
+        // A draw's line sets as for a pass; a puller goes behind the line first; a zone's
+        // line steps to the play's side together.
+        if (scheme === 'draw' && m.group === 'OL' && t < handTick - DRAW_SET)
+          return {
+            to: add(home, [-0.8, 0]),
+            pace: 3,
+            act: { state: 'passSet', since: go },
+            face: 'E',
+          };
+        if (mine.via && mine.viaBy !== undefined && t < mine.viaBy)
+          return { to: mine.via, by: mine.viaBy, through: true };
+        if (scheme === 'zone' && plain && lineman && t < snap + zoneTicks)
+          return { to: add(home, [0.3, zoneWay * zoneWide]), pace: 4, face: 'E' };
         const them = all.get(mine.on.id)!.at;
         const close = dist(them, me.at) < ENGAGED + 0.3;
+        // A sneak's line drives its men back.
+        if (scheme === 'sneak' && lineman)
+          return close
+            ? {
+                to: add(them, [-0.5, 0]),
+                pace: 2.5,
+                act: { state: 'drive', since: snap + 4 },
+                face: 'E',
+              }
+            : { to: add(them, [-ENGAGED, 0]), through: true };
         const to = add(them, [-ENGAGED, 0]);
         return close
           ? { to, pace: 2, act: { state: 'block', since: snap + 4 }, face: 'E' }
           : { to, through: true };
       }
-      if (theirs && engaged(theirs, t)) {
+      // A puller's man reads till he comes.
+      const reading = theirs?.viaBy !== undefined && t < theirs.viaBy;
+      if (theirs && engaged(theirs, t) && !reading) {
         const them = all.get(theirs.by.id)!.at;
         const close = dist(them, me.at) < ENGAGED + 0.3;
         const to = add(them, [ENGAGED, 0]);
@@ -370,6 +499,9 @@ export const planRun = (s: Setting): Plan | null => {
         // No man to block: downfield a few steps, then watch.
         return { to: add(spots.get(m.id)!.at, [4 * forward(m), 0]), pace: 3, face: ball };
       }
+      // At a draw's show of pass, the men off the line drop.
+      if (scheme === 'draw' && m.group !== 'DL' && t < handTick - DRAW_SET)
+        return { to: add(home, [DRAW_DROP, 0]), pace: 4, face: ball };
       // The rest of the defense flows to the ball: off him till contact, then onto him.
       return pursuerMind(fin, 7)(t, me, ball);
     });

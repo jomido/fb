@@ -6,7 +6,8 @@
  * Every down starts the same way: the men line up (lineup.ts) and hold the set for `SET`
  * ticks. Its kind makes a plan (script.ts): when the snap and the whistle come, what each
  * man means to do, who has the ball. Everyone then moves through one simulation (sim.ts),
- * the officials with them (crew.ts); after the whistle the men ease off. A foul the record
+ * the officials with them (crew.ts), who signal a safety when a carry of the offense's dies
+ * in its own end zone; after the whistle the men ease off. A foul the record
  * does not place gets its flag after the whistle, at its man. Drawn so far: kneels, spikes
  * and fouls before the snap (snapped.ts); runs, handed off or kept (run.ts); dropbacks:
  * passes caught or picked off and run with, incompletions, sacks and scrambles (pass.ts);
@@ -43,7 +44,7 @@ import {
   SET,
   type StripEvent,
 } from './strip';
-import { DOWN_TO_WHISTLE } from './tackle';
+import { DOWN_TO_WHISTLE, safetySignal } from './tackle';
 
 /** A down's seed: its game's ref and its id, so the same down in two games differs. */
 export const seedOf = (game: string, down: Down): number => {
@@ -344,6 +345,10 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
     const by = offenders[i];
     return nearest(hash, yardline, by ? spots.get(by.id)!.at : plan.dead);
   });
+  // A carry of the offense's that dies in its own end zone is a safety.
+  const last = plan.carry;
+  const safety =
+    last && safetySignal(last.finish, byId.get(last.holder)?.team === 'offense', yardline);
   const officials = crew({
     hash,
     yardline,
@@ -352,12 +357,13 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
     whistle,
     dead: plan.dead,
     flags: flaggers.map((by, i) => ({ by, tick: flagTicks[i]! })),
-    signal: plan.signal,
+    signal: safety ?? plan.signal,
   });
   const scatter: Point[] = fouls.map(() => [rng.range(-2, 2), rng.range(-2, 2)]);
   const events: StripEvent[] = [
     ...(snap === null ? [] : [{ tick: snap, kind: 'snap', text: 'snap' }]),
     ...(plan.events ?? []),
+    ...(safety ? [{ tick: whistle, kind: 'safety', text: 'safety' }] : []),
     ...fouls.map((f, i) => ({
       tick: flagTicks[i]!,
       kind: 'foul',

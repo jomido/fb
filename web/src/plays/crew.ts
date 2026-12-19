@@ -4,7 +4,8 @@
  * watching the ball. After the snap the wing judges keep level with it along their
  * sidelines; after the whistle everyone walks in toward where it died. One throws the flag
  * for each foul (the one nearest the man, from where he stands then); the referee signals
- * what the down was.
+ * what the down was (a touchdown, a safety, an incompletion), or the judge on that sideline
+ * stops the clock when the ball goes out of bounds.
  */
 
 import type { Facing } from '../players/body';
@@ -47,6 +48,8 @@ export type Signal = {
   readonly state: OfficialStateName;
   readonly from: number;
   readonly to: number;
+  /** Who gives it, if not the referee. */
+  readonly by?: Official;
 };
 
 export type CrewPlan = {
@@ -80,7 +83,10 @@ export const crew = (plan: CrewPlan): Agent[] =>
       const flag = throws.find((f) => t >= f.tick - FLAG_RELEASE && t < f.tick + 16);
       const act: Act | null = flag
         ? { state: 'throwFlag', since: flag.tick - FLAG_RELEASE }
-        : plan.signal && post.id === 'R' && t >= plan.signal.from && t < plan.signal.to
+        : plan.signal &&
+            post.id === (plan.signal.by ?? 'R') &&
+            t >= plan.signal.from &&
+            t < plan.signal.to
           ? { state: plan.signal.state, since: plan.signal.from }
           : null;
       const ball = plan.ball(t, all);

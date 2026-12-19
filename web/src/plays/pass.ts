@@ -11,6 +11,12 @@
  * and its flight is timed to meet him (a later throw only when he cannot get there sooner).
  * What follows the ball is the end of a carry (tackle.ts), timed to the record's whistle.
  *
+ * What the record charts is drawn: a play fake to the nearest back before the drop; a roll
+ * out of the pocket toward the throw's side; a drop in the hands of its man, who is set for
+ * it; a contested ball, the nearest man in coverage going up with the target (a catch then
+ * is a leaping one); a hit on the passer just after the ball leaves; a screen's two linemen
+ * out in front of it. The other receivers run a combination of routes for each side.
+ *
  * A sack: the sacker sheds his block in time to meet the passer where the record spots it,
  * the passer stepping up or drifting to it (he drops no deeper than a step behind it). A
  * scramble: he holds in the pocket, breaks out to the side the record gives, and runs to
@@ -41,6 +47,7 @@ import {
   CARRIER_ACCEL,
   DOWN_TO_WHISTLE,
   type Finish,
+  HIT,
   RUN_PACE,
   TACKLER_PACE,
   carrierMind,
@@ -118,7 +125,74 @@ const DRIFT_OVER = 60;
 /** Ticks short of his getting there that an incomplete throw may come down. */
 const OVERTHROWN = 40;
 
+/** Ticks into the quarterback's handoff that the ball would leave him (players/poses.ts). */
+const GIVE = 22;
+/** A play fake: ticks from the snap to it, under center and from the shotgun; and the
+ * ticks from the snap a passer needs before his throw to make one. */
+const FAKE_UNDER = 34;
+const FAKE_GUN = 28;
+const FAKE_ROOM_UNDER = 70;
+const FAKE_ROOM_GUN = 52;
+/** Yards a linebacker steps up at a play fake. */
+const BITE = 1.5;
+/** Out of the pocket, he rolls this far across at most, yards, at this pace; less than
+ * `ROLL_LEAST`, he stays in it. */
+const ROLL = 6;
+const ROLL_PACE = 6;
+const ROLL_LEAST = 2;
+/** Ticks after the ball leaves that a man the record has hit the passer gets to him. */
+const HIT_AFTER = 8;
+/** Ticks a hit passer is going down, lies, and gets up. */
+const HIT_FALL = 36;
+const HIT_LIES = 30;
+const HIT_UP = 56;
+/** How near the man must be for the passer to go down, yards. */
+const HIT_NEAR = 1.8;
+/** Ticks after he could first be there that a ball he drops comes down: he is set for it. */
+const DROP_SET = 24;
+/** Ticks before the ball that a man leaping for a contested one goes up. */
+const LEAP_REACH = 14;
+/** A screen: its linemen leave the rush this long before the throw, ticks. */
+const SCREEN_LEAVE = 40;
+
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
+
+/** A route for a man who is not the target: how deep he breaks, and where he heads then
+ * (downfield, and across toward the sideline he lines up nearer: negative is inside). */
+type Route = { readonly depth: number; readonly to: readonly [x: number, out: number] };
+const ROUTES = {
+  go: { depth: 12, to: [32, 0] },
+  seam: { depth: 12, to: [30, -2] },
+  hitch: { depth: 6, to: [5, -1] },
+  curl: { depth: 11, to: [10, -1.5] },
+  corner: { depth: 10, to: [19, 8] },
+  post: { depth: 10, to: [21, -8] },
+  dig: { depth: 12, to: [12, -12] },
+  shallow: { depth: 5, to: [5, -12] },
+  out: { depth: 10, to: [10, 6] },
+  slant: { depth: 2, to: [9, -7] },
+  flat: { depth: 1, to: [2.5, 7] },
+  stick: { depth: 5, to: [5, 1.5] },
+} satisfies Record<string, Route>;
+type RouteName = keyof typeof ROUTES;
+/** Routes that work together, outermost man first, by how many line up on a side. */
+const COMBOS: readonly (readonly RouteName[][])[] = [
+  [],
+  [['go'], ['curl'], ['dig'], ['post'], ['out']],
+  [
+    ['hitch', 'corner'],
+    ['slant', 'flat'],
+    ['go', 'seam'],
+    ['curl', 'flat'],
+    ['shallow', 'dig'],
+  ],
+  [
+    ['go', 'out', 'flat'],
+    ['go', 'stick', 'flat'],
+    ['go', 'seam', 'shallow'],
+    ['curl', 'corner', 'flat'],
+  ],
+];
 
 /** The seconds more than its length the facts allow a down to run (facts.BEND), less a
  * margin. */
@@ -312,9 +386,24 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     : Number.POSITIVE_INFINITY;
   const dropBy = Math.min(snap + TAKE + dropTicks, release - THROW_RELEASE);
   const pocket = lerp(qbAt, full, Math.min(1, (dropBy - snap - TAKE) / dropTicks));
-  const hand = add(pocket, [0.5, 0.3]);
   const air = thrown?.at?.x ?? 8;
   const lanes = laneRange(thrown?.at?.lane, hash);
+  // Out of the pocket (as charted), he rolls toward the side he throws to, as far as the
+  // time before the throw allows, and throws from there.
+  const rollSide =
+    thrown?.at?.lane === 'left' ? -1 : thrown?.at?.lane === 'right' ? 1 : s.seed % 2 ? 1 : -1;
+  const rollRoom = (release - THROW_RELEASE - dropBy) / HZ - 0.3;
+  const rollFar =
+    kind === 'pass' && down.out_of_pocket
+      ? Math.min(ROLL, runDistance(Math.max(0, rollRoom), ROLL_PACE, CARRIER_ACCEL))
+      : 0;
+  const [inL, inR] = laneRange(null, hash);
+  const throwFrom: Point =
+    rollFar >= ROLL_LEAST
+      ? [pocket[0] + 0.5, clamp(pocket[1] + rollSide * rollFar, [inL + 3, inR - 3])]
+      : pocket;
+  const rolls = throwFrom !== pocket;
+  const hand = add(throwFrom, [0.5, 0.3]);
   // Across, where the ball comes down: near whoever has to get there (the picker on a pick,
   // else the target), and near the sideline when he goes out a step or two after.
   const picker = ofSide(picked?.who ?? [], 'defense')[0];
@@ -409,7 +498,10 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   const charted = target ? breakOf(down.route, at(target), c) : null;
   const late = (pts: readonly Point[]) =>
     timeOf(pts) > Math.max(release + usual, record - Math.max(60, following));
-  const route = target && charted && !late([at(target), charted, c]) ? charted : null;
+  // A drop (as charted) comes down in his hands: he goes straight to it and is set for it,
+  // whatever his route (off a break he could be a step or two from it).
+  const dropped = !!down.drop && !!beat('incomplete') && !picked && !!target;
+  const route = target && charted && !late([at(target), charted, c]) && !dropped ? charted : null;
   const path = target ? (route ? [at(target), route, c] : [at(target), c]) : [];
   const pathLength = path.slice(1).reduce((n, p, i) => n + dist(path[i]!, p), 0);
   const natural = target ? timeOf(path) : snap;
@@ -427,6 +519,21 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     const backs = defense.filter((m) => m.group !== 'DL');
     atBall.unshift(nearestTo(backs.length ? backs : defense, c));
   }
+  // A contested ball (as charted) with nobody of the defense named at it: the nearest man
+  // in coverage who can be there when it comes down goes up for it with the target.
+  const tackling = endingOf(down)?.beat.who ?? [];
+  const contester =
+    down.contested && target && !picked && atBall.length === 0
+      ? defense
+          .filter(
+            (m) =>
+              m.group !== 'DL' &&
+              !down.qb_hit.includes(m.id) &&
+              !tackling.includes(m.id) &&
+              snap + 6 + runTicks(dist(at(m), c), backTop(m), RECEIVER_ACCEL) <= release + usual,
+          )
+          .sort((a, b) => dist(at(a), c) - dist(at(b), c))[0]
+      : undefined;
   // One too far to sit there before the throw goes straight for the ball, and a lineman
   // always; one who sits breaks on it as it is thrown.
   const sitOf = (i: number): Point => [c[0] + 2.5, c[1] + (i % 2 ? -1 : 1)];
@@ -445,7 +552,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // On a pick the target may be late: it is the picker who must be there.
   // Thrown away from him, it may come down a step or two ahead of him.
   const ready = Math.max(
-    target && !picked ? natural - (incomplete ? OVERTHROWN : 0) : 0,
+    target && !picked ? natural + (dropped ? DROP_SET : incomplete ? -OVERTHROWN : 0) : 0,
     ...theirs,
   );
   let arrival = Math.max(release + usual, ready);
@@ -477,7 +584,13 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     (m.group !== 'DL' || c[0] >= DROP_PAST || fromRush(m, tackleAt) > record - release - FAR_SPARE);
   for (const g of ['DL', 'LB', 'DB'] as const)
     for (const m of defense.filter((d) => d.group === g).sort((a, b) => byFront(a) - byFront(b)))
-      if (rushers.length < want && !rushers.includes(m) && !atBall.includes(m) && !stays(m))
+      if (
+        rushers.length < want &&
+        !rushers.includes(m) &&
+        !atBall.includes(m) &&
+        m !== contester &&
+        !stays(m)
+      )
         rushers.push(m);
   const covers = defense.filter((m) => !rushers.includes(m));
   const protect = offense.filter((m) => m.group === 'OL');
@@ -643,13 +756,60 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     carryFrom = escape + toOut;
     carry = first;
   }
-  const land: Point = add(c, [1.5, rng.range(-1, 1)]);
+  // An incomplete ball comes down past him; a dropped one at his feet.
+  const wobble = rng.range(-1, 1);
+  const land: Point = dropped ? add(c, [0.5, wobble * 0.5]) : add(c, [1.5, wobble]);
   const landTicks = flightTicks('loose', c, land, 1);
   const whistle = carry
     ? carry.whistle
     : Math.max(arrival + landTicks + DOWN_TO_WHISTLE, record + DOWN_TO_WHISTLE);
   // The pass rush gives way: at the throw, the sack, or the scramble.
   const rushEnds = Math.min(release, escape, kind === 'sack' && carry ? carry.meet : Infinity);
+
+  // A man the record has hit the passer on a throw gets to him just after it leaves: the
+  // first it names who is rushing and has no tackle to make after.
+  const hitter =
+    kind === 'pass' && !tacklers.includes(qb)
+      ? ofSide(down.qb_hit, 'defense').find((m) => rushers.includes(m) && !tacklers.includes(m))
+      : undefined;
+  const hitAt = release + HIT_AFTER;
+  const hitFrom = hitter
+    ? Math.max(snap + 20, hitAt - fromRush(hitter, throwFrom) - (rolls ? 12 : 0))
+    : 0;
+  // A play fake (as charted): the nearest back who is not the target comes across the
+  // quarterback, who shows him the ball before he drops; the linebackers step up at it. Not
+  // when the throw comes too soon for one.
+  const fakeTick = snap + (shotgun ? FAKE_GUN : FAKE_UNDER);
+  const faker =
+    down.concept === 'play action' &&
+    release - THROW_RELEASE >= snap + (shotgun ? FAKE_ROOM_GUN : FAKE_ROOM_UNDER)
+      ? offense
+          .filter((m) => m.group === 'RB' && m !== target && m !== qb)
+          .sort((a, b) => dist(at(a), qbAt) - dist(at(b), qbAt))[0]
+      : undefined;
+  const fakeSide = faker ? sign(at(faker)[1] - qbAt[1] || (s.seed % 2 ? 1 : -1)) : 1;
+  const fakeAt: Point = shotgun ? qbAt : [qbAt[0] - 2.5, qbAt[1] + 0.5 * fakeSide];
+  const fakeMesh: Point = shotgun
+    ? [qbAt[0] + 0.9, qbAt[1]]
+    : [fakeAt[0] - 0.2, fakeAt[1] + 0.8 * fakeSide];
+  const fakeOn: Point = shotgun ? [-0.8, qbAt[1] - 2 * fakeSide] : [-0.8, fakeMesh[1] + fakeSide];
+  const fakeDrop = faker ? Math.min(Math.max(dropBy, fakeTick + 24), release - THROW_RELEASE) : 0;
+  // A screen: the two linemen nearest it leave the rush before the throw and get out in
+  // front of the man it goes to.
+  const screeners =
+    kind === 'pass' &&
+    caught &&
+    target &&
+    c[0] < 3 &&
+    (down.concept === 'screen' || /SCREEN/i.test(down.route ?? ''))
+      ? protect
+          .filter((m) => m.group === 'OL' && m !== s.center)
+          .sort((a, b) => Math.abs(at(a)[1] - c[1]) - Math.abs(at(b)[1] - c[1]))
+          .slice(0, 2)
+      : [];
+  const screenLeave = Math.max(snap + 30, release - SCREEN_LEAVE);
+  const screening = (m: Player | undefined, t: number) =>
+    m !== undefined && t >= screenLeave && screeners.includes(m);
 
   // A man's man in man coverage; a zone's spot otherwise.
   const man = down.look.man === true || /man|cover 0|cover 1/.test(down.look.coverage ?? '');
@@ -730,12 +890,32 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       if (kind === 'sack' && t >= dropBy)
         return { to: pocket, act: { state: 'pocket', since: dropBy }, face: 'E' };
     }
-    if (t < dropBy)
-      return { to: pocket, by: dropBy, act: { state: 'drop', since: snap + TAKE }, face: 'E' };
+    if (faker && t < fakeTick + 10) {
+      if (t < fakeTick - GIVE) return { to: fakeAt, by: fakeTick - GIVE, face: fakeMesh };
+      return { to: fakeAt, act: { state: 'handoff', since: fakeTick - GIVE }, face: fakeMesh };
+    }
+    const dropEnd = faker ? fakeDrop : dropBy;
+    if (t < dropEnd)
+      return { to: pocket, by: dropEnd, act: { state: 'drop', since: snap + TAKE }, face: 'E' };
     if (t < release - THROW_RELEASE)
-      return { to: pocket, act: { state: 'pocket', since: dropBy }, face: 'E' };
+      return rolls
+        ? { to: throwFrom, pace: ROLL_PACE, carry: true }
+        : { to: pocket, act: { state: 'pocket', since: dropEnd }, face: 'E' };
+    // Hit as he lets it go (as charted), if the man got there: down, and up again.
+    const hit = hitter && t >= hitAt ? all.get(hitter.id) : undefined;
+    if (hit && t < hitAt + HIT_FALL + HIT_LIES + HIT_UP && dist(hit.at, me.at) < HIT_NEAR + 1) {
+      if (t < hitAt + HIT_FALL)
+        return { act: { state: 'tackled', since: hitAt }, to: me.at, accel: HIT };
+      if (t < hitAt + HIT_FALL + HIT_LIES)
+        return { act: { state: 'down', since: hitAt + HIT_FALL } };
+      return { act: { state: 'getUp', since: hitAt + HIT_FALL + HIT_LIES } };
+    }
     if (t < release + 20)
-      return { to: pocket, act: { state: 'throw', since: release - THROW_RELEASE }, face: qbFace };
+      return {
+        to: throwFrom,
+        act: { state: 'throw', since: release - THROW_RELEASE },
+        face: qbFace,
+      };
     // Picked off, he goes after the man with it, the tackle his if the record says so.
     const own = carrier && carrier.team !== qb.team ? after(qb, t, me, all) : null;
     if (own) return own;
@@ -751,6 +931,11 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     minds.set(m.id, (t, me, all) => {
       const set = atSet(s, m, t, snap);
       if (set) return set;
+      // A screen's linemen let their men go and get out in front of it.
+      if (screening(m, t) && t < carryFrom) {
+        const i = screeners.indexOf(m);
+        return { to: add(c, [2 + i * 1.5, i ? 1.8 : -1.8]), by: arrival };
+      }
       if (t < rushEnds) {
         if (t < go) return { to: me.at, face: 'E' };
         const him = pairOf.get(m.id);
@@ -792,7 +977,19 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       const qbNow = all.get(qb.id)!.at;
       if (shed !== undefined && t >= shed && t < shed + SHED_MOVE)
         return { act: { state: 'rushMove', since: shed }, to: me.at, face: qbNow };
-      const loose = shed !== undefined && t >= shed;
+      // The man who hits the passer: off his block in time, at him, on him, and up again.
+      if (m === hitter && t >= hitFrom && t < hitAt + HIT_FALL + HIT_LIES + HIT_UP) {
+        if (blocker && t < hitFrom + SHED_MOVE)
+          return { act: { state: 'rushMove', since: hitFrom }, to: me.at, face: qbNow };
+        if (t < hitAt) return { to: qbNow, by: hitAt, through: true, face: qbNow };
+        if (dist(me.at, qbNow) > HIT_NEAR + 1) return { to: me.at, face: ballAt(all, t) };
+        if (t < hitAt + HIT_FALL)
+          return { act: { state: 'tackle', since: hitAt - 8 }, to: qbNow, accel: HIT };
+        if (t < hitAt + HIT_FALL + HIT_LIES)
+          return { act: { state: 'down', since: hitAt + HIT_FALL } };
+        return { act: { state: 'getUp', since: hitAt + HIT_FALL + HIT_LIES } };
+      }
+      const loose = (shed !== undefined && t >= shed) || screening(blocker, t);
       if (blocker && !loose && t < rushEnds) {
         const them = all.get(blocker.id)!.at;
         const into = add(them, [ENGAGED, 0]);
@@ -840,20 +1037,41 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         { to: c, by: arrival },
       ]
     : [];
+  // The other routes work together: a combination for the men on each side of the ball,
+  // outermost first; a back swings out or sits over the ball. One that would end where the
+  // ball comes down runs deep instead.
+  const routeOf = new Map<string, Route>();
+  for (const k of [-1, 1] as const) {
+    const side = runners
+      .filter((m) => m.group !== 'RB' && sign(at(m)[1] || 1) === k)
+      .sort((a, b) => Math.abs(at(b)[1]) - Math.abs(at(a)[1]));
+    const combos = COMBOS[Math.min(3, side.length)]!;
+    const combo = combos.length ? combos[rng.int(0, combos.length - 1)]! : [];
+    side.forEach((m, i) => routeOf.set(m.id, ROUTES[combo[Math.min(i, combo.length - 1)]!]));
+  }
+  // He goes up for a contested ball.
+  const leaps = !!contester && !!target;
+  const reachFor = leaps ? LEAP_REACH : CATCH_REACH;
   for (const m of runners) {
     const start = at(m);
     const out = sign(start[1] || 1);
-    const drawn = m.group === 'RB' ? rng.range(1, 4) : rng.range(5, 16);
-    const wide = clamp(start[1] + (rng.next() < 0.5 ? out : -out) * rng.range(4, 8), [
-      fieldL + 2,
-      fieldR - 2,
-    ]);
+    const swing = rng.next() < 0.5;
+    const given: Route =
+      routeOf.get(m.id) ??
+      (swing ? { depth: -1, to: [1.5, 9] } : { depth: 2, to: [3.5, -Math.abs(start[1]) * 0.5] });
+    const ends = (r: Route): Point => [
+      r.to[0],
+      clamp(start[1] + out * r.to[1], [fieldL + 2, fieldR - 2]),
+    ];
+    const mine = m !== target && dist(ends(given), c) < 4 ? ROUTES.go : given;
+    const drawn = mine.depth;
+    const wide = ends(mine)[1];
     // One the record has make the tackle after a pick runs short of where it is thrown, and
     // drifts toward it, so he is near enough to get back.
     const back = picked && tacklers.includes(m);
     const depth = back ? Math.max(1, Math.min(drawn, c[0] - PICK_SHORT)) : drawn;
     const turn: Point = [depth, start[1]];
-    const away: Point = [depth + 2, back ? lerp([0, start[1]], c, 0.5)[1] : wide];
+    const away: Point = back ? [depth + 2, lerp([0, start[1]], c, 0.5)[1]] : [mine.to[0], wide];
     const go = snap + rng.int(2, 6);
     minds.set(m.id, (t, me, all) => {
       const set = atSet(s, m, t, snap);
@@ -863,12 +1081,12 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       if (t >= whistle) return null;
       if (m === target) {
         // Going out of bounds after it, he catches it on his way there.
-        if (t >= arrival - CATCH_REACH && t < arrival + 24 && (caught || !picked)) {
+        if (t >= arrival - reachFor && t < arrival + 24 && (caught || !picked)) {
           const drift = carry && t >= arrival ? driftOf(carry.how, carry.end) : 0;
           return {
             to: drift ? carry!.end : c,
             pace: drift || undefined,
-            act: { state: 'catch', since: arrival - CATCH_REACH },
+            act: { state: leaps ? 'jumpCatch' : 'catch', since: arrival - reachFor },
             face: hand,
           };
         }
@@ -893,6 +1111,12 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     const his = covering.get(m.id);
     const zone = zoneOf.get(m.id);
     const inside = -sign(at(m)[1] || 1);
+    const bites =
+      !!faker &&
+      m.group === 'LB' &&
+      !tacklers.includes(m) &&
+      !atBall.includes(m) &&
+      m !== contester;
     minds.set(m.id, (t, me, all) => {
       const set = atSet(s, m, t, snap);
       if (set) return set;
@@ -914,7 +1138,14 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         if (t >= release || !sits[i] || dist(me.at, sit) < 1) return { to: near, by, face: hand };
         return { to: sit, by: release, face: ball };
       }
+      if (m === contester && t >= release && t < arrival + 14) {
+        const near = add(c, [0.7, 0.4]);
+        if (t < arrival - 8) return { to: near, by: arrival - 8, face: hand };
+        return { to: near, act: { state: 'batDown', since: arrival - 8 }, face: hand };
+      }
       if (t >= release && chasers.includes(m)) return { to: add(c, [1.5, 0]), face: ball };
+      if (bites && t >= snap + 8 && t < fakeTick + 6)
+        return { to: add(at(m), [-BITE, 0]), pace: 4, face: all.get(qb.id)!.at };
       if (t >= release) {
         const near = dist(me.at, c) < 15;
         return { to: add(c, [1.2, 0]), pace: near ? 8 : 4, face: ball };
@@ -965,6 +1196,25 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   if (kind === 'pass' && picked) feat('pick', catcher ?? undefined, arrival - CATCH_REACH, arrival);
   const breaker = atBall.find((m) => m !== catcher && incomplete?.who.includes(m.id));
   if (kind === 'pass' && breaker) feat('breakup', breaker, arrival - 8, arrival);
+  if (caught && leaps) feat('leapingCatch', target, arrival - reachFor, arrival);
+  if (hitter) feat('hit', hitter, hitAt - 8, hitAt);
+
+  // The back a play fake goes to: across the quarterback and into the line, then his own.
+  if (faker) {
+    const own = minds.get(faker.id);
+    minds.set(faker.id, (t, me, all) => {
+      const set = atSet(s, faker, t, snap);
+      if (set) return set;
+      if (t < fakeTick + 8) {
+        const go: Intent = { to: fakeMesh, by: fakeTick, through: true };
+        return t >= fakeTick - 14
+          ? { ...go, act: { state: 'takeHandoff', since: fakeTick - 14 } }
+          : go;
+      }
+      if (t < fakeTick + 34 && t < carryFrom) return { to: fakeOn, pace: 6 };
+      return own ? own(t, me, all) : null;
+    });
+  }
   return {
     snap,
     whistle,

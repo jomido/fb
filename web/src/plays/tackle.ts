@@ -356,6 +356,28 @@ export const endEvent = (f: Finish): StripEvent[] =>
         },
       ];
 
-/** The referee's signal at the end: a touchdown's arms up. */
+/** Ticks the judge on the sideline stops the clock for. */
+const STOP_CLOCK = 72;
+
+/** The signal at the end: the referee's arms up for a touchdown; out of bounds, the judge
+ * on that sideline stops the clock. */
 export const endSignal = (f: Finish): Signal | undefined =>
-  f.how === 'score' ? { state: 'touchdown', from: f.whistle, to: f.whistle + 90 } : undefined;
+  f.how === 'score'
+    ? { state: 'touchdown', from: f.whistle, to: f.whistle + 90 }
+    : f.how === 'out'
+      ? {
+          state: 'timeOut',
+          from: f.whistle,
+          to: f.whistle + STOP_CLOCK,
+          by: f.end[1] < 0 ? 'LJ' : 'DJ',
+        }
+      : undefined;
+
+/**
+ * A safety: the last carry is the offense's and dies in its own end zone (`yardline` from its
+ * goal line), tackled or out of bounds. The referee's signal for it.
+ */
+export const safetySignal = (f: Finish, offense: boolean, yardline: number): Signal | undefined =>
+  offense && f.how !== 'score' && f.end[0] <= -yardline
+    ? { state: 'safety', from: f.whistle, to: f.whistle + 90 }
+    : undefined;

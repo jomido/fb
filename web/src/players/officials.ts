@@ -40,6 +40,14 @@ export const OFFICIAL_STATES = {
       { figure: { ...armsUp(b, 2), feet: standFeet, head: [1, 0.5] }, ticks: 20 },
     ],
   },
+  safety: {
+    title: 'signal: safety (palms together overhead)',
+    loop: true,
+    frames: (b) => [
+      { figure: { ...armsUp(b, 0.5), feet: standFeet }, ticks: 40 },
+      { figure: { ...armsUp(b, 0.5), feet: standFeet, head: [1, 0.5] }, ticks: 20 },
+    ],
+  },
   firstDown: {
     title: 'signal: first down (to the right)',
     loop: true,

@@ -20,7 +20,7 @@
  * - a throw: it leaves at the record's time (to `THROW_NEAR` seconds, where the time is not
  *   filled), and comes down at its spot (to `SPOT_NEAR` yards downfield, on its side);
  * - an incompletion: nobody has the ball after the throw, and it lies on the ground at the
- *   whistle;
+ *   whistle; a drop (as charted) comes down within `DROP_NEAR` yards of its target;
  * - a tackle or a sack that ends the down: the ball dies at the record's spot, to
  *   `SPOT_NEAR` yards downfield and on its side of the ball (left, right, or within
  *   `MIDDLE` of it), with every man the record names as tackler or sacker within
@@ -73,6 +73,8 @@ export const MIDDLE = 3;
 export const TACKLER_NEAR = 2;
 /** How near the record's time a throw leaves, seconds. */
 export const THROW_NEAR = 0.5;
+/** How near its target a dropped ball comes down, yards. */
+export const DROP_NEAR = 1.5;
 /** How near the man a flag must land, yards. */
 export const FLAG_NEAR = 1.5;
 
@@ -287,6 +289,11 @@ const throwBroken = (down: Down, strip: ActionStrip, i: number): string[] => {
     const b = strip.ball[end];
     if (!b || b.flight !== null || b.height > 0)
       broken.push('the incomplete ball is not on the ground at the whistle');
+    const target = beat.who
+      .map((w) => strip.tracks.find((tr) => tr.actor.id === w)?.poses[last])
+      .find((p) => p !== undefined);
+    if (down.drop && target && Math.hypot(target.x - at[0], target.y - at[1]) > DROP_NEAR)
+      broken.push('the dropped ball does not come down at its target');
   }
   // The feats the record names get their star; a failure is called out only on a score.
   const starred = (kind: string, who: readonly string[]) =>

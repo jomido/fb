@@ -110,5 +110,5 @@ server/               uv project (also a workspace package, for vp tasks)
 tools/lint/house.js   oxlint plugin: house/no-class
 art/palette/          palette for tools (.gpl for Aseprite, .hex)
 docs/art/pixel-art.md the pixel-art rules: read before drawing
-docs/choreographer.md what the choreographer will be (a Down to an action strip); docs/rules.md, its rules
+docs/choreographer.md what the choreographer is (a Down to an action strip); docs/rules.md, its rules
 ```

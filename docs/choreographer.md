@@ -43,7 +43,9 @@ All in `web/src/plays/`, pure:
    facing at a time, his stride by the ground he covers.
 4. **The officials** (`crew.ts`): seven in their places, wing judges level
    with the ball, everyone walking in after the whistle; the nearest throws
-   the flag for a foul, and the referee signals.
+   the flag for a foul, and the referee signals: a touchdown, an
+   incompletion, a safety (a carry of the offense's that dies in its own
+   end zone); out of bounds, the judge on that sideline stops the clock.
 5. **The kind of down**: a plan (`script.ts`: the snap, the whistle, each
    man's mind, the ball, where it is dead) made by the kind's module, which
    may first recast who stands where: a man the record names trades spots
@@ -56,7 +58,15 @@ All in `web/src/plays/`, pure:
    spikes and fouls that stop play before the snap; `run.ts` makes runs
    that end in a tackle: the hole from the lane and gap, blocks a man each,
    the back's patience (none where waiting would make him late). A run out
-   of bounds short of 8 yards bounces outside the edge on its side. `pass.ts` makes dropbacks: the pocket and the rush
+   of bounds short of 8 yards bounces outside the edge on its side. How the
+   line blocks it is the scheme (`run.schemeOf`): a sneak where the record
+   charts one (the quarterback behind the center, the line driving); else,
+   seeded, among those the down allows: zone (the line steps to the play's
+   side together, farther round the end), power (the far guard pulls
+   behind the line and leads through the hole onto a linebacker, who reads
+   till he comes) or a draw (the line sets and the quarterback shows pass,
+   the linebackers dropping, and the handoff comes late: only inside, and
+   only out of time the record has to spare). `pass.ts` makes dropbacks: the pocket and the rush
    (a man each, the record's rushers), man or zone coverage from the look,
    routes (the target's as charted, or straighter when it would leave too
    little of the record's time for what follows; at a hitch's break in time
@@ -67,6 +77,21 @@ All in `web/src/plays/`, pure:
    down, if he could not get to the target; he goes straight at it), then a catch, a pick (its man sitting deeper and coming
    forward to it) or an incompletion; a sack, the sacker shedding to meet
    the passer at the spot, who drops no deeper than a step behind it; a scramble out of the pocket to the spot.
+   What the record charts of a dropback is drawn: a play fake (the nearest
+   back who is not the target crosses the quarterback, who shows him the
+   ball before he drops, and the linebackers step up; not when the throw
+   comes too soon for one); out of the pocket, he rolls toward the side he
+   throws to and throws from there; a drop comes down in the hands of its
+   man, who went straight to it and is set, and falls at his feet (any other
+   incompletion a step past him); a contested ball has the nearest man in
+   coverage who can be there go up for it with the target, whose catch is
+   then a leaping one, with its star; a man the record has hit the passer
+   sheds in time to be on him just after the ball leaves, and puts him
+   down (QB HIT, its star); a screen's two nearest linemen let their men go
+   before the throw and get out in front of it. The other receivers' routes
+   are a combination for each side of the ball (a hitch under a corner, a
+   slant and a flat, verticals, a flood), a back swinging out or sitting
+   over the ball; one that would end where the ball comes down runs deep.
    A man the record has make the tackle is placed to: one in coverage sits
    just past where he meets a catch, or past where a scramble ends, even in
    man (coming from deep, he stops in front of the carrier); a picked-off

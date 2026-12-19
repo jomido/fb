@@ -170,6 +170,11 @@ describe('the facts', () => {
     expect(factsBroken(down, { ...s, ball: thrown(at, [x, y], 'p1') })).toContain(
       'someone has the ball after an incompletion',
     );
+    // A drop comes down at its target: here he stands at the snap, yards from it.
+    const dropped = { ...down, drop: true };
+    expect(factsBroken(dropped, { ...s, ball: thrown(at, [x, y]) })).toContain(
+      'the dropped ball does not come down at its target',
+    );
   });
 
   it('want a sack at its spot, the sacker at the ball and the ball the offense`s', () => {
