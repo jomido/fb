@@ -117,8 +117,13 @@ From earlier plans and still his (memory: story fits facts):
    bounds and touchdowns, quarterback runs, returns); Jon looks at them on
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
-   213 of 228 drawn) and milestone 7 (feats and failures). Next:
-   milestone 8, breadth and cost.
+   213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
+   under way: `web/scripts/season.ts` and a first round of fixes (see its
+   As landed). Next: the second box, the 38 null downs and the 822 that
+   break a fact, largest class first. Sweep a sample of 60 games while
+   fixing (about 50 s), the whole season to report (about 4 min). The
+   season's dumps are in the scratchpad (`season/dumps/`); if they are
+   gone, make them again with `fb downs` against a scratch database.
 
 ## The shape
 
@@ -462,11 +467,41 @@ As landed:
 
 ### 8. Breadth and cost
 
-- [ ] A script draws a whole season of downs from `fb downs` dumps: how
+- [x] A script draws a whole season of downs from `fb downs` dumps: how
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is.
+      it is. (The doc is up to date; 38 downs of the season are still null
+      and 822 break a fact.)
+
+As landed so far:
+
+- `web/scripts/season.ts` sweeps `fb downs` dumps (all 284 built games of
+  2023, 45,841 downs, kept in the scratchpad, never the repo). First sweep:
+  45,617 drawn, 43,253 meeting every fact. Now: 45,803 drawn (99.9%),
+  45,019 meeting every fact (98.2%); draw time median 4.1 ms, 95th 7.7,
+  worst 52.8 (budget 30 and 100).
+- Fixes it found: no quarterback on the field (a fake from the kicking
+  unit, a receiver as the only back): another man takes the snap, and a
+  receiver handed it stands in the backfield, not as a jet sweep. A jet
+  sweep's man goes in motion before the snap. A named tackler, breakup man
+  or quick throw's target too far to get there in time trades spots with
+  any back or receiver nearer, not only one at his position; a catch going
+  out soon after is aimed near the sideline. A catch is no farther across
+  than its target can run by the throw's time. A lineman who makes the
+  tackle after a catch drops off the rush when the rush would leave him too
+  far. Kick tacklers run to where they meet the return, not past it. A
+  carrier running the wrong way when he gets it (a pitch) stops and turns
+  before his carry is timed; an untimed run out of bounds gets room before
+  its whistle. Sheds are timed from the blocker's real pace. The facts
+  count a chain's touchdown. 223 of 228 fixture downs drawn.
+- Left, by the last sweep: 38 null (most of them chains with a fumble: a
+  sack, a catch or a return fumbled; 7 catches whose named rusher cannot
+  reach the tackle). Facts broken: length 309 (catches going out, long
+  catches), a named tackler not at the ball 208 (runs, picks, catches),
+  throw time 114 (a target or defender too far for a quick throw), the
+  spot 103 (short runs), out of bounds side or spot 147, a sacker not at
+  the ball 17, a score not reached 9.
 
 ## After this plan
 
@@ -513,3 +548,8 @@ page).
   carrier too soon (a block, a failure, or his feat with its star; a
   scoring carry's failure called out); the record's sacks, picks and
   breakups starred. 213 of 228 drawn.
+- 2026-12-18: milestone 8 under way: `scripts/season.ts` sweeps the 2023
+  season (45,841 downs): 45,803 drawn, 45,019 meet every fact, median
+  4.1 ms, worst 52.8 ms. Fixes to quarterback-less lineups, recasts, quick
+  throws, kick tacklers, pitches and out of bounds timing; 223 of 228
+  fixture downs drawn.

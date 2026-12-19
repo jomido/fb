@@ -50,8 +50,14 @@ import {
 
 /** The longest he waits behind the line for his hole, ticks. */
 export const PATIENCE = 48;
+/** A tackler's move off his block, ticks; and how fast he gets going after it. */
+const SHED_MOVE = 12;
+const SHED_ACCEL = 5;
 /** Ticks into the quarterback's handoff that the ball leaves him (players/poses.ts). */
 const GIVE = 22;
+/** A jet sweep: ticks from the snap to the handoff, and his pace in motion, yards a second. */
+const JET_HAND = 36;
+const JET_PACE = 7;
 /** Ticks the keeper takes the snap before he runs. */
 const TAKE_SNAP = 10;
 /** Ticks into the back's takeHandoff that he has it. */
@@ -126,9 +132,16 @@ export const planRun = (s: Setting): Plan | null => {
     : shotgun
       ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
       : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
+  // A jet sweep's man (a receiver or an end lined up outside the line) is in motion before
+  // the snap, timed to take it at speed as soon as the quarterback can give it.
+  const outside = (m: Player) => Math.abs(at(m)[1]) > edge(at(m)[1] < 0 ? -1 : 1) + 0.5;
+  const jet = !keeper && (carrier.group === 'WR' || carrier.group === 'TE') && outside(carrier);
   const handTick = keeper
     ? snap + TAKE_SNAP
-    : snap + Math.max(36, Math.round((dist(at(carrier), mesh) / 5) * HZ));
+    : jet
+      ? snap + JET_HAND
+      : snap + Math.max(36, Math.round((dist(at(carrier), mesh) / 5) * HZ));
+  const motion = jet ? handTick - runTicks(dist(at(carrier), mesh), JET_PACE, CARRIER_ACCEL) : null;
 
   // Who brings him down: the men the record names, else the defender nearest the end; out of
   // bounds, the nearest forces him; nobody stops a score.
@@ -234,11 +247,12 @@ export const planRun = (s: Setting): Plan | null => {
       5,
     );
 
-  // A tackler in a block sheds it in time to get to the contact.
+  // A tackler in a block sheds it in time to get to the contact: his move off the block,
+  // then a run from a stand (from a yard off where he lined up, where the block has him).
   const shedAt = new Map<string, number>();
   tacklers.forEach((m, i) => {
-    const far = (dist(at(m), contact) / TACKLER_PACE) * HZ;
-    shedAt.set(m.id, Math.max(snap + 12, meet - Math.round(far) - 12 + i * 6));
+    const far = runTicks(dist(at(m), contact) + 1, TACKLER_PACE, SHED_ACCEL);
+    shedAt.set(m.id, Math.max(snap + 12, meet - far - SHED_MOVE - 6 + i * 4));
   });
   const blockOf = new Map(blocks.map((b) => [b.by.id, b]));
   const blockOn = new Map(blocks.map((b) => [b.on.id, b]));
@@ -254,7 +268,7 @@ export const planRun = (s: Setting): Plan | null => {
 
   // The back (or the keeper).
   minds.set(carrier.id, (t, me) => {
-    const set = atSet(s, carrier, t, snap);
+    const set = motion !== null && t >= motion ? null : atSet(s, carrier, t, snap);
     if (set) return set;
     if (t >= meet) return carrierMind(fin, add(end, fin.toward))(t, me);
     if (keeper && t < handTick) return { act: { state: 'takeSnap', since: snap } };
@@ -311,7 +325,7 @@ export const planRun = (s: Setting): Plan | null => {
           : { to, pace: 4 };
       }
       const shed = shedAt.get(m.id);
-      if (tackler && shed !== undefined && theirs && t < shed + 12)
+      if (tackler && shed !== undefined && theirs && t < shed + SHED_MOVE)
         return { act: { state: 'rushMove', since: shed }, to: me.at };
       if (tackler) {
         if (t < go) return { to: me.at, face: ball };

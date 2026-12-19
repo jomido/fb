@@ -67,6 +67,17 @@ const RECEIVER_ACCEL = 6;
 /** The slowest and fastest a throw may be made, as shares of its kind's speed
  * (players/ball.ts): slower to meet a man who is late, faster to fit the record's time. */
 const SLOWEST = 0.6;
+/** A receiver's rough pace to where a throw comes down, yards per second; a throw this many
+ * seconds later than that is too soon for him. */
+const QUICK_PACE = 7;
+const QUICK_SPARE = 0.6;
+/** Caught this far past the line, a lineman who makes the tackle has dropped into a zone. */
+const DROP_PAST = 5;
+/** Ticks a lineman who must make the tackle keeps in hand to rush and still get there. */
+const FAR_SPARE = 30;
+/** Seconds of a down a man who makes the tackle has not to run to it in: the snap, the
+ * whistle. */
+const TACKLE_SPARE = 1.2;
 const FASTEST = 1.4;
 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
@@ -84,11 +95,52 @@ export const castDropback = (s: Setting): Setting => {
   };
   const beat = (k: string) => down.beats.find((b) => b.kind === k);
   const thrown = beat('throw');
-  if (thrown) move(thrown.who, toward(thrown.at?.x, thrown.at?.lane));
-  for (const k of ['interception', 'incomplete'])
-    if (thrown && beat(k)) move(beat(k)!.who, toward(thrown.at?.x, thrown.at?.lane));
-  const ending = endingOf(down);
-  if (ending) move(ending.beat.who, toward(ending.beat.at?.x, ending.beat.at?.lane));
+  const ends = endingOf(down);
+  if (thrown) {
+    // Where it is caught: toward its lane, or near the sideline when he goes out soon after.
+    const outSoon =
+      ends?.how === 'out' && Math.abs((ends.beat.at?.x ?? 0) - (thrown.at?.x ?? 0)) < 12;
+    const lane = beat('catch') ? (ends?.beat.at?.lane ?? thrown.at?.lane) : thrown.at?.lane;
+    const to: Point = outSoon
+      ? [thrown.at?.x ?? 8, endAt('out', 0, lane, hash, 0)[1] * 0.8]
+      : toward(thrown.at?.x, thrown.at?.lane);
+    move(thrown.who, to);
+    // Thrown too soon for him to get there from his place (a screen, a quick throw): he
+    // lines up where a receiver nearer it would.
+    const t = thrown.t ?? 2.5;
+    const target = s.men.find((m) => m.team === 'offense' && thrown.who.includes(m.id));
+    const from = target && spots.get(target.id)?.at;
+    if (target && from && dist(from, to) / QUICK_PACE > t + QUICK_SPARE) {
+      const catches = (m: Player) => ['WR', 'TE', 'RB'].includes(m.group);
+      spots = nearer(spots, s.men, [target.id], to, (mate, him) => catches(mate) && catches(him));
+    }
+  }
+  // The man of the defense at the ball likewise: too far, he lines up where a back nearer
+  // it would.
+  const covers = (m: Player) => m.group === 'DB' || m.group === 'LB';
+  for (const k of ['interception', 'incomplete']) {
+    if (!thrown || !beat(k)) continue;
+    const to = toward(thrown.at?.x, thrown.at?.lane);
+    move(beat(k)!.who, to);
+    const t = thrown.t ?? 2.5;
+    for (const m of s.men.filter((p) => p.team === 'defense' && beat(k)!.who.includes(p.id))) {
+      const from = spots.get(m.id)?.at;
+      if (from && covers(m) && dist(from, to) / QUICK_PACE > t + QUICK_SPARE)
+        spots = nearer(spots, s.men, [m.id], to, (mate, him) => covers(mate) && covers(him));
+    }
+  }
+  // The men who make the tackle too, when they could not get there in the down's time.
+  const ending = ends;
+  if (ending) {
+    const to = toward(ending.beat.at?.x, ending.beat.at?.lane);
+    move(ending.beat.who, to);
+    const most = TACKLER_PACE * Math.max(1, (down.length ?? 5) - TACKLE_SPARE);
+    for (const m of s.men.filter((p) => p.team === 'defense' && ending.beat.who.includes(p.id))) {
+      const from = spots.get(m.id)?.at;
+      if (from && covers(m) && dist(from, to) > most)
+        spots = nearer(spots, s.men, [m.id], to, (mate, him) => covers(mate) && covers(him));
+    }
+  }
   return { ...s, spots };
 };
 
@@ -173,8 +225,18 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       : near
         ? clamp(at(near)[1] + rng.range(-3, 3), lanes)
         : clamp(sign(lanes[0] + lanes[1] || 1) * HALF_WIDTH, lanes);
-  const c: Point = [air, cY];
+  // No farther across than the target gets by the time it comes down: a quick throw is
+  // caught where he is, and he runs on to the sideline after.
   const flight = flightOf(air);
+  const by = (release - snap - 4 + flightTicks(flight, hand, [air, cY], 1)) / HZ;
+  const speeding = RECEIVER_TOP / RECEIVER_ACCEL;
+  const gets =
+    by < speeding
+      ? (RECEIVER_ACCEL * by * by) / 2
+      : (RECEIVER_TOP * speeding) / 2 + RECEIVER_TOP * (by - speeding);
+  const from = target && !picker ? at(target) : null;
+  const across = from ? Math.sqrt(Math.max(0, (gets - 1) ** 2 - (air - from[0]) ** 2)) : 0;
+  const c: Point = [air, from ? clamp(clamp(cY, [from[1] - across, from[1] + across]), lanes) : cY];
   const reach = dist(hand, c);
   // His route as charted, unless it cannot get him there in time: then straight there.
   const usual = flightTicks(flight, hand, c, 1);
@@ -241,9 +303,19 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   );
   const byFront = (m: Player) => at(m)[0] + Math.abs(at(m)[1]) * 0.3;
   const rushers = [...named];
+  // A man the record has make the tackle after a catch drops to cover, rather than rush
+  // himself out of it: a back always, a lineman when it is caught past the line (a zone
+  // exchange) or too far from it to get there from the rush by the whistle.
+  const catchTacklers = kind === 'pass' && !picked ? (endingOf(down)?.beat.who ?? []) : [];
+  const stays = (m: Player) =>
+    catchTacklers.includes(m.id) &&
+    (m.group !== 'DL' ||
+      c[0] >= DROP_PAST ||
+      (dist(at(m), c) / TACKLER_PACE) * HZ > record - release - FAR_SPARE);
   for (const g of ['DL', 'LB', 'DB'] as const)
     for (const m of defense.filter((d) => d.group === g).sort((a, b) => byFront(a) - byFront(b)))
-      if (rushers.length < want && !rushers.includes(m) && !atBall.includes(m)) rushers.push(m);
+      if (rushers.length < want && !rushers.includes(m) && !atBall.includes(m) && !stays(m))
+        rushers.push(m);
   const covers = defense.filter((m) => !rushers.includes(m));
   const protect = offense.filter((m) => m.group === 'OL');
   const extra = rushers.length - protect.length;
@@ -281,8 +353,15 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   let escape = Number.POSITIVE_INFINITY;
   let out: Point = pocket;
   // Where a tackler is about when the carry starts: the men at the ball are there.
-  const estimate = (m: Player, p: Point) =>
-    m === target || atBall.includes(m) ? c : lerp(at(m), p, 0.6);
+  // Where a man is about when the carry starts: at the ball if he is in on the catch; a man
+  // in coverage as far toward it as he can run from the snap; a rusher still deep in it.
+  const estimate = (m: Player, p: Point) => {
+    if (m === target || atBall.includes(m)) return c;
+    if (rushers.includes(m)) return lerp(at(m), p, 0.6);
+    const d = dist(at(m), p);
+    const can = (TACKLER_PACE * Math.max(0, arrival + 6 - snap - 20)) / HZ;
+    return lerp(at(m), p, Math.max(0, Math.min(d - 1.5, can)) / Math.max(d, 0.01));
+  };
   if (
     kind === 'pass' &&
     (caught || picked) &&
@@ -374,15 +453,14 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // A man's man in man coverage; a zone's spot otherwise.
   const man = down.look.man === true || /man|cover 0|cover 1/.test(down.look.coverage ?? '');
   const covering = new Map<string, Player>();
-  // The men the record has bring down the catch cover where it is made: on the target in
-  // man, a zone just past the catch otherwise.
+  // The men the record has bring down the catch cover where it is made, a zone just past
+  // it, even in man: on a man, one may be carried the wrong way to turn in time.
   const chasers =
     carrier && carrier.team === 'offense' && carrier !== qb
       ? tacklers.filter((m) => covers.includes(m))
       : [];
   if (man) {
-    const left = covers.filter((d) => !(target && d === chasers[0]));
-    if (target && chasers[0]) covering.set(chasers[0].id, target);
+    const left = covers.filter((d) => !chasers.includes(d));
     const open = runners.filter((r) => !(r === target && chasers[0]));
     for (const r of [...open].sort((a, b) => Math.abs(at(b)[1]) - Math.abs(at(a)[1]))) {
       const fits = left.filter((d) => (r.group === 'WR' ? d.group === 'DB' : true));
@@ -563,7 +641,10 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         if (t >= arrival - CATCH_REACH && t < arrival + 24 && (caught || !picked))
           return { to: c, act: { state: 'catch', since: arrival - CATCH_REACH }, face: hand };
         if (t < arrival)
-          return { ...keep(targetLegs, t, RECEIVER_TOP), face: t > release ? hand : undefined };
+          return {
+            ...keep(targetLegs, t, RECEIVER_TOP, me.at),
+            face: t > release ? hand : undefined,
+          };
         return { to: me.at, face: ballAt(all, t) };
       }
       if (t < go) return { to: me.at };

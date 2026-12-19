@@ -118,9 +118,20 @@ const offense = (
   );
   // The field side, the wider one, gets the first receiver of each pair.
   const wide: 1 | -1 = hash > 0 ? -1 : 1;
-  const qb = of('QB')[0];
+  // No quarterback on the field, a back not handed the ball takes the snap, else a receiver,
+  // else anyone off the line (a fake from the kicking unit).
+  const handed = new Set(down.beats.filter((b) => b.kind === 'handoff').flatMap((b) => b.who));
+  const qb =
+    of('QB')[0] ??
+    [...of('RB'), ...of('WR'), ...of('TE'), ...of('K')].find(
+      (m) => !handed.has(m.id) && m.id !== down.snapped,
+    );
   const others = men.filter((m) => m.group !== 'OL' && m !== qb);
+  // The backfield the record counts: the backs, then the man handed it (a receiver or an end
+  // lined up as a back).
   const backs = others.filter((m) => m.group === 'RB');
+  for (const m of others.filter((p) => p.group !== 'RB' && handed.has(p.id)))
+    if (backs.length < (down.look.backfield ?? 0)) backs.push(m);
   const wides = new Map<-1 | 1, Point[]>([
     [-1, []],
     [1, []],
@@ -146,8 +157,10 @@ const offense = (
   }
 
   for (const [id, p] of backfield(down.look.formation, qb, backs, wide)) placed.set(id, p);
-  const ends = others.filter((m) => m.group === 'TE');
-  const receivers = others.filter((m) => m.group !== 'TE' && m.group !== 'RB');
+  const ends = others.filter((m) => m.group === 'TE' && !backs.includes(m));
+  const receivers = others.filter(
+    (m) => m.group !== 'TE' && m.group !== 'RB' && !backs.includes(m),
+  );
   const inner = { [-1]: edge[0], [1]: edge[1] } as Record<-1 | 1, number>;
   // Tight ends: right, then left, then a wing outside the first.
   const tight = new Map<-1 | 1, Player[]>([
@@ -311,6 +324,8 @@ export const nearer = (
   men: readonly Player[],
   ids: readonly string[],
   point: Point,
+  /** Which mates he may trade with: by default, those at his position. */
+  may: (mate: Player, him: Player) => boolean = (mate, him) => mate.pos === him.pos,
 ): Map<string, Spot> => {
   const out = new Map(spots);
   const far = (id: string) => {
@@ -320,7 +335,7 @@ export const nearer = (
   for (const id of ids) {
     const m = men.find((p) => p.id === id);
     if (!m || !out.has(id)) continue;
-    const mates = men.filter((p) => p.team === m.team && p.pos === m.pos && !ids.includes(p.id));
+    const mates = men.filter((p) => p.team === m.team && may(p, m) && !ids.includes(p.id));
     const best = mates.reduce<Player | null>(
       (a, b) => (far(b.id) < (a ? far(a.id) : far(id)) ? b : a),
       null,

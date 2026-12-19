@@ -56,6 +56,35 @@ describe('the lineup', () => {
     }
   });
 
+  it('gives the snap to a back when nobody is a quarterback', () => {
+    const run = scrimmage.find(({ down }) => down.beats.some((b) => b.kind === 'handoff'))!;
+    const down: Down = {
+      ...run.down,
+      players: run.down.players.map((p) => (p.pos === 'QB' ? { ...p, pos: 'WR' } : p)),
+    };
+    const { men, spots } = set(down);
+    const taker = men.findIndex((_, i) => ['shotgun', 'underCenter'].includes(spots[i]!.stance));
+    expect(taker).toBeGreaterThanOrEqual(0);
+    const handed = run.down.beats.find((b) => b.kind === 'handoff')!.who;
+    expect(handed).not.toContain(men[taker]!.id);
+  });
+
+  it('puts a receiver handed it in the backfield the record counts', () => {
+    const run = scrimmage.find(({ down }) => down.beats.some((b) => b.kind === 'handoff'))!;
+    const handed = run.down.beats.find((b) => b.kind === 'handoff')!.who[0]!;
+    const down: Down = {
+      ...run.down,
+      players: run.down.players.map((p) =>
+        p.unit === 'offense' && ['RB', 'FB', 'HB'].includes(p.pos ?? '') ? { ...p, pos: 'WR' } : p,
+      ),
+      look: { ...run.down.look, backfield: 1 },
+    };
+    const { men, spots } = set(down);
+    const at = spots[men.findIndex((m) => m.id === handed)]!.at;
+    expect(at[0]).toBeLessThan(-1);
+    expect(Math.abs(at[1])).toBeLessThan(5);
+  });
+
   it('keeps as many deep as the coverage', () => {
     expect([
       deepFor('cover 0'),

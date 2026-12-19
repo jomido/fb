@@ -92,7 +92,8 @@ export const held = (holder: string, where: Where): BallPose => {
 
 /**
  * Following appointments: be at each point by its tick, in order, at the pace that gets him
- * there (at most `top`). Null once the last is kept.
+ * there (at most `top`); `at`, where he is, for a sharp turn at the first. Null once the
+ * last is kept.
  */
 export type Leg = { readonly to: Point; readonly by: number };
 
@@ -106,7 +107,7 @@ export const sharp = (a: Point, b: Point, c: Point): boolean => {
   return (u[0]! * v[0]! + u[1]! * v[1]!) / (lu * lv) < 0.5;
 };
 
-export const keep = (legs: readonly Leg[], t: number, top: number): Intent | null => {
+export const keep = (legs: readonly Leg[], t: number, top: number, at?: Point): Intent | null => {
   const leg = legs.find((l) => l.by > t);
   if (!leg) return null;
   const i = legs.indexOf(leg);
@@ -115,7 +116,7 @@ export const keep = (legs: readonly Leg[], t: number, top: number): Intent | nul
   if (from && from.to[0] === leg.to[0] && from.to[1] === leg.to[1]) return { to: leg.to, pace: 0 };
   // He runs on through a point on his way, unless he turns sharply there (and slows to).
   const next = legs[i + 1];
-  const here = from?.to ?? null;
+  const here = from?.to ?? at ?? null;
   const on = next !== undefined && (next.to[0] !== leg.to[0] || next.to[1] !== leg.to[1]);
   const through = on && (here === null || !sharp(here, leg.to, next.to));
   return { to: leg.to, pace: top, by: leg.by, through };

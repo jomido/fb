@@ -303,6 +303,8 @@ export const sidestep = (mine: Intent, t: number, me: Body, foes: readonly Point
     const k = ((LINE - Math.abs(side)) / LINE) * ((DODGE - d) / DODGE);
     bend -= (side < 0 ? -1 : 1) * k;
   }
+  // Near where he means to be, he goes straight to it.
+  bend *= Math.min(1, Math.max(0, (far - 0.5) / 3));
   if (bend === 0) return mine;
   const way = unit(add(dir, scale(across, Math.max(-BEND_MOST, Math.min(BEND_MOST, bend * 2)))));
   // As fast along his way as he meant: what his appointment asks, if he has one.
@@ -314,6 +316,8 @@ export const sidestep = (mine: Intent, t: number, me: Body, foes: readonly Point
     to: add(me.at, scale(way, Math.min(far, 3))),
     by: undefined,
     pace: meant === undefined ? undefined : meant / cos,
+    // Bent short of where he means to be, he runs on through it.
+    through: far > 3 || mine.through,
   };
 };
 

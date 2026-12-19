@@ -296,7 +296,7 @@ const throwBroken = (down: Down, strip: ActionStrip, i: number): string[] => {
       if (!starred(feat, b.who)) broken.push(`the ${beat} has no star for ${b.who.join(', ')}`);
   const called = strip.failures.filter((f) => f.called);
   if (called.length > 1) broken.push(`${called.length} failures called out, not one`);
-  if (called.length && !down.beats.some((b) => b.kind === 'touchdown'))
+  if (called.length && ![...down.beats, ...down.chain].some((b) => b.kind === 'touchdown'))
     broken.push('a failure called out on a down nobody scores');
   return broken;
 };

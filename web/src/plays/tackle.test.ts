@@ -34,6 +34,23 @@ describe('the end of a carry', () => {
     });
     expect(f.contact[0]).toBeGreaterThan(-9);
   });
+
+  it('stops and turns first when he is running the other way', () => {
+    const base = { from: [0, 0] as const, start: 100, end: [-20, 0] as const, tacklers: [] };
+    const still = finish({ ...base, record: null, how: 'score' });
+    const turning = finish({ ...base, record: null, how: 'score', moving: [7, 0] });
+    const along = finish({ ...base, record: null, how: 'score', moving: [-7, 0] });
+    expect(turning.meet).toBeGreaterThan(still.meet + HZ);
+    expect(along.meet).toBe(still.meet);
+  });
+
+  it('leaves him room to reach the sideline before an untimed whistle, not a timed one', () => {
+    const base = { from: [0, 0] as const, start: 100, end: [5, 20] as const, tacklers: [] };
+    const untimed = finish({ ...base, record: null, how: 'out' });
+    const timed = finish({ ...base, record: 400, how: 'out' });
+    expect(untimed.whistle).toBeGreaterThan(untimed.downTick + DOWN_TO_WHISTLE);
+    expect(timed.whistle).toBe(400 + DOWN_TO_WHISTLE);
+  });
 });
 
 describe('the way a man runs', () => {

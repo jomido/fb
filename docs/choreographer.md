@@ -31,7 +31,10 @@ All in `web/src/plays/`, pure:
    ends, the quarterback by the formation, receivers spread to both
    sidelines with seven on the line; the front across from it, linebackers
    behind, corners over the widest receivers, safeties deep as the coverage
-   keeps them. A kneel lines up in the victory formation.
+   keeps them. A kneel lines up in the victory formation. With no
+   quarterback on the field, a back (else a receiver, else the kicker) takes
+   the snap; a receiver or an end handed it stands in the backfield the look
+   counts.
 3. **The simulation** (`sim.ts`): everyone, officials too, moves through
    one model, tick by tick. Each man's mind says what he wants (a place and
    a pace, where to look, or an act to play); his body gets there as a
@@ -42,8 +45,11 @@ All in `web/src/plays/`, pure:
    the flag for a foul, and the referee signals.
 5. **The kind of down**: a plan (`script.ts`: the snap, the whistle, each
    man's mind, the ball, where it is dead) made by the kind's module, which
-   may first recast who stands where (`run.castRun` swaps a named tackler
-   with a mate at his position nearer the spot). `snapped.ts` makes kneels,
+   may first recast who stands where: a man the record names trades spots
+   with a mate nearer where he is needed (`lineup.nearer`), at his position,
+   or, when even that one could not get there in time, with any receiver
+   (the target of a quick throw), any back of the defense (its breakup, its
+   pick, its tackler). `snapped.ts` makes kneels,
    spikes and fouls that stop play before the snap; `run.ts` makes runs
    that end in a tackle: the hole from the lane and gap, blocks a man each,
    the back's patience. `pass.ts` makes dropbacks: the pocket and the rush
@@ -80,9 +86,11 @@ All in `web/src/plays/`, pure:
    Where the whole runs past the record, the base is planned again
    shorter; one that cannot be fitted to within a second, or a hit no
    named man can make, is not drawn yet. A wiped play (an accepted foul,
-   what happened unknown) is drawn as a plain short run. Each plan is timed backwards from where and when the record
-   ends it, allowing for a man speeding up from a stand (`tackle.runTicks`)
-   and slowing for a turn of more than 60 degrees (`script.sharp`).
+   what happened unknown) is drawn as a plain short run. Each plan is timed
+   backwards from where and when the record ends it, allowing for a man
+   speeding up from a stand (`tackle.runTicks`), stopping first when he is
+   running the other way, and slowing for a turn of more than 60 degrees
+   (`script.sharp`).
    `encounter.ts` guards every carry as it is simulated: a man of the
    other side the plan does not send at the carrier, about to be on him
    before he is met, is stopped by something chosen then (seeded by the
@@ -95,8 +103,8 @@ All in `web/src/plays/`, pure:
    scores, the last failure is called out (the down arrow). The plans add
    the feats the record names: a sack, a pick, a breakup. `choreograph.ts`
    adds what every kind shares: fouls after the whistle, men easing off,
-   the officials. Any other down gives no strip, and the field draws nothing for
-   it.
+   the officials. Any other down gives no strip, and the field draws nothing
+   for it.
 
 The strip is the set (`SET` ticks), the snap, the down to its whistle, then
 `AFTER` ticks of the men easing off.
@@ -105,6 +113,14 @@ The strip is the set (`SET` ticks), the snap, the down to its whistle, then
 
 A down takes its natural length; one the record timed is held to within a
 second of it (`facts.BEND`). The game clock is always the server's.
+
+## A season at once
+
+`node web/scripts/season.ts DUMPS...` draws every down of `fb downs` dumps
+(a game each; they stay out of the repo): how many are drawn, how many meet
+every fact, the shapes not drawn and the facts broken (`--show N` of each),
+the first downs breaking them, and the draw times against the budget
+(median under 30 ms, worst under 100 ms; `--slow N` lists the slowest).
 
 ## Looking at a down
 

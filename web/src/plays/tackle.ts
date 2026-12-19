@@ -66,6 +66,8 @@ export type How = 'tackle' | 'out' | 'score';
 /** Ticks from his crossing the goal line, as planned, to the whistle: room for his being a
  * little late to it. */
 const SCORE_TO_WHISTLE = 30;
+/** Untimed, more ticks before an out of bounds whistle: room for his being late to the line. */
+const OUT_SPARE = 15;
 /** Ticks from scoring to his celebrating. */
 const CELEBRATE_AFTER = 40;
 
@@ -82,6 +84,9 @@ export type FinishInput = {
   readonly pushed?: Point;
   /** How it ends: `end` is where he goes down, or where he crosses the line. */
   readonly how?: How;
+  /** How he is moving when it starts, yards a second, if he is: running the other way, he
+   * must stop and turn first. */
+  readonly moving?: Point;
 };
 
 /** When and where the carry ends. */
@@ -92,7 +97,10 @@ export const finish = (f: FinishInput): Finish => {
   const toward = f.pushed ?? along;
   const how = f.how ?? 'tackle';
   const pace = how === 'tackle' ? RUN_PACE : BREAKAWAY;
-  const natural = (p: Point) => f.start + runTicks(dist(f.from, p), pace, CARRIER_ACCEL);
+  // Running the other way, he stops (and gives back the ground he went) before he sets off.
+  const back = Math.max(0, -(f.moving?.[0] ?? 0) * along[0] - (f.moving?.[1] ?? 0) * along[1]);
+  const turn = Math.round((back / CARRIER_ACCEL + back ** 2 / (2 * CARRIER_ACCEL) / pace) * HZ);
+  const natural = (p: Point) => f.start + turn + runTicks(dist(f.from, p), pace, CARRIER_ACCEL);
   const reach = (p: Point) =>
     Math.max(
       f.start,
@@ -101,7 +109,8 @@ export const finish = (f: FinishInput): Finish => {
   if (how !== 'tackle') {
     // Nobody stops him: he gets there at his pace, or later as the record has it.
     const cross = Math.max(natural(f.end), f.record ?? 0);
-    return ended(how, f.from, f.end, f.end, cross, cross);
+    const spare = how === 'out' && f.record === null ? OUT_SPARE : 0;
+    return ended(how, f.from, f.end, f.end, cross, cross, spare);
   }
   const first = Math.max(natural(f.end), reach(f.end));
   const record = f.record ?? first + 40;
@@ -118,7 +127,7 @@ export const finish = (f: FinishInput): Finish => {
 /**
  * A carry's end from its times: met (or crossing the line) at `meet`, down at `downTick`,
  * having come from `from`. Where he runs on to past the sideline or the goal line, and the
- * whistle after.
+ * whistle after, `spare` ticks later still.
  */
 export const ended = (
   how: How,
@@ -127,6 +136,7 @@ export const ended = (
   end: Point,
   meet: number,
   downTick: number,
+  spare = 0,
 ): Finish => {
   const way = sub(end, from);
   const len = Math.hypot(way[0], way[1]);
@@ -138,7 +148,7 @@ export const ended = (
       : how === 'score'
         ? add(end, scale(along, 4))
         : end;
-  const whistle = downTick + (how === 'score' ? SCORE_TO_WHISTLE : DOWN_TO_WHISTLE);
+  const whistle = downTick + (how === 'score' ? SCORE_TO_WHISTLE : DOWN_TO_WHISTLE) + spare;
   return { contact, end, meet, downTick, whistle, toward: along, how, beyond };
 };
 
@@ -166,8 +176,18 @@ export const carrierMind =
         face,
         accel: HIT,
       };
+    // Coming too fast to pull up there (a catch met where it is made), the hit stops him.
+    const speed = Math.hypot(me.v[0], me.v[1]);
+    const stops =
+      f.how === 'tackle' && speed ** 2 / (2 * CARRIER_ACCEL) > dist(me.at, f.contact) + 0.5;
     // Out of bounds or in: he runs through the line, not up to it.
-    return { to: f.contact, by: f.meet, carry: true, through: f.how !== 'tackle' };
+    return {
+      to: f.contact,
+      by: f.meet,
+      carry: true,
+      through: f.how !== 'tackle',
+      accel: stops ? HIT : undefined,
+    };
   };
 
 /** A tackler from when he goes for the carrier: at him to meet him, the hit, the pile. */

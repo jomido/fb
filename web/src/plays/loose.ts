@@ -682,6 +682,7 @@ const heldStretch = (s: Setting, at: Next, bodies: Map<string, Body>): Stretch |
     tacklers: tacklers.map((m) => bodies.get(m.id)!.at),
     record: final && record !== null ? record - DOWN_TO_WHISTLE : null,
     how,
+    moving: bodies.get(h.id)!.v,
   });
   const pitchTo = then?.kind === 'lateral' ? men.find((m) => m.id === then.who[0]) : undefined;
   const pitchAt = Math.max(start + 6, f.meet - PITCH_BEFORE);

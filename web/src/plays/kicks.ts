@@ -515,7 +515,10 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
   const coverage = men.filter((m) => m.team === 'offense' && m !== kicker);
   // The coverage's lanes across the field, around where it comes down (the kicker's his own).
   const covering = coverage.filter((m) => m !== kicker).sort((a, b) => at(a)[1] - at(b)[1]);
+  // The record's tacklers take lanes at the ball, whatever their place in the line.
   const laneOf = (m: Player) => {
+    const k = tacklers.indexOf(m);
+    if (k >= 0) return land[1] + (k - (tacklers.length - 1) / 2) * 1.5;
     const i = covering.indexOf(m);
     return i < 0 ? land[1] : land[1] + (i - (covering.length - 1) / 2) * 3.2;
   };
@@ -604,13 +607,19 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
 
   // The coverage: down the lanes, the gunners from the snap, the rest once it is kicked.
   const lanes = covering;
+  const meetX = Math.min(land[0] - 2, (carry?.contact[0] ?? land[0]) + 1);
   lanes.forEach((m, i) => {
     if (m === snapper && kind === 'punt') return; // set below with the line
     const gunner = kind === 'punt' && Math.abs(at(m)[1]) > 10;
     const lane = laneOf(m);
     const go = kind === 'kickoff' ? kickTick - 24 : gunner ? snap + 4 : kickTick + rng.int(0, 14);
-    const target: Point = [restAt[0] - 4 - Math.abs(i - lanes.length / 2) * 0.8, lane];
     const tackler = tacklers.includes(m);
+    // The record's tackler goes all the way to where it comes down, or where he meets the
+    // return if that is shorter.
+    const target: Point = [
+      tackler ? meetX : restAt[0] - 4 - Math.abs(i - lanes.length / 2) * 0.8,
+      lane,
+    ];
     minds.set(m.id, (t, me, all) => {
       const set = atSet(s, m, t, snap);
       if (set) return set;
@@ -641,15 +650,21 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
   // The punt's line: blocks till the kick, then down the field after the coverage.
   const receiving = men.filter((m) => m.team === 'defense' && m !== returner);
   if (kind === 'punt' && snapper) {
-    const go = kickTick + rng.int(4, 16);
-    const target: Point = [restAt[0] - 10, land[1]];
+    const tackler = tacklers.includes(snapper);
+    const go = kickTick + (tackler ? 4 : rng.int(4, 16));
+    const target: Point = tackler ? [meetX, laneOf(snapper)] : [restAt[0] - 10, land[1]];
     minds.set(snapper.id, (t, me, all) => {
       const set = atSet(s, snapper, t, snap);
       if (set) return set;
-      if (carry && t >= carryFrom) return pursuerMind(carry, 6)(t, me, all.get(returner!.id)!.at);
+      if (carry && t >= carryFrom) {
+        const holder = all.get(returner!.id)!.at;
+        return tackler
+          ? tacklerMind(carry, 8)(t, me, holder)
+          : pursuerMind(carry, 6)(t, me, holder);
+      }
       if (t >= whistle) return null;
       if (t < go) return { to: me.at, face: 'E' };
-      return { to: target, pace: 6 };
+      return { to: target, pace: tackler ? undefined : 6 };
     });
   }
 
