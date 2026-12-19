@@ -118,9 +118,9 @@ From earlier plans and still his (memory: story fits facts):
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
-   under way: `web/scripts/season.ts` and eight rounds of fixes (see its
-   As landed). Next: the second box: nothing is null; 206 downs break a
-   fact, largest class first (length 87, tackler 42, spot 34, goes out at
+   under way: `web/scripts/season.ts` and nine rounds of fixes (see its
+   As landed). Next: the second box: nothing is null; 191 downs break a
+   fact, largest class first (length 87, spot 34, tackler 26, goes out at
    23, throw time 21, out of bounds side 11). Sweep a sample of 57 games
    (every fifth dump, about 100 s) while fixing, the whole season to report
    (about 4 min); time it only on a quiet machine (a busy one doubled the
@@ -145,9 +145,8 @@ From earlier plans and still his (memory: story fits facts):
    against a baseline) beside the dumps, in `scratchpad/tools/`; the
    eighth added `only.ts`, which reruns just the downs of a broken list
    (the whole season's in 2 s): the quickest check of a fix.
-5. `vp run verify` times out the fixture facts test (5 s): 2.4 s alone,
-   about 5.8 s in the gate after the eighth round, every run. Contention,
-   not a hang; Jon was asked about raising its timeout.
+5. The fixture facts test has a 15 s timeout (Jon's call, 2026-12-19):
+   2.4 s alone, about 5.8 s in the gate.
 
 ## The shape
 
@@ -495,7 +494,7 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 206 downs
+      it is. (The doc is up to date; nothing is null now, and 191 downs
       of the season break a fact.)
 
 As landed so far:
@@ -609,6 +608,17 @@ As landed so far:
   corner's 8.5 yd/s, cannot be there when it is caught (they would need
   about 10); a catch made 2 yd past a tackle spot with no time to come
   back (`689ca3b3f8c5 #149`).
+- Ninth round: 45,650 meet every fact (191 break one); median 4.0 ms,
+  worst 65 ms. A named tackler in coverage after a catch sits just past
+  where he meets the carrier, not just past the catch: on a screen tackled
+  downfield he came in from deep to a spot short of the meeting, still
+  running toward the line when the carry started, and overshot it by 4 yd.
+  A passer whose throw is picked goes after the man with it (he stood in
+  the pocket, so a passer named as the tackler was never there). Tried and
+  dropped: a carrier going out allowing for his speed across (fixed 9,
+  broke more than a dozen: where he crosses is a yard either way); the
+  tackled carrier stopped hard (many runs rely on the slide to reach their
+  spot).
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -690,3 +700,6 @@ page).
   (206 break one); median 4.0 ms, worst 73 ms. Catches in stride, carriers
   and returners at their own top speed, throwaways and out-of-bounds
   returns placed to fit the record's time.
+- 2026-12-19: milestone 8, ninth round: 45,650 of 45,841 meet every fact
+  (191 break one); the fixture test's timeout raised to 15 s. Catch
+  tacklers sit where they meet him; a picked passer chases.

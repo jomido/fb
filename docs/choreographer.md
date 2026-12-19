@@ -65,7 +65,9 @@ All in `web/src/plays/`, pure:
    forward to it) or an incompletion; a sack, the sacker shedding to meet
    the passer at the spot, who drops no deeper than a step behind it; a scramble out of the pocket to the spot.
    A man the record has make the tackle is placed to: one in coverage sits
-   just past where a catch is made or a scramble ends, even in man; a
+   just past where he meets a catch, or past where a scramble ends, even in
+   man (coming from deep, he stops in front of the carrier); a picked-off
+   passer goes after the man with it; a
    rusher sheds in time from where the rush took him, at a lineman's pace,
    or drops off the rush when he could not; one of the passing side after a
    pick runs short of the throw.

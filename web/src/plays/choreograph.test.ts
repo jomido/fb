@@ -14,7 +14,8 @@ describe('the choreographer', () => {
     }
     console.info(`${FIXTURE.length - undrawn} of ${FIXTURE.length} fixture downs drawn`);
     expect(broken).toEqual([]);
-  });
+    // About 2.4 s alone; the whole suite running beside it more than doubles that.
+  }, 15_000);
 
   it('seeds by the game and the down', () => {
     const down = FIXTURE[0]!.down;

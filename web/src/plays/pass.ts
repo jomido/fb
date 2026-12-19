@@ -95,7 +95,7 @@ const IN_STRIDE = 0.8;
 const ON_TIME = 6;
 /** Yards downfield of the catch within which he goes straight out. */
 const STRAIGHT_OUT = 6;
-/** Yards past the catch a man who makes the tackle after it sits in his zone. */
+/** Yards past where he meets a catch that a man who makes the tackle after it sits. */
 const CHASE_PAST = 1.5;
 /** Yards farther past where a scramble ends that a man who makes the tackle sits. */
 const SPY_PAST = 4;
@@ -636,14 +636,21 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // A man's man in man coverage; a zone's spot otherwise.
   const man = down.look.man === true || /man|cover 0|cover 1/.test(down.look.coverage ?? '');
   const covering = new Map<string, Player>();
-  // The men the record has bring down the catch cover where it is made, a zone just past
+  // The men the record has bring down the catch cover where they meet him, a zone just past
   // it, even in man: on a man, one may be carried the wrong way to turn in time. On a
-  // scramble, likewise just past where it ends.
+  // scramble, likewise past where it ends.
   const chasers =
     carrier && carrier.team === 'offense' && (carrier !== qb || kind === 'scramble')
       ? tacklers.filter((m) => covers.includes(m))
       : [];
-  const chaseAt: Point = kind === 'scramble' && carry ? add(carry.end, [SPY_PAST, 0]) : c;
+  // After a catch, just past where he is met (a screen tackled downfield): coming from deep,
+  // he stops in front of him rather than running on past.
+  const chaseAt: Point =
+    kind === 'scramble' && carry
+      ? add(carry.end, [SPY_PAST, 0])
+      : carry && carrier !== qb
+        ? carry.contact
+        : c;
   if (man) {
     const left = covers.filter((d) => !chasers.includes(d));
     const open = runners.filter((r) => !(r === target && chasers[0]));
@@ -711,6 +718,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       return { to: pocket, act: { state: 'pocket', since: dropBy }, face: 'E' };
     if (t < release + 20)
       return { to: pocket, act: { state: 'throw', since: release - THROW_RELEASE }, face: qbFace };
+    // Picked off, he goes after the man with it, the tackle his if the record says so.
+    const own = carrier && carrier.team !== qb.team ? after(qb, t, me, all) : null;
+    if (own) return own;
     if (t >= whistle) return null;
     return { to: me.at, face: ballAt(all, t) };
   });
