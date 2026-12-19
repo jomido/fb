@@ -118,10 +118,10 @@ From earlier plans and still his (memory: story fits facts):
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
-   under way: `web/scripts/season.ts` and nine rounds of fixes (see its
-   As landed). Next: the second box: nothing is null; 191 downs break a
-   fact, largest class first (length 87, spot 34, tackler 26, goes out at
-   23, throw time 21, out of bounds side 11). Sweep a sample of 57 games
+   under way: `web/scripts/season.ts` and ten rounds of fixes (see its
+   As landed). Next: the second box: nothing is null; 171 downs break a
+   fact, largest class first (length 94, spot 23, tackler 21, goes out at
+   21, throw time 10, out of bounds side 8). Sweep a sample of 57 games
    (every fifth dump, about 100 s) while fixing, the whole season to report
    (about 4 min); time it only on a quiet machine (a busy one doubled the
    median once). The season's dumps were last at
@@ -494,7 +494,7 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 191 downs
+      it is. (The doc is up to date; nothing is null now, and 171 downs
       of the season break a fact.)
 
 As landed so far:
@@ -619,6 +619,17 @@ As landed so far:
   broke more than a dozen: where he crosses is a yard either way); the
   tackled carrier stopped hard (many runs rely on the slide to reach their
   spot).
+- Tenth round: 45,670 meet every fact (171 break one); median 4.3 ms,
+  worst 70 ms. A short throw may hang up to a second (`SOFTEST`) to wait
+  for its man, so a quick throw leaves at the record's time: 1.2 s fixed
+  17 of 21 throw-time breaks but floats a 10-yard pass, so 1 s (11 of 21);
+  Jon may want to judge the look. A hitch's target is at his break in time
+  to come back to the ball from a stand (his share of the time by distance
+  left him too late to come back, so the ball came down where he was not);
+  a catch made coming back is a carry that starts going the wrong way
+  (`COMEBACK`), for carries that end in a tackle only (a catch that scores
+  where it is made has no time to turn). That fixed 40 old breaks and made
+  about 20 new ones, mostly catches now a second long; not traced yet.
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -703,3 +714,5 @@ page).
 - 2026-12-19: milestone 8, ninth round: 45,650 of 45,841 meet every fact
   (191 break one); the fixture test's timeout raised to 15 s. Catch
   tacklers sit where they meet him; a picked passer chases.
+- 2026-12-19: milestone 8, tenth round: 45,670 of 45,841 meet every fact
+  (171 break one). Soft short throws; hitches timed to come back.

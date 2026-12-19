@@ -59,8 +59,10 @@ All in `web/src/plays/`, pure:
    of bounds short of 8 yards bounces outside the edge on its side. `pass.ts` makes dropbacks: the pocket and the rush
    (a man each, the record's rushers), man or zone coverage from the look,
    routes (the target's as charted, or straighter when it would leave too
-   little of the record's time for what follows), the throw at the record's
-   time timed to meet him where it comes down (near a lineman who knocks it
+   little of the record's time for what follows; at a hitch's break in time
+   to come back to the ball from a stand, and caught still coming back),
+   the throw at the record's time timed to meet him where it comes down (a
+   short one lofted up to a second to wait for him) (near a lineman who knocks it
    down, if he could not get to the target; he goes straight at it), then a catch, a pick (its man sitting deeper and coming
    forward to it) or an incompletion; a sack, the sacker shedding to meet
    the passer at the spot, who drops no deeper than a step behind it; a scramble out of the pocket to the spot.
