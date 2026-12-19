@@ -50,7 +50,8 @@ All in `web/src/plays/`, pure:
    with a mate nearer where he is needed (`lineup.nearer`), at his position,
    or, when even that one could not get there in time, with any receiver
    (the target of a quick throw), any back of the defense (its breakup, its
-   pick, its tackler). `snapped.ts` makes kneels,
+   pick, its tackler; on a scramble, always the nearest). A punt's named
+   tacklers are its gunners. `snapped.ts` makes kneels,
    spikes and fouls that stop play before the snap; `run.ts` makes runs
    that end in a tackle: the hole from the lane and gap, blocks a man each,
    the back's patience. `pass.ts` makes dropbacks: the pocket and the rush

@@ -140,7 +140,10 @@ export const castDropback = (s: Setting): Setting => {
   if (ending) {
     const to = toward(ending.beat.at?.x, ending.beat.at?.lane);
     move(ending.beat.who, to);
-    const most = TACKLER_PACE * Math.max(1, (down.length ?? 5) - TACKLE_SPARE);
+    // On a scramble he is in coverage till it starts: whoever is nearest it.
+    const most = beat('scramble')
+      ? 0
+      : TACKLER_PACE * Math.max(1, (down.length ?? 5) - TACKLE_SPARE);
     for (const m of s.men.filter((p) => p.team === 'defense' && ending.beat.who.includes(p.id))) {
       const from = spots.get(m.id)?.at;
       if (from && covers(m) && dist(from, to) > most)

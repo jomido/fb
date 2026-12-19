@@ -119,9 +119,9 @@ From earlier plans and still his (memory: story fits facts):
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
    under way: `web/scripts/season.ts` and a first round of fixes (see its
-   As landed). Next: the second box: the 2 null downs and the 760 that
-   break a fact, largest class first (length 290, tackler 190, throw time
-   118, spot 104, out of bounds 163). Sweep a sample of 60 games while
+   As landed). Next: the second box: nothing is null; 744 downs break a
+   fact, largest class first (length 301, tackler 168, throw time 118,
+   spot 101, out of bounds 161). Sweep a sample of 60 games while
    fixing (about 50 s), the whole season to report (about 4 min). The
    season's dumps are in the scratchpad (`season/dumps/`); if they are
    gone, make them again with `fb downs` against a scratch database.
@@ -472,8 +472,8 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; 2 downs of the season are still null
-      and 760 break a fact.)
+      it is. (The doc is up to date; nothing is null now, and 744 downs
+      of the season break a fact.)
 
 As landed so far:
 
@@ -510,6 +510,12 @@ As landed so far:
   Still null: a scramble whose named hitter (a corner) is 13 yd off, and a
   kickoff return whose hitter is 22 yd off. The out of bounds spot fact
   rose from 27 to 39 between sweeps, unexplained yet.
+- Third round: all 45,841 drawn; 45,097 meet every fact; median 4.0 ms,
+  worst 71 ms. A kick's named tackler is timed from where he can really be
+  when it is caught (7.5 yd/s from when he sets off: a kickoff's run-up, a
+  gunner's snap, the rest at the kick); a punt's named tacklers are its
+  gunners; a scramble's named tackler is always the nearest back of the
+  defense.
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -572,3 +578,5 @@ page).
   meet every fact. Loose downs that cannot be fitted run long (story over
   clock); a quarterback thrown to lines up as a receiver; catches going
   out made on the way.
+- 2026-12-18: milestone 8, third round: every down of the 2023 season
+  drawn (45,841); 45,097 meet every fact; worst 71 ms.
