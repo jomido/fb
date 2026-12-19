@@ -118,13 +118,35 @@ From earlier plans and still his (memory: story fits facts):
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
-   under way: `web/scripts/season.ts` and a first round of fixes (see its
-   As landed). Next: the second box: nothing is null; 610 downs break a
-   fact, largest class first (length 247, tackler 160, throw time 101,
-   spot 75, out of bounds 98, sacker 17). Sweep a sample of 60 games while
-   fixing (about 50 s), the whole season to report (about 4 min). The
-   season's dumps are in the scratchpad (`season/dumps/`); if they are
-   gone, make them again with `fb downs` against a scratch database.
+   under way: `web/scripts/season.ts` and seven rounds of fixes (see its
+   As landed). Next: the second box: nothing is null; 244 downs break a
+   fact, largest class first (length 128, tackler 42, spot 32, goes out at
+   23, throw time 21, out of bounds side 11). Sweep a sample of 57 games
+   (every fifth dump, about 100 s) while fixing, the whole season to report
+   (about 4 min); time it only on a quiet machine (a busy one doubled the
+   median once). The season's dumps were last at
+   `/private/tmp/claude-501/s/801356928358/scratchpad/season/dumps/`; if
+   they are gone, make them again: copy `server/fb.db` to the scratchpad,
+   point `FB_DATABASE_URL` at the copy, `fb select` every 2023 game id in
+   its `cataloggame` table (about a minute), then `fb downs` each built
+   ref (284 games).
+4. What worked in the sixth round: a scratch script (outside the repo)
+   that runs every dump's downs through `choreograph` and `factsBroken`
+   and writes one JSON line per broken down (game ref, seq, shape, facts),
+   so the breaks can be grouped by fact and shape; a second one that
+   traces one down's ball (and any men named) every N ticks. Fix the
+   largest group of one shape and one fact, check the sample against the
+   last full list for downs newly broken, then sweep the season. `season.ts`
+   itself lists only the first 40 broken downs. To see why a man moves as
+   he does, log his mind's intent for a few ticks behind an env check, and
+   restore the file from a copy taken that moment (the seventh round once
+   restored an older copy and briefly lost several fixes). The seventh
+   round's scripts were `breaks.ts`, `trace.ts` and `cmp.sh` (the sample
+   against a baseline) beside the dumps, in `scratchpad/tools/`.
+5. `vp run verify` sometimes times out the fixture facts test (5 s; 2.3 s
+   alone, unchanged by the seventh round, which failed it three gates
+   running and passed the next): contention, not a hang. Rerun, or ask Jon
+   about raising its timeout.
 
 ## The shape
 
@@ -472,7 +494,7 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 610 downs
+      it is. (The doc is up to date; nothing is null now, and 244 downs
       of the season break a fact.)
 
 As landed so far:
@@ -530,6 +552,45 @@ As landed so far:
   are cast around where it was thrown, trading with any nearer receiver.
   Tackler breaks rose (150 to 160) and spot breaks (65 to 75) while length
   and throw time fell: not yet traced.
+- Sixth round: 45,501 meet every fact (340 break one); median 4.2 ms,
+  worst 72 ms. A run's time counts a stand at each sharp turn
+  (`tackle.pathTicks`); a run out of bounds short of 8 yd bounces outside
+  the edge on its side, and never waits when waiting makes it late. A carry
+  over 15 yd runs at breakaway pace. A catch (or pick) going out is made
+  near enough the sideline to get out in the time the record leaves
+  (`pass.outCatchIn`), and a charted route is dropped when it leaves too
+  little time for the carry after. Recasts for quick throws go by how far a
+  man really runs from a stand by then (not a flat 7 yd/s); a breakup's man
+  is recast toward where the ball comes down by its target; a lineman who
+  knocks it down has it thrown near him when he cannot reach the target,
+  and goes straight at it (no sitting deeper). A sacked quarterback drops no
+  deeper than a step behind the spot. A pick's return is timed from the way
+  its man came to the ball. Tried and dropped: holding a pick's return 24
+  ticks for the gather (worse). Left: length 156 (very short downs, deep
+  quick sacks, long catches), tackler 120 (catches, runs, picks, scrambles),
+  spot 41, throw time 22 (throws under a second), out of bounds 30.
+- Seventh round: 45,597 meet every fact (244 break one); median 4.0 ms,
+  worst 68 ms. A tackler judges whether he is late at his own top speed (a
+  lineman's is 6.5, not 8.5), and the hit stops him as hard as the carrier
+  (he ran on through and ended 2 yd behind). A rusher the record has make
+  the tackle after a catch is timed from where the rush takes him, his
+  shed move standing, at his own pace and acceleration: shedding, dropping
+  off the rush, and the not-drawn check all use it (`fromRush`). On a
+  scramble a named tackler in coverage sits 4 yd past where it ends, not
+  with his man deep. After a pick, a receiver who makes the tackle runs 4
+  yd short of the throw, drifting toward it. A run's named tackler too far
+  to get there by the record's time trades with any back or backer (a
+  safety deep and wide on a short run made the down 1.5 s long). A catch
+  going out of bounds counts the throw's real flight (it was 0.5 s for
+  any), and far upfield is made on the run when his route already heads
+  there; not for a throw charted to the middle. A man falling on a loose
+  ball lands on it; a carrier's sidestep never takes him onto the sideline
+  unless he is going out there; an unnamed man to force a catch out is the
+  nearest not rushing. Tried and dropped: aiming a carrier going out 2 yd
+  inside the line till near it (14 downs newly broken). Left open:
+  `d959e05a6337 #59`, a deep in route caught 4 yd from the sideline that
+  goes out 30 yd early (the across limit pulls the catch back out, he
+  arrives moving outward and runs the line).
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -598,3 +659,12 @@ page).
   (jets, goal-line catches, incompletions, sideline casts).
 - 2026-12-18: milestone 8, fifth round: 45,231 of 45,841 meet every fact
   (faster receivers, pick tacklers cast near the throw).
+- 2026-12-19: milestone 8, sixth round: 45,501 of 45,841 meet every fact
+  (sharp turns timed, outs near the sideline, breakaways, recasts by reach,
+  shallow sacks).
+- 2026-12-19: milestone 8, seventh round: the season's dumps made again;
+  45,597 of 45,841 meet every fact (244 break one, from 340); all drawn;
+  median 4.0 ms, worst 68 ms. Tacklers at their own pace and stopping on
+  the hit, rushers timed from the rush, scramble and pick tacklers placed
+  near the ball, run tacklers recast from any back, outs timed by the
+  flight, sidesteps kept off the sideline.

@@ -48,25 +48,38 @@ All in `web/src/plays/`, pure:
    man's mind, the ball, where it is dead) made by the kind's module, which
    may first recast who stands where: a man the record names trades spots
    with a mate nearer where he is needed (`lineup.nearer`), at his position,
-   or, when even that one could not get there in time, with any receiver
-   (the target of a quick throw), any back of the defense (its breakup, its
-   pick, its tackler; on a scramble, always the nearest). A punt's named
-   tacklers are its gunners. `snapped.ts` makes kneels,
+   or, when even that one could not run there by the record's time from a
+   stand, with any receiver (the target of a quick throw), any back of the
+   defense (its breakup, near where the ball comes down by its target; its
+   pick; its tackler; on a scramble, always the nearest; on a run, any
+   back or backer). A punt's named tacklers are its gunners. `snapped.ts` makes kneels,
    spikes and fouls that stop play before the snap; `run.ts` makes runs
    that end in a tackle: the hole from the lane and gap, blocks a man each,
-   the back's patience. `pass.ts` makes dropbacks: the pocket and the rush
+   the back's patience (none where waiting would make him late). A run out
+   of bounds short of 8 yards bounces outside the edge on its side. `pass.ts` makes dropbacks: the pocket and the rush
    (a man each, the record's rushers), man or zone coverage from the look,
-   routes (the target's as charted, or straighter when it cannot make the
-   record's time), the throw at the record's time timed to meet him where
-   it comes down, then a catch, a pick (its man sitting deeper and coming
+   routes (the target's as charted, or straighter when it would leave too
+   little of the record's time for what follows), the throw at the record's
+   time timed to meet him where it comes down (near a lineman who knocks it
+   down, if he could not get to the target; he goes straight at it), then a catch, a pick (its man sitting deeper and coming
    forward to it) or an incompletion; a sack, the sacker shedding to meet
-   the passer at the spot; a scramble out of the pocket to the spot.
+   the passer at the spot, who drops no deeper than a step behind it; a scramble out of the pocket to the spot.
+   A man the record has make the tackle is placed to: one in coverage sits
+   just past where a catch is made or a scramble ends, even in man; a
+   rusher sheds in time from where the rush took him, at a lineman's pace,
+   or drops off the rush when he could not; one of the passing side after a
+   pick runs short of the throw.
    Every carry ends one of three ways (`tackle.ts`): the tacklers named by
    the record meet him short of the spot and drive him to it (the hit stops
    him harder than his legs could: `Intent.accel`), everyone else to the
    ball; or he runs out of bounds there, the nearest man forcing him; or he
    runs into the end zone, and his side comes to celebrate with him, the
-   referee signalling. A run may be the quarterback's own (or a direct
+   referee signalling. A carry over 15 yards runs at breakaway pace till he
+   is met. A catch that goes out of bounds is made near enough the sideline
+   to get there in the time the record leaves (after the throw's flight);
+   far upfield of it, on the run when his route already heads that way. A
+   tackler judges whether he is late at his own top speed, and the hit stops
+   him as hard as the carrier; a man falling on a loose ball lands on it. A run may be the quarterback's own (or a direct
    snap's man's), or a jet sweep by a receiver or an end handed it from
    the line (in motion, crossing in front of a shotgun quarterback; one
    lined up as a back runs as a back). A catch made on or over the goal
@@ -97,9 +110,10 @@ All in `web/src/plays/`, pure:
    what happened unknown) is drawn as a plain short run. Each plan is timed
    backwards from where and when the record ends it, allowing for a man
    speeding up from a stand (`tackle.runTicks`), stopping first when he is
-   running the other way (or on his way already: a catch going out of
-   bounds is made on the way there), and slowing for a turn of more than 60 degrees
-   (`script.sharp`).
+   running the other way (a pick's man going on the way he came to it), or
+   on his way already (a catch going out of bounds is made on the way
+   there), and slowing for a turn of more than 60 degrees (`script.sharp`,
+   `tackle.pathTicks`).
    `encounter.ts` guards every carry as it is simulated: a man of the
    other side the plan does not send at the carrier, about to be on him
    before he is met, is stopped by something chosen then (seeded by the
@@ -108,7 +122,8 @@ All in `web/src/plays/`, pure:
    juke, a stiff arm, a broken tackle, a hurdle, at most two a carry, only
    where the carry goes on past him), with its star. A man stopped once,
    or busy at something of his own, keeps off him after; the carrier bends
-   round men on his line, as fast along it as he meant. On a carry that
+   round men on his line, as fast along it as he meant, never onto the
+   sideline unless he is going out there. On a carry that
    scores, the last failure is called out (the down arrow). The plans add
    the feats the record names: a sack, a pick, a breakup. `choreograph.ts`
    adds what every kind shares: fouls after the whistle, men easing off,

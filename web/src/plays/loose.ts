@@ -42,6 +42,7 @@ import { type BallPose, HZ, type Point, SET, type StripEvent, type Track } from 
 import {
   DOWN_TO_WHISTLE,
   type Finish,
+  HIT,
   type How,
   carrierMind,
   endAt,
@@ -604,7 +605,8 @@ const looseStretch = (
         if (t >= whistle + 76) return null;
         if (t >= whistle + 20) return { act: { state: 'getUp', since: whistle + 20 } };
         if (t >= got + 22) return { act: { state: 'down', since: got + 22 } };
-        if (t >= got - 8) return { act: { state: 'diveTackle', since: got - 8 }, to };
+        // He lands on it, not past it.
+        if (t >= got - 8) return { act: { state: 'diveTackle', since: got - 8 }, to, accel: HIT };
         return { to, face: ballNow(t, all) };
       });
       continue;

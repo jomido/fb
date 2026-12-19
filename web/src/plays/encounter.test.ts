@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { choreograph, seedOf } from './choreograph';
 import { type Encounter, chooseKind, marksOf, sidestep, spanOf } from './encounter';
 import { FIXTURE } from './fixture';
+import { HALF_WIDTH } from './geometry';
 import type { Carry } from './script';
 import type { Body } from './sim';
 import { ended } from './tackle';
@@ -49,6 +50,20 @@ describe('the carrier', () => {
   it('goes as he meant past a man behind him or off his line', () => {
     expect(sidestep(mine, 40, me, [[-1, 0]])).toBe(mine);
     expect(sidestep(mine, 40, me, [[2, 2]])).toBe(mine);
+  });
+
+  it('never bends onto the sideline, unless he is going out there', () => {
+    // On the ball's line, the sideline a yard to his right.
+    const hash = HALF_WIDTH - 1;
+    const nearLine = sidestep(mine, 40, me, [[2, -0.3]], hash);
+    expect(nearLine.to![1] + hash).toBeCloseTo(HALF_WIDTH - 0.5, 9);
+    // Going out past it, he bends as he would anywhere.
+    const goingOut = { to: [10, 3] as const, by: 100 };
+    const out = sidestep(goingOut, 40, me, [[2, 0.3]], hash);
+    const anywhere = sidestep(goingOut, 40, me, [[2, 0.3]]).to!;
+    expect(out.to![0]).toBeCloseTo(anywhere[0], 9);
+    expect(out.to![1]).toBeCloseTo(anywhere[1], 9);
+    expect(out).not.toBe(goingOut);
   });
 });
 

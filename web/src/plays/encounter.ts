@@ -21,7 +21,7 @@
 import { createRng } from '../core/rng';
 import { lengthOf } from './anim';
 import { featLabel } from './feats';
-import { add, dist, scale, sub } from './geometry';
+import { HALF_WIDTH, add, clamp, dist, scale, sub } from './geometry';
 import type { Player } from './men';
 import { type Carry, type KindMind, type Plan, type Setting, carriesOf } from './script';
 import type { Body, Intent } from './sim';
@@ -280,12 +280,21 @@ const DODGE = 4;
 const LINE = 1.3;
 /** The most he bends his way, across for each yard on. */
 const BEND_MOST = 1;
+/** Yards inside a sideline that a man going round another keeps. */
+const IN_BOUNDS = 0.5;
 
 /**
  * A carrier's way round the men in front of him that nobody sends at him: he bends his run
- * away from each nearer than `DODGE` ahead, the more the nearer, and goes on as he meant.
+ * away from each nearer than `DODGE` ahead, the more the nearer, and goes on as he meant
+ * (never onto the sideline, the down's `hash` placing it, unless he is going out there).
  */
-export const sidestep = (mine: Intent, t: number, me: Body, foes: readonly Point[]): Intent => {
+export const sidestep = (
+  mine: Intent,
+  t: number,
+  me: Body,
+  foes: readonly Point[],
+  hash = 0,
+): Intent => {
   const to = mine.to!;
   const ahead = sub(to, me.at);
   const far = Math.hypot(ahead[0], ahead[1]);
@@ -307,13 +316,17 @@ export const sidestep = (mine: Intent, t: number, me: Body, foes: readonly Point
   bend *= Math.min(1, Math.max(0, (far - 0.5) / 3));
   if (bend === 0) return mine;
   const way = unit(add(dir, scale(across, Math.max(-BEND_MOST, Math.min(BEND_MOST, bend * 2)))));
+  // Round a man, never onto the sideline, unless he is going out there anyway.
+  const bent = add(me.at, scale(way, Math.min(far, 3)));
+  const edge = Math.max(HALF_WIDTH - IN_BOUNDS, Math.abs(to[1] + hash));
+  const kept: Point = [bent[0], clamp(bent[1] + hash, [-edge, edge]) - hash];
   // As fast along his way as he meant: what his appointment asks, if he has one.
   const meant =
     mine.by !== undefined ? (far / Math.max(1, mine.by - t)) * HZ : (mine.pace ?? undefined);
   const cos = way[0] * dir[0] + way[1] * dir[1];
   return {
     ...mine,
-    to: add(me.at, scale(way, Math.min(far, 3))),
+    to: kept,
     by: undefined,
     pace: meant === undefined ? undefined : meant / cos,
     // Bent short of where he means to be, he runs on through it.
@@ -446,7 +459,7 @@ export const guard = (s: Setting, plan: Plan): Guarded => {
         const near = s.men
           .filter((f) => f.team !== m.team && !tacklers.includes(f.id))
           .map((f) => all.get(f.id)!.at);
-        return sidestep(mine, t, me, near);
+        return sidestep(mine, t, me, near, s.down.hash ?? 0);
       }
       if (!c || m.team === byId.get(c.carry.holder)?.team) return mine as Intent;
       if (c.carry.tacklers.includes(m.id)) return mine as Intent;

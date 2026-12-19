@@ -16,7 +16,7 @@
 
 import { add, dist, scale, sub } from './geometry';
 import { nearer } from './lineup';
-import type { Player } from './men';
+import { type Player, speedOf } from './men';
 import {
   type KindMind,
   type Leg,
@@ -34,6 +34,7 @@ import {
   CARRIER_ACCEL,
   DOWN_TO_WHISTLE,
   DRIVE,
+  LONG_CARRY,
   RUN_PACE,
   TACKLER_PACE,
   carrierMind,
@@ -42,6 +43,8 @@ import {
   endSignal,
   endingOf,
   ended,
+  pathTicks,
+  runDistance,
   pursuerMind,
   runTicks,
   tacklerMind,
@@ -58,6 +61,10 @@ const GIVE = 22;
 /** A jet sweep: ticks from the snap to the handoff, and his pace in motion, yards a second. */
 const JET_HAND = 36;
 const JET_PACE = 7;
+/** Seconds of a run before its tackler can set off for it: the snap and the handoff. */
+const TACKLE_LEAD = 0.5;
+/** Out of bounds short of this many yards downfield, a run bounces outside the edge. */
+const BOUNCE_UNDER = 8;
 /** Ticks the keeper takes the snap before he runs. */
 const TAKE_SNAP = 10;
 /** Ticks into the back's takeHandoff that he has it. */
@@ -70,7 +77,20 @@ export const castRun = (s: Setting): Setting => {
   const tackle = endingOf(s.down)?.beat;
   const lane = tackle?.at?.lane;
   const toward: Point = [tackle?.at?.x ?? 0, lane === 'left' ? -5 : lane === 'right' ? 5 : 0];
-  const spots = tackle ? nearer(s.spots, s.men, tackle.who, toward) : new Map(s.spots);
+  let spots = tackle ? nearer(s.spots, s.men, tackle.who, toward) : new Map(s.spots);
+  // One of the defense still too far to get there by the record's time (a safety deep and
+  // wide on a short run): he lines up where any back or backer nearer would.
+  const covers = (m: Player) => m.group === 'DB' || m.group === 'LB';
+  const time = Math.max(0, (s.down.length ?? 5) - TACKLE_LEAD);
+  for (const m of s.men.filter((p) => p.team === 'defense' && tackle?.who.includes(p.id))) {
+    const from = spots.get(m.id)?.at;
+    if (
+      from &&
+      covers(m) &&
+      dist(from, toward) > runDistance(time, speedOf(m).top, speedOf(m).accel)
+    )
+      spots = nearer(spots, s.men, [m.id], toward, (mate, him) => covers(mate) && covers(him));
+  }
   // A receiver or an end handed it runs a jet sweep: he takes it at speed across the
   // backfield, from a few yards off the line on the side away from where he goes.
   const given = s.down.beats.find((b) => b.kind === 'handoff')?.who[0];
@@ -116,13 +136,18 @@ export const planRun = (s: Setting): Plan | null => {
     (m) => at(m)[0] > -1.3 && (m.group === 'OL' || m.group === 'TE') && Math.abs(at(m)[1]) < 9,
   );
   const edge = (k: -1 | 1) => Math.max(0, ...onLine.map((m) => k * at(m)[1]));
-  const gap = side === 0 ? null : (down.gap ?? 'tackle');
+  // Out of bounds short of the sticks or behind the line, he bounces outside the edge on the
+  // side he goes out, short of the line: no hairpin through the hole to the sideline.
+  const outSide: -1 | 1 = side !== 0 ? side : hash > 0 ? -1 : 1;
+  const bounce = how === 'out' && endX < BOUNCE_UNDER;
+  const gap = bounce ? 'end' : side === 0 ? null : (down.gap ?? 'tackle');
+  const holeSide = bounce ? outSide : side;
   const holeY =
-    side === 0 || gap === null
+    holeSide === 0 || gap === null
       ? rng.range(-0.75, 0.75)
-      : side * (gap === 'guard' ? 1.5 : gap === 'tackle' ? 3 : edge(side) + 1.8);
+      : holeSide * (gap === 'guard' ? 1.5 : gap === 'tackle' ? 3 : edge(holeSide) + 1.8);
   const drift = side * rng.range(0, Math.min(4, Math.max(0, endX) / 3)) + rng.range(-0.5, 0.5);
-  const end = endAt(how, endX, how === 'out' ? lane : null, hash, holeY + drift);
+  const end = endAt(how, endX, how === 'out' ? (lane ?? null) : null, hash, holeY + drift);
 
   // The mesh, where the ball changes hands (where the keeper takes the snap).
   const qbAt = at(qb);
@@ -161,8 +186,8 @@ export const planRun = (s: Setting): Plan | null => {
   // When: the back's natural run to the contact, no sooner than a tackler can be there; then
   // what the record leaves to spare is patience behind the line, contact, and the pile. Out of
   // bounds or into the end zone, nobody meets him: what is left he takes getting there.
-  const pace = how === 'tackle' ? RUN_PACE : BREAKAWAY;
-  const hole: Point = [0.3, holeY];
+  const pace = how === 'tackle' && endX <= LONG_CARRY ? RUN_PACE : BREAKAWAY;
+  const hole: Point = [bounce ? Math.min(0.3, endX - 1) : 0.3, holeY];
   const stuffed = endX < 0.5 && how === 'tackle';
   const from = stuffed ? mesh : hole;
   const reach = (p: Point) =>
@@ -171,24 +196,25 @@ export const planRun = (s: Setting): Plan | null => {
           ...tacklers.map((m) => snap + 14 + Math.round((dist(at(m), p) / TACKLER_PACE) * HZ)),
         )
       : 0;
-  const wait: Point = [-1, holeY];
+  const wait: Point = [Math.min(-1, hole[0]), holeY];
   // From the mesh (or, after waiting, from the wait) through the hole to a point.
   const route = (p: Point, waited: boolean): Point[] =>
     stuffed ? [mesh, p] : waited ? [wait, hole, p] : [mesh, hole, p];
-  const length = (pts: readonly Point[]) =>
-    pts.slice(1).reduce((n, q, i) => n + dist(pts[i]!, q), 0);
   const toWait = handTick + runTicks(dist(mesh, wait), RUN_PACE, CARRIER_ACCEL);
   const along = (p: Point, patience: number) =>
     patience > 0
-      ? toWait + patience + runTicks(length(route(p, true)), pace, CARRIER_ACCEL)
-      : handTick + runTicks(length(route(p, false)), pace, CARRIER_ACCEL);
+      ? toWait + patience + pathTicks(route(p, true), pace, CARRIER_ACCEL)
+      : handTick + pathTicks(route(p, false), pace, CARRIER_ACCEL);
   const record = snap + Math.round((down.length ?? 4) * HZ) - DOWN_TO_WHISTLE;
   const first = Math.max(along(end, 0), reach(end));
   const spare = Math.max(0, record - first);
-  const patience =
+  const waits =
     stuffed || keeper || jet || (how !== 'tackle' && down.filled.includes('length'))
       ? 0
       : Math.min(spare, PATIENCE);
+  // Waiting is a longer way round: none, where it would make him late.
+  const patience =
+    how !== 'tackle' && waits > 0 && along(end, waits) > Math.max(record, first) ? 0 : waits;
   const drive = how === 'tackle' ? Math.min(spare - patience, DRIVE) : 0;
   // He is met short of the spot, and driven on to it.
   const driven = drive > 10 ? Math.min(1.5, Math.max(0.3, dist(from, end))) : 0;
@@ -209,8 +235,8 @@ export const planRun = (s: Setting): Plan | null => {
   const last = route(contact, patience > 0);
   const share = stuffed
     ? 1
-    : runTicks(dist(last[0]!, hole), RUN_PACE, CARRIER_ACCEL) /
-      Math.max(1, runTicks(length(last), RUN_PACE, CARRIER_ACCEL));
+    : pathTicks(last.slice(0, -1), RUN_PACE, CARRIER_ACCEL) /
+      Math.max(1, pathTicks(last, RUN_PACE, CARRIER_ACCEL));
   const legs: Leg[] = [
     { to: mesh, by: handTick },
     ...(patience > 0

@@ -14,6 +14,7 @@
 import type { Signal } from './crew';
 import type { Beat, Down } from './down';
 import { add, clamp, dist, laneRange, lerp, scale, sideline, sub } from './geometry';
+import { sharp } from './script';
 import type { Body, Intent } from './sim';
 import { HZ, type Point, type StripEvent } from './strip';
 
@@ -21,6 +22,8 @@ import { HZ, type Point, type StripEvent } from './strip';
 export const RUN_PACE = 6.5;
 /** A carrier's pace when nobody will stop him (he goes out of bounds or scores). */
 export const BREAKAWAY = 8.3;
+/** A carry longer than this, yards, is a breakaway: he runs at `BREAKAWAY` till he is met. */
+export const LONG_CARRY = 15;
 /** How fast a carrier gets up to speed, yards per second per second. */
 export const CARRIER_ACCEL = 6;
 /** The longest he is held up and driven before he goes down, ticks. */
@@ -29,8 +32,9 @@ export const DRIVE = 130;
 export const TACKLER_PACE = 6;
 /** Ticks from his going down to the whistle. */
 export const DOWN_TO_WHISTLE = 18;
-/** How hard the hit stops a carrier, yards per second per second. */
-const HIT = 30;
+/** How hard the hit stops a carrier (and a man landing on him or on a loose ball), yards
+ * per second per second. */
+export const HIT = 30;
 /** How near a tackler sets himself before he takes the carrier on, yards. */
 const ANCHOR_NEAR = 1.6;
 /** Farther than this from where he runs to, a tackler looks where he goes, yards. */
@@ -43,6 +47,28 @@ export const runTicks = (d: number, top: number, accel: number): number => {
   const ramp = (top * top) / (2 * accel);
   const s = d <= ramp ? Math.sqrt((2 * d) / accel) : top / accel + (d - ramp) / top;
   return Math.round(s * HZ);
+};
+
+/** Yards covered in `s` seconds from a stand, speeding up at `accel` to `top`. */
+export const runDistance = (s: number, top: number, accel: number): number => {
+  const ramp = top / accel;
+  return s <= ramp ? (accel * s * s) / 2 : (top * ramp) / 2 + top * (s - ramp);
+};
+
+/** Ticks to run a path of points from a standstill, slowing to a stand at each turn of more
+ * than 60 degrees (`script.sharp`) and running on through the rest. */
+export const pathTicks = (pts: readonly Point[], top: number, accel: number): number => {
+  let ticks = 0;
+  let stretch = 0;
+  pts.slice(1).forEach((p, i) => {
+    stretch += dist(pts[i]!, p);
+    const next = pts[i + 2];
+    if (next && sharp(pts[i]!, p, next)) {
+      ticks += runTicks(stretch, top, accel);
+      stretch = 0;
+    }
+  });
+  return ticks + runTicks(stretch, top, accel);
 };
 
 export type Finish = {
@@ -96,7 +122,7 @@ export const finish = (f: FinishInput): Finish => {
   const along = len > 0.01 ? scale(way, 1 / len) : ([1, 0] as Point);
   const toward = f.pushed ?? along;
   const how = f.how ?? 'tackle';
-  const pace = how === 'tackle' ? RUN_PACE : BREAKAWAY;
+  const pace = how === 'tackle' && len <= LONG_CARRY ? RUN_PACE : BREAKAWAY;
   // Running the other way, he stops (and gives back the ground he went) before he sets off;
   // running his way, he has a start on it.
   const ahead = (f.moving?.[0] ?? 0) * along[0] + (f.moving?.[1] ?? 0) * along[1];
@@ -221,13 +247,15 @@ export const tacklerMind =
       return behind && t < f.whistle + 40 ? { to: front, face: ball } : null;
     }
     if (behind) return { to: front, face: dist(me.at, front) > LOOK_NEAR ? undefined : ball };
+    // On him, the hit stops him as hard as it stops the carrier: no running on through.
     if (t >= f.downTick)
       return {
         act: { state: 'tackle', since: f.downTick - 8 },
         to: add(ball, scale(f.toward, 0.6)),
+        accel: HIT,
       };
     if (t >= f.meet - 4 && dist(me.at, ball) < ANCHOR_NEAR)
-      return { act: { state: 'anchor', since: f.meet }, to: front, face: ball };
+      return { act: { state: 'anchor', since: f.meet }, to: front, face: ball, accel: HIT };
     if (t >= f.meet - 4) return { to: front, face: ball };
     const spot = add(f.contact, scale(f.toward, 0.8));
     // Behind: flat out. Else timed to meet him. Far off, he looks where he runs.
