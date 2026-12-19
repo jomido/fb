@@ -4,7 +4,8 @@
  * lab/search.ts), or pick a game and a down; it plays as the live field draws it,
  * through the choreographer (plays/choreograph.ts) and the same down view
  * (plays/view.ts) and glow, with the game situation at its snap above it and the play's
- * text and score at its whistle. Pause, replay, scrub, step a tick, slow motion; the
+ * text and score at its whistle; under it, the timeline (the record's timed beats above
+ * the drawn strip's events) and the record itself, true fills marked (lab/record.ts). Pause, replay, scrub, step a tick, slow motion; the
  * previous and next down (of the search's finds while searching, else of the game); levels and direction; the URL holds the game, the down, the
  * paused tick, the seed and the search, so a link shows one frame (lab/playback.ts).
  *
@@ -25,6 +26,7 @@ import { TEAM_COLOURS } from '../teams/colours';
 import { createGlow, createScreen } from './compose';
 import { ART, css, el, typing } from './dom';
 import { createFinder } from './finder';
+import { type Mark, beatRows, factRows, lanes, marks, namer } from './record';
 import {
   type Direction,
   type DownsParams,
@@ -190,7 +192,16 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     overflowY: 'auto',
   });
   const main = el('div', { minWidth: '0' });
-  main.append(pickers, board, stage, controls, text, keys);
+  const fieldWidth = (W * scale) / devicePixelRatio;
+  const scrubRow = row();
+  const timeline = el('div', { position: 'relative', width: `${fieldWidth}px`, margin: '0 0 6px' });
+  const recordPanel = el('div', {
+    display: 'flex',
+    gap: '32px',
+    alignItems: 'flex-start',
+    margin: '6px 0',
+  });
+  main.append(pickers, board, stage, scrubRow, timeline, controls, text, recordPanel, keys);
   const columns = el('div', { display: 'flex', gap: '24px', alignItems: 'flex-start' });
   columns.append(panel, main);
   root.append(columns);
@@ -205,8 +216,9 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
   let drawn = '';
   let halo: Halo | null = null;
 
-  const scrub = el('input', { width: '360px' });
+  const scrub = el('input', { width: `${fieldWidth}px`, margin: '0' });
   scrub.type = 'range';
+  scrubRow.append(scrub);
   scrub.min = '0';
   scrub.addEventListener('input', () => {
     play = seek(play, Number(scrub.value));
@@ -251,6 +263,126 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     text.textContent = done ? s.text : '';
   };
 
+  /** Where a tick is along the scrubber, px: its thumb's travel stops half a thumb in. */
+  const THUMB = 8;
+  const xOf = (tick: number): number =>
+    THUMB + (strip ? (tick / Math.max(1, strip.ticks - 1)) * (fieldWidth - 2 * THUMB) : 0);
+  const playhead = el('div', {
+    position: 'absolute',
+    top: '0',
+    bottom: '0',
+    width: '1px',
+    background: css(ramp('ash', 4)),
+    pointerEvents: 'none',
+  });
+
+  /** The timeline under the scrubber: the record's timed beats above, the drawn events below. */
+  const showTimeline = (ms: readonly Mark[]): void => {
+    timeline.replaceChildren();
+    const CHAR = 7.8;
+    const LINE = 15;
+    let top = 0;
+    for (const timed of [true, false]) {
+      const band = ms.filter((m) => m.record === timed);
+      const rows = lanes(band.map((m) => ({ x: xOf(m.tick), width: m.label.length * CHAR + 4 })));
+      const colour = css(timed ? ramp('flame', 4) : ramp('ash', 3));
+      band.forEach((m, i) => {
+        const mark = el(
+          'div',
+          {
+            position: 'absolute',
+            left: `${xOf(m.tick)}px`,
+            top: `${top + rows[i]! * LINE}px`,
+            borderLeft: `1px solid ${colour}`,
+            paddingLeft: '3px',
+            color: colour,
+            lineHeight: `${LINE}px`,
+            whiteSpace: 'nowrap',
+            cursor: 'pointer',
+          },
+          m.label,
+        );
+        mark.title = `${timed ? 'the record times' : 'drawn at'} tick ${m.tick}: click to go there`;
+        mark.addEventListener('click', () => {
+          play = seek(play, m.tick);
+          paint();
+          remember();
+        });
+        timeline.append(mark);
+      });
+      const height = (Math.max(0, ...rows) + 1) * LINE;
+      if (band.length) {
+        const name = el(
+          'div',
+          {
+            position: 'absolute',
+            left: '100%',
+            top: `${top}px`,
+            paddingLeft: '6px',
+            color: colour,
+            lineHeight: `${LINE}px`,
+            whiteSpace: 'nowrap',
+          },
+          timed ? 'record' : 'drawn',
+        );
+        timeline.append(name);
+        top += height + 4;
+      }
+    }
+    timeline.style.height = `${top}px`;
+    timeline.append(playhead);
+  };
+
+  /** The down's record: its facts (true fills marked), and its beats with the men named. */
+  const showRecord = (d: DownOut): void => {
+    recordPanel.replaceChildren();
+    if (!d.down || !record) return;
+    const fill = css(ramp('sky', 4));
+    const facts = el('div', {
+      display: 'grid',
+      gridTemplateColumns: 'max-content max-content',
+      gap: '1px 12px',
+    });
+    for (const r of factRows(d.down)) {
+      facts.append(
+        el('span', { color: css(ramp('ash', 2)) }, r.label),
+        el(
+          'span',
+          { color: r.filled ? fill : css(ramp('ash', 4)) },
+          r.filled ? `${r.value} *` : r.value,
+        ),
+      );
+    }
+    const beats = el('div', {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(5, max-content)',
+      gap: '1px 12px',
+    });
+    for (const h of ['beat', 'when', 'who', 'where', ''])
+      beats.append(el('span', { color: css(ramp('ash', 2)) }, h));
+    for (const b of beatRows(d.down, namer(record))) {
+      const cell = (v: string, filled = false) =>
+        el('span', { color: filled ? fill : css(ramp('ash', 4)) }, filled ? `${v} *` : v);
+      beats.append(
+        cell(b.chain ? `| ${b.kind}` : b.kind),
+        cell(b.when, b.filled.includes('t')),
+        cell(b.who),
+        cell(b.at, b.filled.includes('at')),
+        cell(b.more),
+      );
+    }
+    const right = el('div');
+    right.append(
+      beats,
+      el(
+        'div',
+        { color: fill, marginTop: '8px' },
+        '* a true fill: the record lacks it, so it is filled as the play surely had it',
+      ),
+    );
+    recordPanel.append(facts, right);
+  };
+
   const paint = (): void => {
     if (!view || !strip) return;
     const t = shownTick(play);
@@ -268,6 +400,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     const since = strip.snap === null ? '' : ((t - strip.snap) / HZ).toFixed(2);
     const after = since === '' ? 'no snap' : `${since.startsWith('-') ? '' : '+'}${since} s`;
     where.textContent = `tick ${t}/${strip.ticks - 1}  ${after}`;
+    playhead.style.left = `${xOf(t)}px`;
   };
 
   /** Draw the down `d` of the record, playing from the start or paused at `tick`. */
@@ -277,6 +410,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     situation = situationAt(record, d.seq);
     downPicker.value = String(d.seq);
     finder.showing(record.game.ref, d.seq);
+    showRecord(d);
     const down = d.down!;
     const seed = params.seed ?? seedOf(record.game.ref, down);
     strip = choreograph(down, seed);
@@ -284,6 +418,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     if (!strip) {
       view = null;
       halo = null;
+      timeline.replaceChildren();
       notice.hidden = false;
       notice.textContent = `the choreographer does not draw down #${d.seq} (seed ${seed})`;
       showBoard();
@@ -303,6 +438,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
       left,
     });
     scrub.max = String(strip.ticks - 1);
+    showTimeline(marks(down, strip));
     play = startOf(strip.ticks, params.speed, tick === null);
     if (tick !== null) play = seek(play, tick);
     paint();
@@ -445,7 +581,6 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     button('⟲', 'replay (R)', replay),
     button('◁', 'a tick back (←)', () => nudge(-1)),
     button('▷', 'a tick on (→)', () => nudge(1)),
-    scrub,
     where,
     select(
       SPEEDS.map((s) => ({ value: s, label: s === 1 ? 'full speed' : `${s}x` })),

@@ -2,7 +2,9 @@
  * A SEASON'S SWEEP: every down in a set of `fb downs` files through the choreographer, each
  * with its game's seed, checked against its facts (src/plays/facts.ts) and timed. Reports
  * how many it draws, each shape it does not (by the beats' kinds, most common first), each
- * fact broken, and the draw times against the budget (median under 30 ms, worst under 100).
+ * fact broken, each rule broken (src/plays/rules.ts: downs and men, by kind of play, and the
+ * downs with the most men breaking it, each with its lab link), and the draw times against
+ * the budget (median under 30 ms, worst under 100).
  * Run from web/:
  *
  *   node scripts/season.ts /outside/the/repo/2023/*.json
@@ -27,7 +29,8 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-const { choreograph, seedOf } = await import('../src/plays/choreograph.ts');
+const { choreograph, kindOf, seedOf } = await import('../src/plays/choreograph.ts');
+const { RULES, rulesBroken } = await import('../src/plays/rules.ts');
 const { factsBroken } = await import('../src/plays/facts.ts');
 type Down = import('../src/plays/down.ts').Down;
 
@@ -52,6 +55,17 @@ const undrawn = new Map<string, number>();
 const broken = new Map<string, number>();
 const brokenAt: string[] = [];
 const times: { ms: number; at: string }[] = [];
+/** By rule: downs breaking it by kind of play, men breaking it, and each down's men. */
+const rules = new Map(
+  RULES.map((r) => [
+    r.id,
+    {
+      kinds: new Map<string, number>(),
+      men: 0,
+      downs: [] as { at: string; link: string; men: number }[],
+    },
+  ]),
+);
 
 for (const file of files) {
   const doc = JSON.parse(readFileSync(file, 'utf8')) as {
@@ -73,6 +87,14 @@ for (const file of files) {
       continue;
     }
     drawn++;
+    const byRule = new Map<string, number>();
+    for (const b of rulesBroken(strip)) byRule.set(b.rule, (byRule.get(b.rule) ?? 0) + 1);
+    for (const [rule, men] of byRule) {
+      const r = rules.get(rule as (typeof RULES)[number]['id'])!;
+      count(r.kinds, kindOf(down) ?? '?');
+      r.men += men;
+      r.downs.push({ at, men, link: `/lab.html?page=downs&game=${doc.game.ref}&seq=${seq}` });
+    }
     const facts = factsBroken(down, strip);
     if (facts.length === 0) clean++;
     for (const f of facts) {
@@ -105,6 +127,14 @@ if (broken.size) {
   for (const [k, n] of top(broken, show)) console.log(`  ${String(n).padStart(5)}  ${k}`);
   console.log('\nfirst downs breaking them:');
   for (const b of brokenAt.slice(0, show)) console.log(`  ${b}`);
+}
+for (const rule of RULES) {
+  const r = rules.get(rule.id)!;
+  const n = r.downs.length;
+  console.log(`\nrule ${rule.n}, ${rule.says}: ${n} downs (${pct(n)} of drawn), ${r.men} men`);
+  for (const [k, c] of top(r.kinds, show)) console.log(`  ${String(c).padStart(5)}  ${k}`);
+  for (const d of [...r.downs].sort((x, y) => y.men - x.men).slice(0, 5))
+    console.log(`  ${d.men} men  ${d.at}  ${d.link}`);
 }
 console.log('\nslowest:');
 for (const t of [...times].sort((x, y) => y.ms - x.ms).slice(0, Number(a.slow)))

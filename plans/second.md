@@ -87,7 +87,7 @@ the sweep's counts in the log.
 ### 1. Watch
 
 - [x] A live game draws every down for real.
-- [ ] Jon watches in the lab; each fault he names is written down with its down, as
+- [ ] Jon watches in the lab (under way: rule 1 from his first look); each fault he names is written down with its down, as
       a candidate rule in plain words. Nothing is coded yet. Carried over
       from the choreographer's plan, his first looks at: lineups across
       eras and personnel (a jumbo set, a dime defense); runs and their
@@ -101,7 +101,7 @@ the sweep's counts in the log.
 
 ### 2. Measure
 
-- [ ] `rules.ts` with the chosen rules, each tested both ways; the sweep
+- [ ] `rules.ts` with the chosen rules (rule 1 in, 2026-12-19), each tested both ways; the sweep
       prints their counts; the baseline in the log.
 
 ### 3. Fix, worst first
@@ -144,3 +144,12 @@ the sweep's counts in the log.
 - 2026-12-19: Jon decided he judges downs in the lab, not on live games
   (no pause, replay or scrubber there): the lab's Downs page became
   `current.md` and this plan `second.md`, its watching done in the lab.
+- 2026-12-19: Jon's first look in the lab named a fault and made it rule
+  1 at once: linemen stand around after a pass while everyone else goes
+  after the ball. `web/src/plays/rules.ts` (rules report; each a check
+  over a strip naming who and which ticks, tested both ways),
+  `docs/rules.md` written, and `scripts/season.ts` prints each rule's
+  downs and men by kind of play and its worst downs with lab links.
+  Baseline, 2023 (284 games, 3 min 13 s): rule 1 in 11,112 downs (24.2%
+  of drawn), 49,277 men; 11,105 passes, 7 loose balls. Fixing waits for
+  Jon's order (milestone 3); the lab's Downs page goes on first.

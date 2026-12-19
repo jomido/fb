@@ -100,7 +100,9 @@ of this, drawn from completions a dev server endpoint made. This one draws
 6. Search (milestone 3): `lab/search.ts` (facets, the search, counts,
    stepping through finds, pure) and `lab/finder.ts` (the panel). A
    facet is a function of a `DownEntry`; add one there.
-7. Next: Jon's look at the page (it has had none), then milestone 4.
+7. The record (milestone 4): `lab/record.ts` (fact and beat rows, the
+   timeline's marks and their rows, pure); the page lays them out.
+8. Next: milestone 5 (rules on the page: `plays/rules.ts` has rule 1).
 
 ## Milestones
 
@@ -130,7 +132,7 @@ applies to it: palette colours, `createLabel` text).
 
 ### 4. The record beside it
 
-- [ ] The `Down`'s facts, fills marked; the beats on the timeline.
+- [x] The `Down`'s facts, fills marked; the beats on the timeline.
 
 ### 5. Rules on the page
 
@@ -182,3 +184,10 @@ applies to it: palette colours, `createLabel` text).
   pick reruns the search over the season's 45,841 downs in about 10 ms.
   Checked in headless Chrome: third-down sacks (601), pistol play-action
   touchdowns (5), stepped into from another game.
+- 2026-12-19: Jon looked at the page and named a fault, now rule 1
+  (`second.md`). Milestone 4: under the field, the scrubber as wide as
+  the field and a timeline under it, the record's timed beats (at the
+  snap plus their seconds) above the strip's drawn events, each a link
+  to its tick, with a playhead; under the play's text, the `Down`'s
+  facts and its beats with the men named from the roster, each true
+  fill marked. Checked in headless Chrome on Jon's down.
