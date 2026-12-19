@@ -113,6 +113,8 @@ export type FinishInput = {
   /** How he is moving when it starts, yards a second, if he is: running the other way, he
    * must stop and turn first; running his way, he is up to speed sooner. */
   readonly moving?: Point;
+  /** His pace when nobody will stop him soon, if not `BREAKAWAY`: his own top speed. */
+  readonly top?: number;
 };
 
 /** When and where the carry ends. */
@@ -122,7 +124,7 @@ export const finish = (f: FinishInput): Finish => {
   const along = len > 0.01 ? scale(way, 1 / len) : ([1, 0] as Point);
   const toward = f.pushed ?? along;
   const how = f.how ?? 'tackle';
-  const pace = how === 'tackle' && len <= LONG_CARRY ? RUN_PACE : BREAKAWAY;
+  const pace = how === 'tackle' && len <= LONG_CARRY ? RUN_PACE : (f.top ?? BREAKAWAY);
   // Running the other way, he stops (and gives back the ground he went) before he sets off;
   // running his way, he has a start on it.
   const ahead = (f.moving?.[0] ?? 0) * along[0] + (f.moving?.[1] ?? 0) * along[1];

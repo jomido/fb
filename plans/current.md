@@ -118,9 +118,9 @@ From earlier plans and still his (memory: story fits facts):
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
-   under way: `web/scripts/season.ts` and seven rounds of fixes (see its
-   As landed). Next: the second box: nothing is null; 244 downs break a
-   fact, largest class first (length 128, tackler 42, spot 32, goes out at
+   under way: `web/scripts/season.ts` and eight rounds of fixes (see its
+   As landed). Next: the second box: nothing is null; 206 downs break a
+   fact, largest class first (length 87, tackler 42, spot 34, goes out at
    23, throw time 21, out of bounds side 11). Sweep a sample of 57 games
    (every fifth dump, about 100 s) while fixing, the whole season to report
    (about 4 min); time it only on a quiet machine (a busy one doubled the
@@ -142,11 +142,12 @@ From earlier plans and still his (memory: story fits facts):
    restore the file from a copy taken that moment (the seventh round once
    restored an older copy and briefly lost several fixes). The seventh
    round's scripts were `breaks.ts`, `trace.ts` and `cmp.sh` (the sample
-   against a baseline) beside the dumps, in `scratchpad/tools/`.
-5. `vp run verify` sometimes times out the fixture facts test (5 s; 2.3 s
-   alone, unchanged by the seventh round, which failed it three gates
-   running and passed the next): contention, not a hang. Rerun, or ask Jon
-   about raising its timeout.
+   against a baseline) beside the dumps, in `scratchpad/tools/`; the
+   eighth added `only.ts`, which reruns just the downs of a broken list
+   (the whole season's in 2 s): the quickest check of a fix.
+5. `vp run verify` times out the fixture facts test (5 s): 2.4 s alone,
+   about 5.8 s in the gate after the eighth round, every run. Contention,
+   not a hang; Jon was asked about raising its timeout.
 
 ## The shape
 
@@ -494,7 +495,7 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 244 downs
+      it is. (The doc is up to date; nothing is null now, and 206 downs
       of the season break a fact.)
 
 As landed so far:
@@ -591,6 +592,23 @@ As landed so far:
   `d959e05a6337 #59`, a deep in route caught 4 yd from the sideline that
   goes out 30 yd early (the across limit pulls the catch back out, he
   arrives moving outward and runs the line).
+- Eighth round: 45,635 meet every fact (206 break one); median 4.0 ms,
+  worst 73 ms. A catch with a run after it the way his route goes (within
+  about 37 degrees) is made in stride when he is not there early; the run
+  after a catch drifts across only as the time after it allows (a quick
+  hitch wandered 3 yd sideways). A catcher runs a long carry or a score at
+  his own top speed (9.5 for a receiver), not 8.3; not one going out, whose
+  timetable then left him late. A throw away lands short of the sideline
+  when the record's whistle leaves too little time for the flight. A kick's
+  hang counts the return after it from a stand; a returner going out or
+  scoring runs at his own top speed; a kick returned out of bounds is
+  caught nearer that sideline when the time after its fastest hang is too
+  short (most of these have the hash filled, so the record does not say
+  where across). Tried and dropped: a carrier going out going flat out once
+  late (it crossed short of the spot). Left: long punts whose gunner, at a
+  corner's 8.5 yd/s, cannot be there when it is caught (they would need
+  about 10); a catch made 2 yd past a tackle spot with no time to come
+  back (`689ca3b3f8c5 #149`).
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -668,3 +686,7 @@ page).
   the hit, rushers timed from the rush, scramble and pick tacklers placed
   near the ball, run tacklers recast from any back, outs timed by the
   flight, sidesteps kept off the sideline.
+- 2026-12-19: milestone 8, eighth round: 45,635 of 45,841 meet every fact
+  (206 break one); median 4.0 ms, worst 73 ms. Catches in stride, carriers
+  and returners at their own top speed, throwaways and out-of-bounds
+  returns placed to fit the record's time.

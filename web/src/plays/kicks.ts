@@ -23,13 +23,15 @@ import type { StateName } from '../players/poses';
 import type { Down } from './down';
 import { add, clamp, dist, lerp, middle, sideline } from './geometry';
 import type { Spot } from './lineup';
-import type { Player } from './men';
+import { type Player, speedOf } from './men';
 import { type KindMind, type Plan, type Setting, atSet } from './script';
 import type { Body } from './sim';
 import { type BallPose, HZ, type Point, SET, type StripEvent } from './strip';
 import {
   BREAKAWAY,
+  CARRIER_ACCEL,
   DOWN_TO_WHISTLE,
+  LONG_CARRY,
   RUN_PACE,
   type Finish,
   carrierMind,
@@ -39,6 +41,8 @@ import {
   endingOf,
   finish,
   pursuerMind,
+  runDistance,
+  runTicks,
   tacklerMind,
   teammateMind,
 } from './tackle';
@@ -71,6 +75,12 @@ const CATCH_REACH = 10;
 /** The fastest and slowest a kick may hang, as shares of its kind's speed. */
 const KICK_SPEEDS: readonly [number, number] = [0.75, 1.3];
 
+/** A return out of bounds is caught within this share of the room the record leaves to get
+ * there, and no nearer the sideline than `OUT_IN` yards. */
+const OUT_ROOM = 0.8;
+const OUT_IN = 2;
+/** Ticks from the catch to the return under way. */
+const RETURN_FROM = 8;
 /** From a field goal passing the posts to the whistle. */
 const PASS_TO_WHISTLE = 6;
 
@@ -487,6 +497,19 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
     land = [x - rng.range(4, 7), clamp(rng.range(-8, 8), [inL, inR])];
     rest = [x, land[1] + rng.range(-1.5, 1.5)];
   } else land = [x, clamp(rng.range(-8, 8), [inL, inR])];
+  // Returned out of bounds with too little time to get there from where it comes down at its
+  // fastest hang: it is caught nearer that sideline.
+  const outX = ending?.how === 'out' ? ending.beat.at?.x : null;
+  if (outX !== null && outX !== undefined && timed && returner && !how) {
+    const fastest = Math.round((dist(foot, land) / (FLIGHTS[flight].speed * KICK_SPEEDS[1])) * HZ);
+    const left = (record - kickTick - fastest - RETURN_FROM) / HZ;
+    const can = runDistance(Math.max(0, left), speedOf(returner).top, CARRIER_ACCEL);
+    const room = Math.sqrt(Math.max(0, can ** 2 - (outX - x) ** 2)) * OUT_ROOM;
+    const near: -1 | 1 = land[1] + hash < 0 ? -1 : land[1] + hash > 0 ? 1 : side;
+    const line = sideline(hash, near);
+    if (Math.abs(line - land[1]) > room)
+      land = [land[0], line - near * Math.max(OUT_IN, Math.min(room, Math.abs(line - land[1])))];
+  }
 
   // Where a return ends, across as well as down the field.
   const returned =
@@ -494,14 +517,22 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
       ? endAt(ending.how, ending.beat.at.x, null, hash, land[1] + rng.range(-6, 6))
       : null;
 
+  // A returner nobody stops (out of bounds, a score) goes at his own top speed.
+  const returnTop = returner ? speedOf(returner).top : BREAKAWAY;
   // The hang: fitted so what follows ends when the record does.
   const after =
     rest !== null
       ? flightTicks('bounce', land, rest, 1) + 30
       : returned
-        ? 20 +
-          Math.round(
-            (dist(land, returned) / (ending!.how === 'tackle' ? RUN_PACE : BREAKAWAY)) * HZ,
+        ? RETURN_FROM +
+          runTicks(
+            dist(land, returned),
+            ending!.how !== 'tackle'
+              ? returnTop
+              : dist(land, returned) <= LONG_CARRY
+                ? RUN_PACE
+                : BREAKAWAY,
+            CARRIER_ACCEL,
           )
         : fair || how === 'touchback'
           ? 40
@@ -539,7 +570,7 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
         : named.length
           ? named
           : [coverage.reduce((a, b) => (dist(at(b), land) < dist(at(a), land) ? b : a))];
-    carryFrom = lands + 8;
+    carryFrom = lands + RETURN_FROM;
     carry = finish({
       from: land,
       start: carryFrom,
@@ -557,6 +588,7 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
       }),
       record: ending.how === 'tackle' || timed ? record : null,
       how: ending.how,
+      top: ending.how === 'tackle' ? undefined : returnTop,
     });
     whistle = carry.whistle;
     events.push({ tick: lands, kind: 'fielded', text: 'fielded' }, ...endEvent(carry));

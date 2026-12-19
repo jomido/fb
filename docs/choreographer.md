@@ -77,7 +77,15 @@ All in `web/src/plays/`, pure:
    referee signalling. A carry over 15 yards runs at breakaway pace till he
    is met. A catch that goes out of bounds is made near enough the sideline
    to get there in the time the record leaves (after the throw's flight);
-   far upfield of it, on the run when his route already heads that way. A
+   far upfield of it, on the run when his route already heads that way.
+   Any catch with a run after it the way his route goes is made in stride,
+   unless he got there early to wait; the run after a catch drifts across
+   only as the record's time allows, and a catcher (or a returner nobody
+   stops) runs free at his own top speed. A throw away comes down short of
+   the sideline when the whistle leaves too little time to reach it. A kick
+   returned out of bounds is caught nearer that sideline when the time after
+   its fastest hang is too short to get there; a return's time after the
+   hang counts his speeding up from the catch. A
    tackler judges whether he is late at his own top speed, and the hit stops
    him as hard as the carrier; a man falling on a loose ball lands on it. A run may be the quarterback's own (or a direct
    snap's man's), or a jet sweep by a receiver or an end handed it from

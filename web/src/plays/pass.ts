@@ -88,6 +88,11 @@ const FASTEST = 1.4;
  * at `CATCH_RUN` when he has farther to go than `STRAIGHT_OUT` and little time for it. */
 const CATCH_DRIFT = 3;
 const CATCH_RUN = 6;
+/** How nearly his way to the catch must head where he runs after it (the cosine) for a
+ * catch made in stride. */
+const IN_STRIDE = 0.8;
+/** Ticks early at most that a man gets to a catch and still makes it in stride. */
+const ON_TIME = 6;
 /** Yards downfield of the catch within which he goes straight out. */
 const STRAIGHT_OUT = 6;
 /** Yards past the catch a man who makes the tackle after it sits in his zone. */
@@ -98,6 +103,12 @@ const SPY_PAST = 4;
 const PICK_SHORT = 4;
 /** How fast a pick's man is still going the way he came to it, yards a second. */
 const PICK_DRIFT = 3.5;
+/** Seconds of the facts' bend (facts.BEND) a throw away may use to come down. */
+const THROWAWAY_BEND = 0.6;
+/** The run after a catch drifts across in full when the record leaves `DRIFT_FROM` +
+ * `DRIFT_OVER` ticks after it; not at all with `DRIFT_FROM` or fewer. */
+const DRIFT_FROM = 30;
+const DRIFT_OVER = 60;
 /** Ticks short of his getting there that an incomplete throw may come down. */
 const OVERTHROWN = 40;
 
@@ -317,12 +328,20 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
           runDistance((release - snap) / HZ + QUICK_SPARE, speedOf(m).top, RECEIVER_ACCEL)),
   );
   const near = picker ?? batter ?? target;
+  // Thrown away to the sideline; nearer, when the record's whistle leaves too little time for
+  // the flight (its fastest), but on its side.
+  const throwTimed = down.length !== null && !down.filled.includes('length');
+  const awayLeft = (record + THROWAWAY_BEND * HZ - release) / HZ;
+  const awayReach = Math.max(0, awayLeft) * FLIGHTS.bullet.speed * FASTEST;
+  const awayTo = throwTimed
+    ? Math.min(HALF_WIDTH, Math.sqrt(Math.max(0, awayReach ** 2 - (air - pocket[0]) ** 2)))
+    : HALF_WIDTH;
   const cY =
     outSide !== null && inFrom !== null
       ? clamp(outSide - sign(outSide) * inFrom, lanes)
       : near
         ? clamp(at(near)[1] + rng.range(-3, 3), lanes)
-        : clamp(sign(lanes[0] + lanes[1] || 1) * HALF_WIDTH, lanes);
+        : clamp(sign(lanes[0] + lanes[1] || 1) * awayTo, lanes);
   // No farther across than the target gets by the time it comes down: a quick throw is
   // caught where he is, and he runs on to the sideline after.
   const flight = flightOf(air);
@@ -349,14 +368,20 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         ));
   // A catch that goes out of bounds is caught on the way there: drifting, straight out about
   // where it is made; running, where the record leaves little time for the way (outCatchIn).
+  // Any catch with a run after it the way his route already goes is made in stride, when he
+  // is not there early to wait for it.
   const driftOf = (how: string, end: Point): number =>
-    how !== 'out' || !caught
+    !caught
       ? 0
-      : Math.abs(end[0] - c[0]) < STRAIGHT_OUT
-        ? CATCH_DRIFT
-        : inFrom !== null && Math.abs(end[0] - c[0]) >= OUT_NEAR && headed(end) > 0.5
+      : how !== 'out'
+        ? dist(c, end) >= STRAIGHT_OUT && headed(end) > IN_STRIDE && arrival - natural <= ON_TIME
           ? CATCH_RUN
-          : 0;
+          : 0
+        : Math.abs(end[0] - c[0]) < STRAIGHT_OUT
+          ? CATCH_DRIFT
+          : inFrom !== null && Math.abs(end[0] - c[0]) >= OUT_NEAR && headed(end) > 0.5
+            ? CATCH_RUN
+            : 0;
   // How nearly his way to the catch heads where he goes after it (the cosine).
   const headed = (end: Point): number => {
     const from = path.at(-2);
@@ -511,9 +536,18 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     const lane = caught ? tackle.at.lane : null;
     // Caught on or over the goal line, it scores where it is caught.
     const inZone = how === 'score' && caught && c[0] >= tackle.at.x - 0.5;
+    // He goes on across the field as the record's time after the catch allows: none, when it
+    // leaves none.
+    const driftRoom = Math.min(1, Math.max(0, (record - arrival - DRIFT_FROM) / DRIFT_OVER));
     const end: Point = inZone
       ? [c[0] + 0.6, c[1]]
-      : endAt(how, tackle.at.x, lane, hash, c[1] + rng.range(-4, 4) * (caught ? 0.6 : 1));
+      : endAt(
+          how,
+          tackle.at.x,
+          lane,
+          hash,
+          c[1] + rng.range(-4, 4) * (caught ? 0.6 : 1) * driftRoom,
+        );
     const them = ofSide(tackle.who, catcher.team === 'offense' ? 'defense' : 'offense');
     tacklers = stoppers(
       them,
@@ -532,6 +566,8 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       tacklers: tacklers.map((m) => estimate(m, c)),
       record: how === 'tackle' || timed ? record : null,
       how,
+      // Free of the men about him, at his own top speed; going out, on the way there as planned.
+      top: how === 'out' ? undefined : speedOf(catcher).top,
       moving: driftOf(how, end)
         ? scale(sub(end, c), driftOf(how, end) / Math.max(0.1, dist(c, end)))
         : picked
