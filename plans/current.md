@@ -93,7 +93,12 @@ of this, drawn from completions a dev server endpoint made. This one draws
    the snap, for search.
 4. `season.ts` reads the library's records as they are (`fb downs` and
    the library write the same shape).
-5. Next: milestone 2.
+5. The page (milestone 2): `lab/downs.ts` (the shell), `lab/playback.ts`
+   (playback and the URL, pure) and `lab/situation.ts` (the library's
+   types, the situation at a snap, labels, pure). Keys as Q2 recommends,
+   listed on the page. Jon has not yet looked at it.
+6. Next: Jon's look at the page, then milestone 3 (search over
+   `index.json`: it loads in about 50 ms in dev).
 
 ## Milestones
 
@@ -110,7 +115,7 @@ applies to it: palette colours, `createLabel` text).
 
 ### 2. Play a down
 
-- [ ] The page and its nav entry; a game's downs in order with the
+- [x] The page and its nav entry; a game's downs in order with the
       situation on screen; play, pause, replay, step, scrub, slow
       motion; previous and next down; levels and direction; `tick`,
       `seed` and the down in the URL.
@@ -157,3 +162,13 @@ applies to it: palette colours, `createLabel` text).
   end at 0:00, as before), 45,841 downs. A sweep of every fifth game
   from the library: all 9,083 downs drawn, 33 break a fact (the known
   floor).
+- 2026-12-19: milestone 2. `?page=downs`: a game and a down picked from
+  the library, drawn through `createDownView` and the halo's glow as on
+  the live field; the score and timeouts at the snap (after it from the
+  whistle) with the quarter, clock, down and distance, the spot and who
+  has the ball; play, pause, replay, a tick each way, a scrubber, 0.1 to
+  1x; previous and next down; 5, 8 and 16 px a yard; as in the game or
+  turned either way; a seed. The URL holds game, seq, a paused tick,
+  seed, level, direction and speed. Checked in headless Chrome: a
+  kickoff and a pass played, paused, stepped, zoomed, and a frame link
+  opened. Keys are the recommended ones (Q2), not yet confirmed.
