@@ -118,14 +118,18 @@ const offense = (
   );
   // The field side, the wider one, gets the first receiver of each pair.
   const wide: 1 | -1 = hash > 0 ? -1 : 1;
-  // No quarterback on the field, a back not handed the ball takes the snap, else a receiver,
-  // else anyone off the line (a fake from the kicking unit).
+  // The quarterback takes the snap, unless the record hands it or throws it to him (a trick
+  // play: then he lines up as a receiver). Without one, a back not handed it takes it, else a
+  // receiver, else anyone off the line (a fake from the kicking unit).
   const handed = new Set(down.beats.filter((b) => b.kind === 'handoff').flatMap((b) => b.who));
+  const thrownTo = new Set(down.beats.filter((b) => b.kind === 'throw').flatMap((b) => b.who));
+  const free = (m: Player) => !handed.has(m.id) && !thrownTo.has(m.id);
   const qb =
-    of('QB')[0] ??
-    [...of('RB'), ...of('WR'), ...of('TE'), ...of('K')].find(
-      (m) => !handed.has(m.id) && m.id !== down.snapped,
-    );
+    of('QB').find(free) ??
+    [...of('RB'), ...of('WR'), ...of('TE'), ...of('K'), ...of('QB')].find(
+      (m) => free(m) && m.id !== down.snapped,
+    ) ??
+    of('QB')[0];
   const others = men.filter((m) => m.group !== 'OL' && m !== qb);
   // The backfield the record counts: the backs, then the man handed it (a receiver or an end
   // lined up as a back).

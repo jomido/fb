@@ -85,7 +85,7 @@ export type FinishInput = {
   /** How it ends: `end` is where he goes down, or where he crosses the line. */
   readonly how?: How;
   /** How he is moving when it starts, yards a second, if he is: running the other way, he
-   * must stop and turn first. */
+   * must stop and turn first; running his way, he is up to speed sooner. */
   readonly moving?: Point;
 };
 
@@ -97,10 +97,18 @@ export const finish = (f: FinishInput): Finish => {
   const toward = f.pushed ?? along;
   const how = f.how ?? 'tackle';
   const pace = how === 'tackle' ? RUN_PACE : BREAKAWAY;
-  // Running the other way, he stops (and gives back the ground he went) before he sets off.
-  const back = Math.max(0, -(f.moving?.[0] ?? 0) * along[0] - (f.moving?.[1] ?? 0) * along[1]);
+  // Running the other way, he stops (and gives back the ground he went) before he sets off;
+  // running his way, he has a start on it.
+  const ahead = (f.moving?.[0] ?? 0) * along[0] + (f.moving?.[1] ?? 0) * along[1];
+  const back = Math.max(0, -ahead);
+  const going = Math.min(pace, Math.max(0, ahead));
   const turn = Math.round((back / CARRIER_ACCEL + back ** 2 / (2 * CARRIER_ACCEL) / pace) * HZ);
-  const natural = (p: Point) => f.start + turn + runTicks(dist(f.from, p), pace, CARRIER_ACCEL);
+  const head = going ** 2 / (2 * CARRIER_ACCEL);
+  const natural = (p: Point) =>
+    f.start +
+    turn +
+    runTicks(dist(f.from, p) + head, pace, CARRIER_ACCEL) -
+    Math.round((going / CARRIER_ACCEL) * HZ);
   const reach = (p: Point) =>
     Math.max(
       f.start,

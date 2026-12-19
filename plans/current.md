@@ -119,8 +119,9 @@ From earlier plans and still his (memory: story fits facts):
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
    213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
    under way: `web/scripts/season.ts` and a first round of fixes (see its
-   As landed). Next: the second box, the 38 null downs and the 822 that
-   break a fact, largest class first. Sweep a sample of 60 games while
+   As landed). Next: the second box: the 2 null downs and the 760 that
+   break a fact, largest class first (length 290, tackler 190, throw time
+   118, spot 104, out of bounds 163). Sweep a sample of 60 games while
    fixing (about 50 s), the whole season to report (about 4 min). The
    season's dumps are in the scratchpad (`season/dumps/`); if they are
    gone, make them again with `fb downs` against a scratch database.
@@ -471,8 +472,8 @@ As landed:
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
 - [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; 38 downs of the season are still null
-      and 822 break a fact.)
+      it is. (The doc is up to date; 2 downs of the season are still null
+      and 760 break a fact.)
 
 As landed so far:
 
@@ -495,7 +496,21 @@ As landed so far:
   before his carry is timed; an untimed run out of bounds gets room before
   its whistle. Sheds are timed from the blocker's real pace. The facts
   count a chain's touchdown. 223 of 228 fixture downs drawn.
-- Left, by the last sweep: 38 null (most of them chains with a fumble: a
+- Second round: the season draws 45,839 of 45,841; 45,081 meet every
+  fact; median 4.1 ms, worst 45 ms alone (a sweep beside `vp run verify`
+  showed 136 ms: contention). A quarterback the record throws or hands it
+  to lines up as a receiver and another takes the snap. A loose down that
+  cannot be fitted runs long: Jon's rule for chaos plays, the story over
+  the clock; the facts let a loose down run past its length, never short
+  of it. A hit no named man quite gets on lands when one is nearest (within
+  2.5 yd). A catch going straight out of bounds (within 6 yd downfield) is
+  made on the way there, and `finish` counts the head start. A tackler on
+  a catch sits 1.5 yd past it, not 3. Tried and dropped: timing tacklers'
+  reach with acceleration (7 fewer tackler breaks, 27 more length ones).
+  Still null: a scramble whose named hitter (a corner) is 13 yd off, and a
+  kickoff return whose hitter is 22 yd off. The out of bounds spot fact
+  rose from 27 to 39 between sweeps, unexplained yet.
+- Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
   catches), a named tackler not at the ball 208 (runs, picks, catches),
@@ -553,3 +568,7 @@ page).
   4.1 ms, worst 52.8 ms. Fixes to quarterback-less lineups, recasts, quick
   throws, kick tacklers, pitches and out of bounds timing; 223 of 228
   fixture downs drawn.
+- 2026-12-18: milestone 8, second round: 45,839 of 45,841 drawn, 45,081
+  meet every fact. Loose downs that cannot be fitted run long (story over
+  clock); a quarterback thrown to lines up as a receiver; catches going
+  out made on the way.

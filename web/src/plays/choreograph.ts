@@ -22,7 +22,6 @@ import { createRng } from '../core/rng';
 import type { Official } from '../players/officials';
 import { crew, nearest } from './crew';
 import type { Down } from './down';
-import { BEND } from './facts';
 import { add, dist } from './geometry';
 import { lineup } from './lineup';
 import { menOf, speedOf } from './men';
@@ -253,7 +252,7 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
   if (kind === null) return null;
   // A loose down's base is untimed, but for a kick's, timed as the whole down: where the
   // whole runs past the record, it goes again with its base that much shorter, till it
-  // fits or can go no shorter. A base that breaks at its carry's meeting (a hit, a pitch)
+  // fits or can go no shorter (then it runs long). A base that breaks at its carry's meeting (a hit, a pitch)
   // is aimed at that meeting.
   const record = down.filled.includes('length') ? null : down.length;
   const kicked = loose?.at === 'catch' || loose?.at === 'kick';
@@ -273,11 +272,9 @@ export const choreograph = (whole: Down, seed: number): ActionStrip | null => {
     length = Math.max(0.5, from - over / HZ);
     made = planned(down, loose, kind, seed, length);
   }
+  // One that cannot be fitted runs past the record: the story over the clock.
   const { s, plan } = made;
   if (!plan) return null;
-  // One that cannot be fitted to within `BEND` of the record is not drawn yet.
-  if (loose && record !== null && Math.abs(plan.whistle - SET - record * HZ) > BEND * HZ)
-    return null;
   const { men, spots, rng, hash, yardline } = s;
   const { snap, whistle } = plan;
 

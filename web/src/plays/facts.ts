@@ -8,7 +8,8 @@
  *   down has (all 22, or more where the record has more);
  * - seven officials;
  * - the set, then the snap at `SET`, unless a foul stopped play before it (no snap then);
- * - a down the record timed lasts its length to within `BEND` seconds, snap to whistle;
+ * - a down the record timed lasts its length to within `BEND` seconds, snap to whistle, or
+ *   longer when the ball comes loose (the story over the clock);
  * - the center holds the ball from the set to the snap (on a kickoff it lies on its tee
  *   till the kick);
  * - a kneel: an offensive man is down on a knee with the ball at the whistle;
@@ -40,6 +41,7 @@
 
 import type { Down } from './down';
 import { HALF_WIDTH } from './geometry';
+import { looseOf } from './loose';
 import { type ActionStrip, type BallPose, HZ, type Point, SET } from './strip';
 
 const PASSES = new Set(['bullet', 'touch', 'lob']);
@@ -97,7 +99,8 @@ export const factsBroken = (down: Down, strip: ActionStrip): string[] => {
   const timed = down.length !== null && !down.filled.includes('length');
   if (timed && strip.snap !== null) {
     const length = (strip.whistle - strip.snap) / HZ;
-    if (Math.abs(length - down.length!) > BEND)
+    const longer = length > down.length! && looseOf(down) !== null;
+    if (Math.abs(length - down.length!) > BEND && !longer)
       broken.push(`lasts ${length.toFixed(2)} s, not ${down.length} s`);
   }
   const poseOf = (id: string, t: number) =>

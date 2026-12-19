@@ -35,13 +35,13 @@ describe('the end of a carry', () => {
     expect(f.contact[0]).toBeGreaterThan(-9);
   });
 
-  it('stops and turns first when he is running the other way', () => {
+  it('stops and turns first when he is running the other way, and is sooner running his', () => {
     const base = { from: [0, 0] as const, start: 100, end: [-20, 0] as const, tacklers: [] };
     const still = finish({ ...base, record: null, how: 'score' });
     const turning = finish({ ...base, record: null, how: 'score', moving: [7, 0] });
     const along = finish({ ...base, record: null, how: 'score', moving: [-7, 0] });
     expect(turning.meet).toBeGreaterThan(still.meet + HZ);
-    expect(along.meet).toBe(still.meet);
+    expect(along.meet).toBeLessThan(still.meet);
   });
 
   it('leaves him room to reach the sideline before an untimed whistle, not a timed one', () => {

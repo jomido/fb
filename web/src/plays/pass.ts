@@ -19,7 +19,7 @@
 import { FLIGHTS, type FlightKind, flightAt, flightTicks } from '../players/ball';
 import { facingOf } from '../players/motion';
 import { featLabel } from './feats';
-import { HALF_WIDTH, add, clamp, dist, laneRange, lerp } from './geometry';
+import { HALF_WIDTH, add, clamp, dist, laneRange, lerp, scale, sub } from './geometry';
 import { nearer } from './lineup';
 import type { Player } from './men';
 import {
@@ -79,6 +79,12 @@ const FAR_SPARE = 30;
  * whistle. */
 const TACKLE_SPARE = 1.2;
 const FASTEST = 1.4;
+/** A catch going out of bounds is made on his way there, at this pace, yards a second. */
+const CATCH_DRIFT = 3;
+/** Yards downfield of the catch within which he goes straight out. */
+const STRAIGHT_OUT = 6;
+/** Yards past the catch a man who makes the tackle after it sits in his zone. */
+const CHASE_PAST = 1.5;
 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -251,6 +257,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
           RECEIVER_TOP,
           RECEIVER_ACCEL,
         ));
+  // A catch that goes straight out of bounds, about where it is made, is caught on the way.
+  const straightOut = (how: string, end: Point) =>
+    how === 'out' && !!caught && Math.abs(end[0] - c[0]) < STRAIGHT_OUT;
   const charted = target ? breakOf(down.route, at(target), c) : null;
   const late = (pts: readonly Point[]) => timeOf(pts) > Math.max(release + usual, record - 60);
   const route = target && charted && !late([at(target), charted, c]) ? charted : null;
@@ -388,6 +397,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       tacklers: tacklers.map((m) => estimate(m, c)),
       record: how === 'tackle' || timed ? record : null,
       how,
+      moving: straightOut(how, end)
+        ? scale(sub(end, c), CATCH_DRIFT / Math.max(0.1, dist(c, end)))
+        : undefined,
     });
     // A rusher the record has make the tackle starts for it at the throw: too far to get
     // there by the time the record has him, the down is not drawn yet.
@@ -487,7 +499,8 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     } else zoneOf.set(d.id, [rng.range(6, 9), clamp(at(d)[1] * 0.8, [fieldL + 3, fieldR - 3])]);
   });
   chasers.forEach((d, i) => {
-    if (!covering.has(d.id)) zoneOf.set(d.id, [c[0] + 3, clamp(c[1] + i * 2, [fieldL, fieldR])]);
+    if (!covering.has(d.id))
+      zoneOf.set(d.id, [c[0] + CHASE_PAST, clamp(c[1] + i * 2, [fieldL, fieldR])]);
   });
 
   const minds = new Map<string, KindMind>();
@@ -638,8 +651,16 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       if (own) return own;
       if (t >= whistle) return null;
       if (m === target) {
-        if (t >= arrival - CATCH_REACH && t < arrival + 24 && (caught || !picked))
-          return { to: c, act: { state: 'catch', since: arrival - CATCH_REACH }, face: hand };
+        // Going out of bounds after it, he catches it on his way there.
+        if (t >= arrival - CATCH_REACH && t < arrival + 24 && (caught || !picked)) {
+          const drift = !!carry && straightOut(carry.how, carry.end) && t >= arrival;
+          return {
+            to: drift ? carry!.end : c,
+            pace: drift ? CATCH_DRIFT : undefined,
+            act: { state: 'catch', since: arrival - CATCH_REACH },
+            face: hand,
+          };
+        }
         if (t < arrival)
           return {
             ...keep(targetLegs, t, RECEIVER_TOP, me.at),

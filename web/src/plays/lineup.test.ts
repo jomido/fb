@@ -47,7 +47,12 @@ describe('the lineup', () => {
   it('puts the quarterback where the formation says', () => {
     for (const { name, down } of scrimmage) {
       const { men, spots } = set(down);
-      const qb = spots[men.findIndex((m) => m.team === 'offense' && m.group === 'QB')];
+      // Thrown to or handed it, he is not the one who takes the snap.
+      const named = new Set(
+        down.beats.filter((b) => b.kind === 'throw' || b.kind === 'handoff').flatMap((b) => b.who),
+      );
+      const qb =
+        spots[men.findIndex((m) => m.team === 'offense' && m.group === 'QB' && !named.has(m.id))];
       if (!qb) continue;
       const want =
         down.look.formation === 'shotgun' ? -5 : down.look.formation === 'pistol' ? -4 : -1.2;

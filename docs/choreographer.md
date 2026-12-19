@@ -32,9 +32,10 @@ All in `web/src/plays/`, pure:
    sidelines with seven on the line; the front across from it, linebackers
    behind, corners over the widest receivers, safeties deep as the coverage
    keeps them. A kneel lines up in the victory formation. With no
-   quarterback on the field, a back (else a receiver, else the kicker) takes
-   the snap; a receiver or an end handed it stands in the backfield the look
-   counts.
+   quarterback on the field, or with him the one the record hands it or
+   throws it to (then he lines up as a receiver), a back (else a receiver,
+   else the kicker) takes the snap; a receiver or an end handed it stands in
+   the backfield the look counts.
 3. **The simulation** (`sim.ts`): everyone, officials too, moves through
    one model, tick by tick. Each man's mind says what he wants (a place and
    a pace, where to look, or an act to play); his body gets there as a
@@ -84,12 +85,15 @@ All in `web/src/plays/`, pure:
    it, who is recast nearer and brought in on the hit; a pitch waits for
    its man, who trails the carrier; a blocker rushes the kicker's foot.
    Where the whole runs past the record, the base is planned again
-   shorter; one that cannot be fitted to within a second, or a hit no
-   named man can make, is not drawn yet. A wiped play (an accepted foul,
+   shorter; one that still cannot be fitted runs long (the story over the
+   clock). A hit no named man quite gets on lands when one is nearest him,
+   if he comes within two and a half yards; if none does, the down is not
+   drawn yet. A wiped play (an accepted foul,
    what happened unknown) is drawn as a plain short run. Each plan is timed
    backwards from where and when the record ends it, allowing for a man
    speeding up from a stand (`tackle.runTicks`), stopping first when he is
-   running the other way, and slowing for a turn of more than 60 degrees
+   running the other way (or on his way already: a catch going out of
+   bounds is made on the way there), and slowing for a turn of more than 60 degrees
    (`script.sharp`).
    `encounter.ts` guards every carry as it is simulated: a man of the
    other side the plan does not send at the carrier, about to be on him
@@ -112,7 +116,8 @@ The strip is the set (`SET` ticks), the snap, the down to its whistle, then
 ## Time
 
 A down takes its natural length; one the record timed is held to within a
-second of it (`facts.BEND`). The game clock is always the server's.
+second of it (`facts.BEND`), but a down where the ball comes loose may run
+longer rather than tell a worse story. The game clock is always the server's.
 
 ## A season at once
 

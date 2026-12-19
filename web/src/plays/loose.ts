@@ -74,9 +74,11 @@ const ENDS = new Set(['tackle', 'outOfBounds', 'touchdown']);
 const HIT_TO_LOOSE = 3;
 /** How much earlier or later than planned a hit may land, ticks. */
 const HIT_EARLY = 10;
-const HIT_LATE = 45;
+const HIT_LATE = 90;
 /** How near a hitter is to be on the carrier, yards. */
 const ON_HIM = 1.3;
+/** As near as a man the record has hit him must come, yards. */
+const IN_ON_IT = 2.5;
 /** How near a man is for a pitch (farther, it is thrown), yards. */
 const PITCH_NEAR = 7;
 /** From the pitch to the hit he pitched it to escape, ticks. */
@@ -309,24 +311,30 @@ const hitWindow = (tick: number) => ({
   after: HIT_TO_LOOSE,
 });
 
-/** The tick a hit lands or a pitch goes: the first a man it waits on is near enough. Null
- * for a hit none of its men gets to: it is not drawn yet. */
+/** The tick a hit lands or a pitch goes: the first a man it waits on is near enough, else
+ * (a hit none of its men quite gets on) when one is nearest; null when none is even near. */
 const waitTick = (s: Setting, plan: Plan, next: Next): number | null => {
   const hit = next.wait;
   if (!hit || hit.by.length === 0) return next.tick;
   const tracks = new Map(tracksOf(s, plan, hit.to + 1).map((tr) => [tr.actor.id, tr.poses]));
   const them = tracks.get(hit.holder);
   if (!them) return next.tick;
+  let best: { t: number; d: number } | null = null;
   for (let t = hit.from; t <= hit.to; t++) {
     const me = them[t];
     if (!me) continue;
-    const on = hit.by.some((id) => {
-      const p = tracks.get(id)?.[t];
-      return p !== undefined && Math.hypot(p.x - me.x, p.y - me.y) <= hit.near;
-    });
-    if (on) return t + hit.after;
+    const d = Math.min(
+      ...hit.by.map((id) => {
+        const p = tracks.get(id)?.[t];
+        return p === undefined ? Number.POSITIVE_INFINITY : Math.hypot(p.x - me.x, p.y - me.y);
+      }),
+    );
+    if (d <= hit.near) return t + hit.after;
+    if (!best || d < best.d) best = { t, d };
   }
-  return hit.after > 0 ? null : next.tick;
+  // Nobody named quite gets on him: it comes loose when one is nearest, if he is in on it.
+  if (hit.after === 0) return next.tick;
+  return best && best.d <= IN_ON_IT ? best.t + hit.after : null;
 };
 
 type Stretch = { readonly plan: Plan; readonly next: Next | null };
