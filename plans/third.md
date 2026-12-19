@@ -1,7 +1,7 @@
 # Plan: the lab's Downs page
 
-Written 2026-12-18, at build VERSION 77, to follow `plans/second.md` (the
-rules), which follows `plans/current.md` (the choreographer). It becomes
+Written 2026-12-18, at build VERSION 77, to follow the rules' plan (now
+`plans/current.md`), which follows the choreographer's (retired). It becomes
 `current.md` when the rules' plan retires. Read it again then. Decisions
 here are Jon's; change them only with him.
 
