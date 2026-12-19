@@ -60,9 +60,10 @@ All in `web/src/plays/`, pure:
    (a man each, the record's rushers), man or zone coverage from the look,
    routes (the target's as charted, or straighter when it would leave too
    little of the record's time for what follows; at a hitch's break in time
-   to come back to the ball from a stand, and caught still coming back),
+   to come back to the ball from a stand, and caught still coming back,
+   unless the record has him gain ground sooner than he could turn),
    the throw at the record's time timed to meet him where it comes down (a
-   short one lofted up to a second to wait for him) (near a lineman who knocks it
+   short one lofted up to 1.2 s to wait for him) (near a lineman who knocks it
    down, if he could not get to the target; he goes straight at it), then a catch, a pick (its man sitting deeper and coming
    forward to it) or an incompletion; a sack, the sacker shedding to meet
    the passer at the spot, who drops no deeper than a step behind it; a scramble out of the pocket to the spot.
@@ -91,7 +92,8 @@ All in `web/src/plays/`, pure:
    its fastest hang is too short to get there; a return's time after the
    hang counts his speeding up from the catch. A
    tackler judges whether he is late at his own top speed, and the hit stops
-   him as hard as the carrier; a man falling on a loose ball lands on it. A run may be the quarterback's own (or a direct
+   him as hard as the carrier; where a catch, a scramble or a return ends is
+   timed by when its tacklers get there at their own top speed; a man falling on a loose ball lands on it. A run may be the quarterback's own (or a direct
    snap's man's), or a jet sweep by a receiver or an end handed it from
    the line (in motion, crossing in front of a shotgun quarterback; one
    lined up as a back runs as a back). A catch made on or over the goal
@@ -112,7 +114,10 @@ All in `web/src/plays/`, pure:
    planned from where everyone really is at its break (the plan so far is
    simulated to that tick). A hit knocks it loose when a named tackler is
    really on him; the ball squirts toward the man the record has fall on
-   it, who is recast nearer and brought in on the hit; a pitch waits for
+   it, who is recast nearer and brought in on the hit (a man of the
+   carrier's own side named in it is not: he goes for the ball, and the
+   rest gather round it, a man the record names close enough to be in on
+   it); a pitch waits for
    its man, who trails the carrier; a blocker rushes the kicker's foot.
    Where the whole runs past the record, the base is planned again
    shorter; one that still cannot be fitted runs long (the story over the

@@ -88,6 +88,8 @@ const PITCH_BEFORE = 8;
 const RECOVER_SPARE = 6;
 /** From his falling on it to the whistle, ticks. */
 const PILE_TO_WHISTLE = 30;
+/** Yards from the ball a man the record has make a tackle stands at most, around it loose. */
+const NAMED_RING = 1.5;
 /** How much earlier than the record a down may end when nothing is left to fit, ticks. */
 const SHORT = 30;
 /** A loose ball's roll, yards per second: its own, the slowest and the fastest. */
@@ -116,6 +118,14 @@ const beatOf = (kind: Beat['kind'], over: Partial<Beat> = {}): Beat => ({
 /** The down's beats in order, then its chain's; fouls and bobbles (a snap kept) aside. */
 export const sequenceOf = (down: Down): Beat[] =>
   [...down.beats, ...down.chain].filter((b) => b.kind !== 'foul' && b.kind !== 'bobble');
+
+/** The men the record has make a tackle or a sack, anywhere in the down. */
+const tacklersOf = (down: Down): Set<string> =>
+  new Set(
+    sequenceOf(down)
+      .filter((b) => b.kind === 'tackle' || b.kind === 'sack')
+      .flatMap((b) => b.who),
+  );
 
 /** A down with a break in it: its base, where it breaks, and the rest. Null for none. */
 export const looseOf = (down: Down): Loose | null => {
@@ -366,12 +376,14 @@ export const planLoose = (s: Setting, base: Plan, loose: Loose): Plan | null => 
     loose.at === 'kick'
       ? 'offense'
       : (muffer?.team ?? (holder ? byId.get(holder)?.team : undefined) ?? 'offense');
-  // A hit: the carrier and the tacklers the record names go on with it.
+  // A hit: the carrier and the tacklers the record names go on with it (a man of his own side
+  // named there is in on what follows, not the hit).
   const hitBy =
     loose.at === 'hit'
       ? ([...s.down.beats, ...s.down.chain]
           .filter((b) => b.kind === 'tackle' || b.kind === 'sack')
-          .find((b) => b.at?.x !== undefined)?.who ?? [])
+          .find((b) => b.at?.x !== undefined)
+          ?.who.filter((w) => byId.has(w) && byId.get(w)!.team !== lostBy) ?? [])
       : [];
   let next: Next | null = {
     tick,
@@ -384,7 +396,7 @@ export const planLoose = (s: Setting, base: Plan, loose: Loose): Plan | null => 
       loose.at === 'hit' && holder
         ? {
             holder,
-            by: hitBy.filter((id) => byId.get(id) && byId.get(id)?.team !== byId.get(holder)?.team),
+            by: hitBy,
             ...hitWindow(tick),
           }
         : loose.at === 'pitch' && holder && carry
@@ -611,9 +623,11 @@ const looseStretch = (
       });
       continue;
     }
-    // The rest go for it: to it, then around it, the nearest diving in.
+    // The rest go for it: to it, then around it, the nearest diving in; a man the record has
+    // make a tackle, close enough to be in on it.
     const off: Point = [rng.range(-1, 1), rng.range(-1, 1)];
-    const ring = rng.range(1.2, 3.2);
+    const wide = rng.range(1.2, 3.2);
+    const ring = tacklersOf(s.down).has(m.id) ? Math.min(wide, NAMED_RING) : wide;
     minds.set(m.id, (t, me, all) => {
       if (t >= whistle) return null;
       const b = ballNow(t, all);

@@ -586,6 +586,7 @@ const kickAway = (s: Setting, roles: Roles, kind: 'punt' | 'kickoff'): Plan | nu
         const can = (COVER_PACE * Math.max(0, carryFrom - from)) / HZ;
         return lerp(at(m), to, Math.min(1, can / Math.max(d, 0.01)));
       }),
+      paces: tacklers.map((m) => speedOf(m).top),
       record: ending.how === 'tackle' || timed ? record : null,
       how: ending.how,
       top: ending.how === 'tackle' ? undefined : returnTop,

@@ -104,6 +104,8 @@ export type FinishInput = {
   readonly end: Point;
   /** Where each tackler is about when the carry starts. */
   readonly tacklers: readonly Point[];
+  /** Each tackler's own top speed, if not `TACKLER_PACE`; he is about at it already. */
+  readonly paces?: readonly number[];
   /** The tick he goes down by the record (its whistle less `DOWN_TO_WHISTLE`), if timed. */
   readonly record: number | null;
   /** The way he is driven, if not the way he goes (a sacker drives the passer back). */
@@ -140,7 +142,9 @@ export const finish = (f: FinishInput): Finish => {
   const reach = (p: Point) =>
     Math.max(
       f.start,
-      ...f.tacklers.map((at) => f.start + Math.round((dist(at, p) / TACKLER_PACE) * HZ)),
+      ...f.tacklers.map(
+        (at, i) => f.start + Math.round((dist(at, p) / (f.paces?.[i] ?? TACKLER_PACE)) * HZ),
+      ),
     );
   if (how !== 'tackle') {
     // Nobody stops him: he gets there at his pace, or later as the record has it.

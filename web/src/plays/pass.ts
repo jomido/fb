@@ -72,7 +72,7 @@ const RECEIVER_ACCEL = 6;
  * (players/ball.ts): slower to meet a man who is late, faster to fit the record's time. */
 const SLOWEST = 0.6;
 /** Ticks a short throw may hang, however slow that makes it. */
-const SOFTEST = 60;
+const SOFTEST = 72;
 /** Seconds after the record's throw time that a man may get to where it comes down: its
  * flight, and a step's slack. */
 const QUICK_SPARE = 0.35;
@@ -105,6 +105,8 @@ const SPY_PAST = 4;
 const PICK_SHORT = 4;
 /** How fast a man caught coming back from his break is still going back, yards a second. */
 const COMEBACK = 3;
+/** Ticks after the catch a hitch's target needs to stop, turn and gain ground. */
+const TURN_ROOM = 60;
 /** How fast a pick's man is still going the way he came to it, yards a second. */
 const PICK_DRIFT = 3.5;
 /** Seconds of the facts' bend (facts.BEND) a throw away may use to come down. */
@@ -503,6 +505,10 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   // Out of bounds or in, he slows to fit only a length the record really timed.
   const timed = !down.filled.includes('length');
   const how = ending?.how ?? 'tackle';
+  // A hitch's target comes back to the ball, unless the record has him gain ground after it
+  // sooner than he could stop and turn: then he is caught going on.
+  const gains = (tackle?.at?.x ?? -Infinity) > c[0] + 0.5 && record - arrival < TURN_ROOM;
+  const comesBack = !!route && !!target && sharp(at(target), route, c) && !gains;
   // The men the record has bring him down; out of bounds, the nearest forces him; nobody
   // stops a score.
   // None named: the nearest of them not rushing, if any is.
@@ -562,7 +568,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     carryFrom = arrival + 6;
     // Caught coming back from the break of his route (a hitch), he is still going back.
     const comeback =
-      how === 'tackle' && route && target && sharp(at(target), route, c) && dist(route, c) > 0.1
+      how === 'tackle' && route && comesBack && dist(route, c) > 0.1
         ? scale(sub(c, route), COMEBACK / dist(route, c))
         : undefined;
     // A pick's man is still going the way he came to it.
@@ -574,6 +580,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       start: carryFrom,
       end,
       tacklers: tacklers.map((m) => estimate(m, c)),
+      paces: tacklers.map((m) => speedOf(m).top),
       record: how === 'tackle' || timed ? record : null,
       how,
       // Free of the men about him, at his own top speed; going out, on the way there as planned.
@@ -625,6 +632,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
         start: go + toOut,
         end,
         tacklers: tacklers.map((m) => estimate(m, end)),
+        paces: tacklers.map((m) => speedOf(m).top),
         record: how === 'tackle' || timed ? record : null,
         how,
       });
@@ -821,7 +829,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
                     Math.round(
                       ((holdAt - snap - 4) * dist(at(target), route)) / Math.max(0.1, pathLength),
                     ),
-                  sharp(at(target), route, c)
+                  comesBack
                     ? holdAt - runTicks(dist(route, c), top, RECEIVER_ACCEL)
                     : Number.POSITIVE_INFINITY,
                 ),
