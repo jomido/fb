@@ -30,6 +30,8 @@ export const CARRIER_ACCEL = 6;
 export const DRIVE = 130;
 /** A tackler's pace to the ball when the plan times him, yards per second. */
 export const TACKLER_PACE = 6;
+/** The share of his top speed a carrier nobody stops is planned at. */
+const FREE_SLACK = 0.9;
 /** Ticks from his going down to the whistle. */
 export const DOWN_TO_WHISTLE = 18;
 /** How hard the hit stops a carrier (and a man landing on him or on a loose ball), yards
@@ -131,14 +133,18 @@ export const finish = (f: FinishInput): Finish => {
   // running his way, he has a start on it.
   const ahead = (f.moving?.[0] ?? 0) * along[0] + (f.moving?.[1] ?? 0) * along[1];
   const back = Math.max(0, -ahead);
-  const going = Math.min(pace, Math.max(0, ahead));
-  const turn = Math.round((back / CARRIER_ACCEL + back ** 2 / (2 * CARRIER_ACCEL) / pace) * HZ);
-  const head = going ** 2 / (2 * CARRIER_ACCEL);
-  const natural = (p: Point) =>
-    f.start +
-    turn +
-    runTicks(dist(f.from, p) + head, pace, CARRIER_ACCEL) -
-    Math.round((going / CARRIER_ACCEL) * HZ);
+  const timed = (p: Point, pace: number) => {
+    const going = Math.min(pace, Math.max(0, ahead));
+    const turn = Math.round((back / CARRIER_ACCEL + back ** 2 / (2 * CARRIER_ACCEL) / pace) * HZ);
+    const head = going ** 2 / (2 * CARRIER_ACCEL);
+    return (
+      f.start +
+      turn +
+      runTicks(dist(f.from, p) + head, pace, CARRIER_ACCEL) -
+      Math.round((going / CARRIER_ACCEL) * HZ)
+    );
+  };
+  const natural = (p: Point) => timed(p, pace);
   const reach = (p: Point) =>
     Math.max(
       f.start,
@@ -147,8 +153,10 @@ export const finish = (f: FinishInput): Finish => {
       ),
     );
   if (how !== 'tackle') {
-    // Nobody stops him: he gets there at his pace, or later as the record has it.
-    const cross = Math.max(natural(f.end), f.record ?? 0);
+    // Nobody stops him: he gets there at his pace, or later as the record has it. Untimed, he
+    // is planned a little under his top speed, so a man he slips on the way costs him nothing.
+    const cross =
+      f.record === null ? timed(f.end, pace * FREE_SLACK) : Math.max(natural(f.end), f.record);
     const spare = how === 'out' && f.record === null ? OUT_SPARE : 0;
     return ended(how, f.from, f.end, f.end, cross, cross, spare);
   }

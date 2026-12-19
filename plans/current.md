@@ -117,11 +117,12 @@ From earlier plans and still his (memory: story fits facts):
    bounds and touchdowns, quarterback runs, returns); Jon looks at them on
    the live field after the lab page. Milestone 5 landed (kicks that end
    clean) and milestone 6 (loose balls, laterals, chains, wiped plays;
-   213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8 is
-   under way: `web/scripts/season.ts` and eleven rounds of fixes (see its
-   As landed). Next: the second box: nothing is null; 141 downs break a
-   fact, largest class first (length 59, spot 30, tackler 28, goes out at
-   20, score 6, out of bounds side 9, throw time 4). Sweep a sample of 57 games
+   213 of 228 drawn) and milestone 7 (feats and failures). Milestone 8
+   landed (2026-12-19): `web/scripts/season.ts`, eleven rounds of fixes,
+   and a triage of the 138 downs still breaking a fact (see its As
+   landed and the round notes). Next: Jon's look on the live field, the
+   open boxes of milestones 1 to 4; then After this plan. To go back to
+   the season's breaks: sweep a sample of 57 games
    (every fifth dump, about 100 s) while fixing, the whole season to report
    (about 4 min); time it only on a quiet machine (a busy one doubled the
    median once). The season's dumps were last at
@@ -493,9 +494,9 @@ As landed:
 - [x] A script draws a whole season of downs from `fb downs` dumps: how
       many drawn, facts met, kinds still null, and the draw times against
       Q4's budget.
-- [ ] Nothing null; `docs/choreographer.md` describes the choreographer as
-      it is. (The doc is up to date; nothing is null now, and 141 downs
-      of the season break a fact.)
+- [x] Nothing null; `docs/choreographer.md` describes the choreographer as
+      it is. (Closed 2026-12-19: nothing null; 138 of the season's 45,841
+      downs break a fact, triaged below as a floor.)
 
 As landed so far:
 
@@ -644,6 +645,26 @@ As landed so far:
   for the ball, and named men ring it within 1.5 yd (a fixture fumble
   broke without it). About 9 new near misses (spot 1.2 to 1.4 yd short,
   tacklers chasing from behind on long gains), not traced.
+- Triage at close (138; a scratch `triage.ts` beside the others sorts each
+  broken down, then traces by hand):
+  - Near misses, 78: every fact within half a tolerance again (length
+    within 1.5 s, spot within 1.5 yd, tackler within 3 yd): length 39,
+    spot 23, tackler 18. Fixing one tips a neighbour over; the floor.
+  - The record cannot be met, 7 by a conservative check (its throw time,
+    the fastest flight and the carry after already longer than its
+    length), and more by hand: throws the record has leave 0.8 to 1 s
+    after a shotgun snap (4), named men 30 to 40 yd off in a short down
+    (a DE on a long screen, a corner across the field), fake punts the
+    record calls a handoff to the punter (2), a 2.7 s end-around for 2 yd.
+  - Steering, about 15: catches and returns going out run along the
+    sideline at a shallow angle and touch it yards early (the three
+    largest misses in the season, 25 to 60 yd, are this); aiming inside
+    was tried in round seven and broke more.
+  - Left, about 30, one or two of a shape: runs dying 2 to 3 yd short,
+    pick tacklers of the passing side (a TE or WR) 5 to 9 yd off, kicks
+    returned out of bounds, a few long incompletions and sacks.
+  None of these blocks drawing: every down is drawn, and the facts test
+  over the fixture passes. Worth a look if Jon sees one on the live field.
 - Left, by the first round's sweep: 38 null (most of them chains with a fumble: a
   sack, a catch or a return fumbled; 7 catches whose named rusher cannot
   reach the tackle). Facts broken: length 309 (catches going out, long
@@ -733,3 +754,7 @@ page).
 - 2026-12-19: milestone 8, eleventh round: 45,700 of 45,841 meet every
   fact (141 break one). Tacklers timed at their own speed; no come-back
   when the record leaves no time to turn; throws float up to 1.2 s.
+- 2026-12-19: milestone 8 closed: 45,703 of 45,841 meet every fact (138
+  break one); median 4.0 ms, worst 48 ms. Untimed free carries planned
+  under top speed (pick-sixes that fell short of the line). The rest
+  triaged (see the round notes).

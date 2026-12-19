@@ -86,7 +86,9 @@ All in `web/src/plays/`, pure:
    Any catch with a run after it the way his route goes is made in stride,
    unless he got there early to wait; the run after a catch drifts across
    only as the record's time allows, and a catcher (or a returner nobody
-   stops) runs free at his own top speed. A throw away comes down short of
+   stops) runs free at his own top speed (planned at nine tenths of it
+   where the record did not time the down, so a man he slips costs him
+   nothing). A throw away comes down short of
    the sideline when the whistle leaves too little time to reach it. A kick
    returned out of bounds is caught nearer that sideline when the time after
    its fastest hang is too short to get there; a return's time after the
