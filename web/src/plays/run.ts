@@ -76,7 +76,8 @@ export const castRun = (s: Setting): Setting => {
   const given = s.down.beats.find((b) => b.kind === 'handoff')?.who[0];
   const jet = s.men.find((m) => m.id === given && (m.group === 'WR' || m.group === 'TE'));
   const was = jet ? spots.get(jet.id) : undefined;
-  if (jet && was) {
+  // One lined up as a back stays there.
+  if (jet && was && was.at[0] > -2) {
     const from = lane === 'left' ? 1 : lane === 'right' ? -1 : was.at[1] < 0 ? -1 : 1;
     spots.set(jet.id, { ...was, at: [-1.5, from * 5.5], stance: 'stance2' });
   }
@@ -127,15 +128,19 @@ export const planRun = (s: Setting): Plan | null => {
   const qbAt = at(qb);
   const shotgun = qbAt[0] < -3;
   const toward = sign(holeY || at(carrier)[1] || 1);
+  // A jet sweep's man (a receiver or an end lined up on the line, outside it) is in motion
+  // before the snap, timed to take it at speed as soon as the quarterback can give it; from
+  // the shotgun, crossing in front of him.
+  const outside = (m: Player) =>
+    at(m)[0] > -2 && Math.abs(at(m)[1]) > edge(at(m)[1] < 0 ? -1 : 1) + 0.5;
+  const jet = !keeper && (carrier.group === 'WR' || carrier.group === 'TE') && outside(carrier);
   const mesh: Point = keeper
     ? add(at(keeper), [0.4, 0])
-    : shotgun
-      ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
-      : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
-  // A jet sweep's man (a receiver or an end lined up outside the line) is in motion before
-  // the snap, timed to take it at speed as soon as the quarterback can give it.
-  const outside = (m: Player) => Math.abs(at(m)[1]) > edge(at(m)[1] < 0 ? -1 : 1) + 0.5;
-  const jet = !keeper && (carrier.group === 'WR' || carrier.group === 'TE') && outside(carrier);
+    : jet && shotgun
+      ? [qbAt[0] + 1.2, qbAt[1]]
+      : shotgun
+        ? [qbAt[0] + 0.3, qbAt[1] + 0.8 * sign(at(carrier)[1] - qbAt[1] || toward)]
+        : [-4.2, Math.max(-1.2, Math.min(1.2, holeY * 0.3))];
   const handTick = keeper
     ? snap + TAKE_SNAP
     : jet
@@ -181,7 +186,7 @@ export const planRun = (s: Setting): Plan | null => {
   const first = Math.max(along(end, 0), reach(end));
   const spare = Math.max(0, record - first);
   const patience =
-    stuffed || keeper || (how !== 'tackle' && down.filled.includes('length'))
+    stuffed || keeper || jet || (how !== 'tackle' && down.filled.includes('length'))
       ? 0
       : Math.min(spare, PATIENCE);
   const drive = how === 'tackle' ? Math.min(spare - patience, DRIVE) : 0;

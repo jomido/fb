@@ -85,6 +85,8 @@ const CATCH_DRIFT = 3;
 const STRAIGHT_OUT = 6;
 /** Yards past the catch a man who makes the tackle after it sits in his zone. */
 const CHASE_PAST = 1.5;
+/** Ticks short of his getting there that an incomplete throw may come down. */
+const OVERTHROWN = 40;
 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -108,7 +110,10 @@ export const castDropback = (s: Setting): Setting => {
       ends?.how === 'out' && Math.abs((ends.beat.at?.x ?? 0) - (thrown.at?.x ?? 0)) < 12;
     const lane = beat('catch') ? (ends?.beat.at?.lane ?? thrown.at?.lane) : thrown.at?.lane;
     const to: Point = outSoon
-      ? [thrown.at?.x ?? 8, endAt('out', 0, lane, hash, 0)[1] * 0.8]
+      ? [
+          thrown.at?.x ?? 8,
+          clamp(endAt('out', 0, lane, hash, 0)[1] * 0.8, laneRange(thrown.at?.lane, hash)),
+        ]
       : toward(thrown.at?.x, thrown.at?.lane);
     move(thrown.who, to);
     // Thrown too soon for him to get there from his place (a screen, a quick throw): he
@@ -300,7 +305,11 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       ? flightTicks('loose', c, add(c, [1.5, 0]), 1)
       : 16 + runTicks(Math.abs(endX - air) + 1.5, RUN_PACE, 6);
   // On a pick the target may be late: it is the picker who must be there.
-  const ready = Math.max(target && !picked ? natural : 0, ...theirs);
+  // Thrown away from him, it may come down a step or two ahead of him.
+  const ready = Math.max(
+    target && !picked ? natural - (incomplete ? OVERTHROWN : 0) : 0,
+    ...theirs,
+  );
   let arrival = Math.max(release + usual, ready);
   if (arrival > record - following)
     arrival = Math.max(record - following, release + fastest, ready);
@@ -385,7 +394,11 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     carrier = catcher;
     const foes = catcher.team === 'offense' ? defense : offense;
     const lane = caught ? tackle.at.lane : null;
-    const end = endAt(how, tackle.at.x, lane, hash, c[1] + rng.range(-4, 4) * (caught ? 0.6 : 1));
+    // Caught on or over the goal line, it scores where it is caught.
+    const inZone = how === 'score' && caught && c[0] >= tackle.at.x - 0.5;
+    const end: Point = inZone
+      ? [c[0] + 0.6, c[1]]
+      : endAt(how, tackle.at.x, lane, hash, c[1] + rng.range(-4, 4) * (caught ? 0.6 : 1));
     const them = ofSide(tackle.who, catcher.team === 'offense' ? 'defense' : 'offense');
     tacklers = stoppers(
       them,

@@ -67,7 +67,11 @@ All in `web/src/plays/`, pure:
    ball; or he runs out of bounds there, the nearest man forcing him; or he
    runs into the end zone, and his side comes to celebrate with him, the
    referee signalling. A run may be the quarterback's own (or a direct
-   snap's man's), or a jet sweep by a receiver or an end handed it.
+   snap's man's), or a jet sweep by a receiver or an end handed it from
+   the line (in motion, crossing in front of a shotgun quarterback; one
+   lined up as a back runs as a back). A catch made on or over the goal
+   line scores where it is made; an incomplete throw may come down a step
+   or two ahead of its man.
    `kicks.ts` makes kicks in their own lineups: a field goal or a try (the
    long snap, the hold, the kick through the posts, wide, off the iron or
    short; a timed one's whistle as it passes the posts); a punt or a
