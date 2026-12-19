@@ -41,7 +41,8 @@ describe('playback', () => {
 
 describe("the page's URL", () => {
   it('round-trips, leaving defaults out', () => {
-    const q = '?page=downs&game=abc&seq=12&tick=80&seed=7&zoom=8&dir=left&speed=0.25';
+    const q =
+      '?page=downs&game=abc&seq=12&tick=80&seed=7&zoom=8&dir=left&speed=0.25&f.down=3&f.outcome=sack&q=deep+left';
     const p = parseParams(new URLSearchParams(q));
     expect(p).toEqual({
       game: 'abc',
@@ -51,6 +52,7 @@ describe("the page's URL", () => {
       zoom: 8,
       dir: 'left',
       speed: 0.25,
+      search: { picks: { down: '3', outcome: 'sack' }, text: 'deep left' },
     });
     expect(formatParams(p)).toBe(q);
     expect(formatParams(parseParams(new URLSearchParams('?page=downs&zoom=3&seq=x')))).toBe(

@@ -6,6 +6,7 @@
 
 import { HZ } from '../plays/strip';
 import { ZOOMS, type Zoom } from '../plays/view';
+import { type Search, searchOf, searchParams } from './search';
 
 /** Slow motion and full speed, slowest first. */
 export const SPEEDS = [0.1, 0.25, 0.5, 1] as const;
@@ -69,6 +70,8 @@ export type DownsParams = {
   readonly zoom: Zoom;
   readonly dir: Direction;
   readonly speed: Speed;
+  /** The search the previous and next down walk through (lab/search.ts). */
+  readonly search: Search;
 };
 
 export const DEFAULT_ZOOM: Zoom = 16;
@@ -91,6 +94,7 @@ export const parseParams = (q: URLSearchParams): DownsParams => {
     zoom: (ZOOMS as readonly number[]).includes(zoom) ? (zoom as Zoom) : DEFAULT_ZOOM,
     dir: dir === 'right' || dir === 'left' ? dir : 'game',
     speed: (SPEEDS as readonly number[]).includes(speed) ? (speed as Speed) : 1,
+    search: searchOf(q),
   };
 };
 
@@ -104,5 +108,6 @@ export const formatParams = (p: DownsParams): string => {
   if (p.zoom !== DEFAULT_ZOOM) q.set('zoom', String(p.zoom));
   if (p.dir !== 'game') q.set('dir', p.dir);
   if (p.speed !== 1) q.set('speed', String(p.speed));
+  for (const [k, v] of searchParams(p.search)) q.set(k, v);
   return `?${q}`;
 };

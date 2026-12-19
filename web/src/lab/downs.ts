@@ -1,11 +1,12 @@
 /**
  * THE DOWNS PAGE (`?page=downs`): any down of the library (`fb library`, served by the dev
- * server) looked at closely. Pick a game and a down; it plays as the live field draws it,
+ * server) looked at closely. Find downs by what they are (the panel, lab/finder.ts and
+ * lab/search.ts), or pick a game and a down; it plays as the live field draws it,
  * through the choreographer (plays/choreograph.ts) and the same down view
  * (plays/view.ts) and glow, with the game situation at its snap above it and the play's
  * text and score at its whistle. Pause, replay, scrub, step a tick, slow motion; the
- * previous and next down; levels and direction; the URL holds the game, the down, the
- * paused tick and the seed, so a link shows one frame (lab/playback.ts).
+ * previous and next down (of the search's finds while searching, else of the game); levels and direction; the URL holds the game, the down, the
+ * paused tick, the seed and the search, so a link shows one frame (lab/playback.ts).
  *
  * Keys: space play or pause; left and right a tick (shift: ten); up and down the previous
  * and next down; R replay; minus and plus a level.
@@ -23,6 +24,7 @@ import { type DownView, type Halo, ZOOMS, type Zoom, createDownView } from '../p
 import { TEAM_COLOURS } from '../teams/colours';
 import { createGlow, createScreen } from './compose';
 import { ART, css, el, typing } from './dom';
+import { createFinder } from './finder';
 import {
   type Direction,
   type DownsParams,
@@ -37,7 +39,9 @@ import {
   stepTicks,
   toggle,
 } from './playback';
+import { searching, stepFound } from './search';
 import {
+  type DownEntry,
   type DownOut,
   type GameRecord,
   type LibraryIndex,
@@ -52,6 +56,8 @@ import {
 } from './situation';
 
 const [W, H] = [GAME_WIDTH, GAME_HEIGHT];
+/** The search panel's width, CSS px, and the gap after it. */
+const PANEL = 400;
 
 /** The largest whole device scale at which the frame fits the window under the bars. */
 const fitScale = (): number =>
@@ -59,7 +65,7 @@ const fitScale = (): number =>
     1,
     Math.floor(
       Math.min(
-        ((innerWidth - 40) * devicePixelRatio) / W,
+        ((innerWidth - 40 - PANEL) * devicePixelRatio) / W,
         ((innerHeight - 230) * devicePixelRatio) / H,
       ),
     ),
@@ -175,7 +181,19 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     { color: css(ramp('ash', 2)), margin: '6px 0' },
     'space play/pause · ←/→ a tick (shift: 10) · ↑/↓ previous/next down · R replay · −/+ level · G grayscale',
   );
-  root.append(pickers, board, stage, controls, text, keys);
+  const panel = el('div', {
+    width: `${PANEL - 24}px`,
+    flex: 'none',
+    display: 'flex',
+    flexDirection: 'column',
+    maxHeight: 'calc(100vh - 80px)',
+    overflowY: 'auto',
+  });
+  const main = el('div', { minWidth: '0' });
+  main.append(pickers, board, stage, controls, text, keys);
+  const columns = el('div', { display: 'flex', gap: '24px', alignItems: 'flex-start' });
+  columns.append(panel, main);
+  root.append(columns);
 
   let record: GameRecord | null = null;
   let downs: DownOut[] = [];
@@ -258,6 +276,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     out = d;
     situation = situationAt(record, d.seq);
     downPicker.value = String(d.seq);
+    finder.showing(record.game.ref, d.seq);
     const down = d.down!;
     const seed = params.seed ?? seedOf(record.game.ref, down);
     strip = choreograph(down, seed);
@@ -313,6 +332,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     }
     status.textContent = '';
     record = r;
+    gamePicker.value = ref;
     downs = drawable(r);
     downPicker.replaceChildren(
       ...downs.map((d) => {
@@ -325,8 +345,23 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     if (d) showDown(d, d.seq === seq ? tick : null);
   };
 
+  /** Show a down of the library: its game first, if another. */
+  const showEntry = (e: DownEntry): void => {
+    if (record?.game.ref !== e.game) void showGame(e.game, e.seq, null);
+    else {
+      const d = downs.find((x) => x.seq === e.seq);
+      if (d) showDown(d, null);
+    }
+  };
+  const gameRank = new Map(index.games.map((g, i) => [g.ref, i]));
+  /** The previous or next down: of the search's finds while searching, else of the game. */
   const step = (n: number): void => {
-    if (!out) return;
+    if (!out || !record) return;
+    if (searching(params.search)) {
+      const e = stepFound(finder.hits(), (g) => gameRank.get(g) ?? -1, record.game.ref, out.seq, n);
+      if (e && (e.game !== record.game.ref || e.seq !== out.seq)) showEntry(e);
+      return;
+    }
     const d = stepDown(downs, out.seq, n);
     if (d && d.seq !== out.seq) showDown(d, null);
   };
@@ -361,11 +396,23 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
 
   const games = index.games.map((g) => ({ value: g.ref, label: `${g.season} ${gameLabel(g)}` }));
   const first = index.games.find((g) => g.ref === params.game)?.ref ?? index.games[0]!.ref;
+  const gamePicker = select(games, first, (ref) => void showGame(ref, null, null));
+  const finder = createFinder(
+    index.downs,
+    index.games,
+    params.search,
+    (search) => {
+      params = { ...params, search };
+      remember();
+    },
+    showEntry,
+  );
+  panel.append(finder.element);
   pickers.append(
-    select(games, first, (ref) => void showGame(ref, null, null)),
+    gamePicker,
     downPicker,
-    button('◀ prev', 'the previous down (↑)', () => step(-1)),
-    button('next ▶', 'the next down (↓)', () => step(1)),
+    button('◀ prev', 'the previous down (↑): of the search while searching', () => step(-1)),
+    button('next ▶', 'the next down (↓): of the search while searching', () => step(1)),
   );
 
   const zoomPicker = select(

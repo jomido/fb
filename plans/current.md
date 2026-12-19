@@ -97,8 +97,10 @@ of this, drawn from completions a dev server endpoint made. This one draws
    (playback and the URL, pure) and `lab/situation.ts` (the library's
    types, the situation at a snap, labels, pure). Keys as Q2 recommends,
    listed on the page. Jon has not yet looked at it.
-6. Next: Jon's look at the page, then milestone 3 (search over
-   `index.json`: it loads in about 50 ms in dev).
+6. Search (milestone 3): `lab/search.ts` (facets, the search, counts,
+   stepping through finds, pure) and `lab/finder.ts` (the panel). A
+   facet is a function of a `DownEntry`; add one there.
+7. Next: Jon's look at the page (it has had none), then milestone 4.
 
 ## Milestones
 
@@ -122,7 +124,7 @@ applies to it: palette colours, `createLabel` text).
 
 ### 3. Search
 
-- [ ] Filters over the library's index (look, play, outcome,
+- [x] Filters over the library's index (look, play, outcome,
       situation), the matching downs listed; previous and next walk the
       results.
 
@@ -172,3 +174,11 @@ applies to it: palette colours, `createLabel` text).
   seed, level, direction and speed. Checked in headless Chrome: a
   kickoff and a pass played, paused, stepped, zoomed, and a frame link
   opened. Keys are the recommended ones (Q2), not yet confirmed.
+- 2026-12-19: milestone 3. A search panel on the Downs page: 34 facets
+  in four groups (situation, look, play, outcome), each value with its
+  count under the other picks, and words in the play's text; the finds
+  listed (the first 400), a click shows one, previous and next walk
+  them across games. The search is in the URL (`f.KEY=value`, `q=`). A
+  pick reruns the search over the season's 45,841 downs in about 10 ms.
+  Checked in headless Chrome: third-down sacks (601), pistol play-action
+  touchdowns (5), stepped into from another game.
