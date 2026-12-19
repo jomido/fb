@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite-plus';
+import { libraryPlugin } from './scripts/library';
 
 const GENERATED = ['src/net/schema.ts', 'src/gfx/fonts/m*.ts', 'src/plays/downs.json'];
 
 export default defineConfig({
+  // The lab's library (scripts/library.ts), in dev only.
+  plugins: [libraryPlugin()],
   server: {
     // The FastAPI server (server/, `vp run dev` from the root starts both).
     // FB_API_PORT points elsewhere, so a second stack can run beside yours.

@@ -1,134 +1,159 @@
-# Plan: the rules (judging what the choreographer draws)
+# Plan: the lab's Downs page
 
-Written 2026-12-18, at build VERSION 77, to follow the choreographer's plan
-(`plans/retired/the-choreographer.md`, retired 2026-12-19, when this became
-`current.md`); `plans/third.md` (the lab's Downs page) follows it. It was
-written before the choreographer existed: read it against what that turned
-out to be (`docs/choreographer.md`) and bring it to Jon before milestone 1.
-Decisions here are Jon's; change them only with him.
+Written 2026-12-18 as `third.md`; made current 2026-12-19, ahead of the
+rules' plan (now `plans/second.md`), when Jon decided he judges downs in
+the lab, not on live games: a live game has no pause, replay or scrubber.
+The rules come out of looking here. Decisions here are Jon's; change them
+only with him.
 
 ## Goal
 
-A short list of rules that catch a strip that does not look like
-football, found by watching what the choreographer draws, so that a
-change to the choreographer cannot quietly make downs worse. Each rule
-says what is wrong in plain words, has a down that breaks it, and is
-measured over a season. `docs/rules.md` becomes the list.
+A dev-only lab page (`?page=downs`, `web/src/lab/downs.ts`) to find any
+down and look at it closely: search a season's downs by what they are
+(formation, outcome and every other feature the record has), pick one,
+play it with a scrubber, pause, replay, step back and forth through the
+game's downs, with the game situation that shapes the call on screen and
+the `Down` it came from beside it. It draws through the same choreographer
+and `plays/view.ts` as the live field, so what it shows is what a game
+shows.
 
-The facts are not rules: whether a strip meets its `Down` is the
-choreographer's own hard test. These rules are about how it looks.
+The old Downs page (deleted 2026-12-18; last at commit 186780c) had some
+of this, drawn from completions a dev server endpoint made. This one draws
+`Down`s, which the client can make strips from by itself.
 
-## What we learned last time
+## Decided (Jon, 2026-12-19)
 
-The old rules (R1 to R17, deleted 2026-12-18; last at commit 186780c in
-`web/src/plays/rules.ts`, and listed in
-`plans/retired/strips-that-make-sense.md`) were written ahead of the
-faults, as thresholds guessed first and tuned later, then enforced as caps
-per down that no change could rise past. A change that was better on the
-whole could not land until every down was patched, and work slowed to a
-crawl. So:
+- **Where downs come from: a library, apart from the game.** An `fb`
+  command builds chosen seasons into a library database of its own (not
+  `server/fb.db`, so the live game picker is unchanged) and writes each
+  game's downs, with their situations, as files outside the repo. The lab
+  reads them through the Vite dev server only: the API serves nothing new
+  and the production build has none of it.
+- **First season: the whole of 2023** (284 games, about 46,000 downs: the
+  richest record, the one the choreographer was tuned on). Other eras can
+  be added later.
+- **This plan comes first**; the rules' plan follows, and Jon's watching
+  (its milestone 1) is done here.
 
-- **A rule comes from a fault Jon saw**, not from a list made ahead. The
-  old rules are a source of ideas, not a starting set.
-- **Rules report; they do not gate by count.** The sweep's totals by rule
-  are the measure, before and after each change, in the log. A rule
-  becomes a hard test only when it is at zero over the sweep and Jon says
-  so; from then on it stays at zero.
-- **Few, and in plain words.** Each rule is one fault anyone watching
-  would name. A threshold is tuned on the down that showed it.
+## What it shows
 
-## Decisions to confirm (for Jon, before milestone 1)
+- **Search:** filters over every down in the library, and the downs that
+  match, listed with their game, quarter, clock and play text.
+  - The look (`Down.look`): formation (under center, shotgun, pistol),
+    offense and defense personnel, backfield, linemen, box, rushers,
+    blitzers, coverage and man or zone, motion, no huddle.
+  - The play: run or pass, dropback, gap, concept, route, play action
+    where charted, pressure, hits on the passer, out of pocket,
+    contested, drop, throwaway, two-point.
+  - The outcome, from the beats: gain or loss, first down, sack,
+    interception, fumble, touchdown, safety, out of bounds, penalty,
+    kicks and their results.
+  - The situation: down, distance, quarter, clock, score margin, where
+    on the field.
+- **The situation on screen:** score, quarter and clock, timeouts left
+  each side, down and distance, the spot, who has the ball, the play's
+  text (after the whistle, as in a game).
+- **Play it:** play, pause, replay, step a tick, scrub, slow motion;
+  previous and next down (through the search's results or through the
+  game, in order). `tick=N` and `seed=N` and the down in the URL, so a
+  link shows exactly one frame.
+- **Levels:** 5, 8 and 16 px per yard, and the down turned to go left.
+- **The `Down`:** its facts beside the field, each true fill marked as
+  filled (`filled`); its beats on a timeline under the scrubber.
+- **Rules,** once the rules' plan has them: each broken rule listed with
+  a link to its tick, its men marked on the field (`view.ts` marks).
+- **Seeds:** the same down at two seeds side by side.
 
-- **Q1. Gating.** As above: rules report, and only one Jon promotes (at
-  zero) fails a test. Or: some other line he wants.
-- **Q2. How faults are found.** Recommended: Jon watches games on the live
-  field (or, once `third.md` lands, in the lab) and names what looks
-  wrong; the session finds the down (`fb downs`, the contact sheet) and
-  writes it up as a candidate rule for his yes or no.
-- **Q3. The sweep's sample.** Recommended: a seeded set of games across
-  eras (one before 2006, one 2006-15, one 2016-21, one 2022+), every down,
-  dumped with `fb downs` outside the repo.
+## Open questions (for Jon)
+
+- **Q1. Anything the old page had that should not come back**, or
+  anything new (a frame=960 trial, the glow on the carrier's halo:
+  `lab/compose.ts` still holds `createCamera`, `createScreen`,
+  `createGlow`).
+- **Q2. Keys.** Recommended: space play and pause, left and right a
+  tick, up and down the previous and next down, R replay; listed on the
+  page.
 
 ## Start here
 
-1. Read this file, `docs/choreographer.md` and `docs/rules.md`.
-2. What the choreographer's plan left (its Start here has the detail):
-   `node web/scripts/season.ts` (a season of `fb downs` dumps: drawn,
-   facts met, draw times), `node web/scripts/sheet.ts` (a down's contact
-   sheet), `fb downs REF -o FILE`. Every down of 2023 is drawn; 140 of
-   45,841 break a fact (triaged there as a floor). The dumps and scratch
-   scripts were last under `/private/tmp/claude-501/s/801356928358/` and
-   `/private/tmp/claude-501/s/075758274956/` (`scratchpad/`); that plan
-   says how to make the dumps again.
-3. **Jon has not looked at anything the choreographer draws** (decided
-   2026-12-19): he will not look until live games draw for real. So the
-   first job is that a live game draws every down: build the games
-   (`fb build --all`, VERSION 78), run one, and check with him what
-   stands between him and watching it. His looks carried over from the
-   choreographer's plan are in milestone 1.
-4. Q1 to Q3 below are still his to confirm.
-5. Next: milestone 1.
-
-## The shape
-
-- `web/src/plays/rules.ts`: each rule a pure function over the `Down` and
-  its strip, returning who broke it and from which tick to which; each
-  with a test on a small strip that breaks it and one that keeps it.
-- The breadth script from the choreographer's plan prints each rule's
-  count by kind of play, and the worst few downs (by seq, with a command
-  to draw each one's contact sheet).
-- `docs/rules.md`: the rules in plain words, each with the fault Jon saw.
+1. Read this file, `web/CLAUDE.md`'s lab section, `lab/main.ts`,
+   `lab/compose.ts`, `docs/choreographer.md` and `server/src/fb/nfl/CLAUDE.md`.
+2. The library (milestone 1): `fb library 2023` built it in
+   `~/.local/share/fb/library` (`FB_LIBRARY`): `library.db`,
+   `index.json` (wire `LibraryIndex`: the games, and every down the
+   record tells as a `DownEntry`, its men left out; 45 MB) and
+   `games/REF.json` (wire `GameRecord`: game, roster, plays, downs, as
+   `fb downs` writes too; about 0.5 MB each). `vp dev` serves both at
+   `/library/` (`web/scripts/library.ts`). Their TS types are in
+   `net/schema.ts`. Run `fb library` again after a VERSION bump.
+3. For the situation at a snap, feed the game's plays before the down's
+   seq to `live/state.ts` (a play's score and timeouts are as they stand
+   after it; its clock, down and distance as at its snap), so the lab
+   shows what a game shows. `DownEntry.margin` is the offense's lead at
+   the snap, for search.
+4. `season.ts` reads the library's records as they are (`fb downs` and
+   the library write the same shape).
+5. Next: milestone 2.
 
 ## Milestones
 
-Each lands green (`vp run verify`), with `docs/rules.md` up to date and
-the sweep's counts in the log.
+Each lands green (`vp run verify`), with `web/CLAUDE.md` and the README
+up to date, and Jon's look at the page itself (`docs/art/pixel-art.md`
+applies to it: palette colours, `createLabel` text).
 
-### 1. Watch
+### 1. The library
 
-- [ ] A live game draws every down for real, so Jon can watch.
-- [ ] Jon watches; each fault he names is written down with its down, as
-      a candidate rule in plain words. Nothing is coded yet. Carried over
-      from the choreographer's plan, his first looks at: lineups across
-      eras and personnel (a jumbo set, a dime defense); runs and their
-      schemes (zone, power, draw, sneak); dropbacks (play fakes, rolls,
-      drops, contested balls, hits on the passer, screens; short throws
-      that float up to 1.2 s); the ends of downs (out of bounds,
-      touchdowns, the safety signal, also in the lab's players page);
-      kicks; loose balls; feats and failures.
-- [ ] Jon picks which candidates become rules, and their order.
+- [x] An `fb` command builds a season into the library database and
+      writes each game's downs with their situations, and an index of
+      every down's searchable features, outside the repo; the Vite dev
+      server serves them to the lab (dev only). 2023 built.
 
-### 2. Measure
+### 2. Play a down
 
-- [ ] `rules.ts` with the chosen rules, each tested both ways; the sweep
-      prints their counts; the baseline in the log.
+- [ ] The page and its nav entry; a game's downs in order with the
+      situation on screen; play, pause, replay, step, scrub, slow
+      motion; previous and next down; levels and direction; `tick`,
+      `seed` and the down in the URL.
 
-### 3. Fix, worst first
+### 3. Search
 
-- [ ] In Jon's order, one rule at a time: change the choreographer, run
-      the sweep before and after, Jon looks at the downs it moved. A
-      change better on the whole lands even if some count rises; that
-      rise is named in the log with why.
-- [ ] A rule Jon promotes at zero becomes a hard test.
+- [ ] Filters over the library's index (look, play, outcome,
+      situation), the matching downs listed; previous and next walk the
+      results.
 
-### 4. Again
+### 4. The record beside it
 
-- [ ] Watch again after the fixes; new faults go round from milestone 1.
-      The plan ends when Jon says the strips look like football.
+- [ ] The `Down`'s facts, fills marked; the beats on the timeline.
+
+### 5. Rules on the page
+
+- [ ] Broken rules listed with links to their ticks, their men marked
+      (when `second.md` has rules); two seeds side by side.
 
 ## Working notes
 
 - Git needs the passphrase in Jon's global CLAUDE.md. Suggest commit
   messages as one lead line and short bullets.
-- Never use ports 8000 or 5173; a second stack goes on others with
-  `FB_API_PORT` and a scratch database.
-- No real names; sweep samples never go into the repo.
+- Never use ports 8000 or 5173; `vp dev` for the lab goes on another port
+  (`FB_API_PORT` for a second API).
+- No real names; the library and its files never go into the repo.
 - Code, comments and tests never mention this plan or its milestones.
 
 ## Progress log
 
-- 2026-12-18: plan written, behind `current.md` (the choreographer). No
-  code changed.
-- 2026-12-19: became `current.md` as the choreographer's plan retired.
-  Jon's looks carried into milestone 1; he will not look until live games
-  draw for real. No code changed.
+- 2026-12-18: plan written as `third.md`, behind the rules' plan. No code
+  changed.
+- 2026-12-19: a live game checked to draw every down (see `second.md`'s
+  log); Jon then decided he judges downs in the lab, with search, a
+  scrubber and the game situation, not on live games. This plan became
+  `current.md`, the rules' plan `second.md`. No code changed.
+- 2026-12-19: milestone 1. `fb library SEASON...` (cli.py, pure part in
+  `nfl/library.py`) builds seasons into a database of its own in
+  `FB_LIBRARY` and writes `index.json` and `games/REF.json`; the shapes
+  (`GameRecord`, `LibraryIndex`, `DownEntry`) are in OpenAPI;
+  `fb downs` now writes a `GameRecord` (plays and roster as well);
+  `web/scripts/library.ts` serves the files from `vp dev` only. 2023
+  built: 284 of 285 games (2023_13_ARI_PIT refused: quarter 2 does not
+  end at 0:00, as before), 45,841 downs. A sweep of every fifth game
+  from the library: all 9,083 downs drawn, 33 break a fact (the known
+  floor).

@@ -325,6 +325,33 @@ export interface components {
             yardline: number | null;
         };
         /**
+         * DownEntry
+         * @description One down the record can tell, as the lab's library indexes it to search:
+         *     its game and play, the situation at the snap, and the `Down` without its
+         *     men (`players` empty; the game's record has them).
+         */
+        DownEntry: {
+            /** Clock */
+            clock: number | null;
+            down: components["schemas"]["Down"];
+            /** Game */
+            game: string;
+            /** Kind */
+            kind: string;
+            /** Margin */
+            margin: number | null;
+            /** Offense */
+            offense: ("home" | "away") | null;
+            /** Qtr */
+            qtr: number | null;
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+            /** Yards */
+            yards: number | null;
+        };
+        /**
          * DownOut
          * @description A down as it is snapped, for the field to draw: sent `lead` session
          *     seconds before the snap (or, on a join mid-down, negative: since it). Its
@@ -417,6 +444,21 @@ export interface components {
             /** Week */
             week: number;
         };
+        /**
+         * GameRecord
+         * @description A whole game as a client sees it by the end: every play, and every down
+         *     as it is snapped. Written by `fb downs` and `fb library` (library.py) for
+         *     the choreographer's sweeps and the lab, never served by the API.
+         */
+        GameRecord: {
+            /** Downs */
+            downs: components["schemas"]["DownOut"][];
+            game: components["schemas"]["GameOut"];
+            /** Plays */
+            plays: components["schemas"]["PlayOut"][];
+            /** Roster */
+            roster: components["schemas"]["PlayerOut"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -459,6 +501,16 @@ export interface components {
              * @enum {string}
              */
             type: "leave";
+        };
+        /**
+         * LibraryIndex
+         * @description The lab's library at a glance: its games, and every down they hold to search.
+         */
+        LibraryIndex: {
+            /** Downs */
+            downs: components["schemas"]["DownEntry"][];
+            /** Games */
+            games: components["schemas"]["GameOut"][];
         };
         /**
          * Look

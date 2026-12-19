@@ -82,6 +82,41 @@ class DownOut(BaseModel):
     live: float  # seconds the ball was live, by the record
 
 
+class GameRecord(BaseModel):
+    """A whole game as a client sees it by the end: every play, and every down
+    as it is snapped. Written by `fb downs` and `fb library` (library.py) for
+    the choreographer's sweeps and the lab, never served by the API."""
+
+    game: GameOut
+    roster: list[PlayerOut]
+    plays: list[PlayOut]
+    downs: list[DownOut]
+
+
+class DownEntry(BaseModel):
+    """One down the record can tell, as the lab's library indexes it to search:
+    its game and play, the situation at the snap, and the `Down` without its
+    men (`players` empty; the game's record has them)."""
+
+    game: str  # the game's ref
+    seq: int
+    qtr: int | None
+    clock: int | None  # seconds left in the quarter, at the snap
+    offense: Side | None  # as DownOut.offense
+    margin: int | None  # the offense's score less the defense's, at the snap
+    kind: str  # PlayOut.kind
+    text: str
+    yards: int | None
+    down: Down
+
+
+class LibraryIndex(BaseModel):
+    """The lab's library at a glance: its games, and every down they hold to search."""
+
+    games: list[GameOut]
+    downs: list[DownEntry]
+
+
 class SessionIn(BaseModel):
     game: str  # a GameOut.ref
     speed: float = 1.0

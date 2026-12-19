@@ -34,6 +34,7 @@ from fb.models import Health, SaveIn, SaveOut
 from fb.nfl import durable
 from fb.nfl import sessions as live_sessions
 from fb.nfl.api import nfl_router
+from fb.nfl.wire import GameRecord, LibraryIndex
 from fb.saves import to_out, valid_slot
 
 Clock = Callable[[], datetime]
@@ -131,14 +132,20 @@ def create_app(
 
 
 def openapi_with_messages(app: FastAPI) -> dict[str, Any]:
-    """FastAPI's document plus the WebSocket message unions as named schemas."""
+    """FastAPI's document plus the WebSocket message unions, and the lab library's files
+    (nfl/library.py), as named schemas."""
     if app.openapi_schema:
         return app.openapi_schema
     doc = get_openapi(title=app.title, version=app.version, routes=app.routes)
     schemas = doc.setdefault("components", {}).setdefault("schemas", {})
     ref = "#/components/schemas/{model}"
-    for name, union in (("ServerMessage", ServerMessage), ("ClientMessage", ClientMessage)):
-        schema = TypeAdapter(union).json_schema(ref_template=ref)
+    for name, shape in (
+        ("ServerMessage", ServerMessage),
+        ("ClientMessage", ClientMessage),
+        ("GameRecord", GameRecord),
+        ("LibraryIndex", LibraryIndex),
+    ):
+        schema = TypeAdapter(shape).json_schema(ref_template=ref)
         schemas.update(schema.pop("$defs", {}))
         schemas[name] = schema
     app.openapi_schema = doc

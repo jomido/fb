@@ -151,8 +151,51 @@ def test_downs_writes_a_games_downs_as_sent_and_never_into_the_repo(
     seqs = [d["seq"] for d in doc["downs"]]
     assert seqs == sorted(seqs) and len(seqs) > 20
     assert any(d["down"] and len(d["down"]["players"]) >= 22 for d in doc["downs"])
+    assert {p["seq"] for p in doc["plays"]} >= set(seqs) and doc["roster"]
     assert GAME not in out.read_text()  # the real game id never leaves
 
     inside = runner.invoke(app, ["downs", ref, "-o", str(SERVER_DIR / "downs.json")])
     assert inside.exit_code != 0 and not (SERVER_DIR / "downs.json").exists()
     assert runner.invoke(app, ["downs", "nope", "-o", str(out)]).exit_code != 0
+
+
+def test_library_builds_what_it_holds_and_writes_records_and_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+
+    from fb import cli
+    from fb.config import SERVER_DIR
+    from fb.db import make_engine
+    from fb.nfl import ingest
+    from tests.nfl.fixtures import GAME, pbp_rows, roster_rows, schedule_row
+
+    root = tmp_path / "library"
+    monkeypatch.setenv("FB_LIBRARY", str(root))
+    monkeypatch.setattr(cli, "TEAMS_FILE", tmp_path / "teams.json")  # none: names as generated
+    assert runner.invoke(app, ["library"]).exit_code == 0  # empty, made and migrated
+    engine = make_engine(f"sqlite:///{root / 'library.db'}")
+    with Session(engine) as s:
+        ingest.refresh_catalog(s, [schedule_row()])
+        ingest.capture_game(s, GAME, pbp_rows(), roster_rows(), datetime(2026, 1, 1, tzinfo=UTC))
+    engine.dispose()
+    (root / "games" / "gone.json").write_text("{}")
+
+    result = runner.invoke(app, ["library"])  # builds the captured game, offline
+    assert result.exit_code == 0, result.output
+    index = json.loads((root / "index.json").read_text())
+    [game] = index["games"]
+    assert index["downs"] and {d["game"] for d in index["downs"]} == {game["ref"]}
+    assert all(d["down"]["players"] == [] for d in index["downs"])
+    record = json.loads((root / "games" / f"{game['ref']}.json").read_text())
+    assert record["game"] == game and record["plays"] and record["downs"]
+    assert not (root / "games" / "gone.json").exists()
+    assert GAME not in (root / "index.json").read_text() + json.dumps(record)
+    assert "1 games" in result.output
+
+    monkeypatch.setenv("FB_LIBRARY", str(SERVER_DIR / "library"))
+    assert runner.invoke(app, ["library"]).exit_code != 0
+    assert not (SERVER_DIR / "library").exists()

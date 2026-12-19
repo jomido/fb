@@ -16,15 +16,16 @@ import typer
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from fb.config import SERVER_DIR, Settings
 from fb.db import make_engine
-from fb.nfl import build, capture, criteria, ingest, reads, sessions, teams, tendencies, transform
+from fb.nfl import build, capture, criteria, ingest, library, reads, teams, tendencies, transform
 from fb.nfl.audit import Downs
 from fb.nfl.down import PartialDown
 from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource, RosterEntry
+from fb.nfl.wire import GameRecord, LibraryIndex
 
 app = typer.Typer(
     help="fb: NFL games replayed under fictional names.",
@@ -483,8 +484,8 @@ def dump_downs(
     ref: str,
     out: Annotated[Path, typer.Option("--out", "-o", help="a JSON file outside the repo")],
 ) -> None:
-    """Write a built game's downs as the client gets them (refs only), for the
-    choreographer's sweeps and for finding a down: never into the repo."""
+    """Write a built game as the client gets it (its plays and every down, refs only), for
+    the choreographer's sweeps and for finding a down: never into the repo."""
     target = out.expanduser().resolve()
     if target.is_relative_to(SERVER_DIR.parent):
         raise typer.BadParameter("write it outside the repo", param_hint="--out")
@@ -492,15 +493,112 @@ def dump_downs(
         built = reads.current_build(session, ref)
     if built is None:
         raise typer.BadParameter(f"no current build of {ref} (fb selected; fb build --all)")
-    timeline = built[1]
-    downs = sessions.downs_out(timeline)
-    doc = {
-        "game": timeline.game.model_dump(mode="json"),
-        "downs": [d.model_dump(mode="json") for d in downs],
-    }
-    target.write_text(json.dumps(doc) + "\n")
-    told = sum(d.down is not None for d in downs)
-    typer.echo(f"{ref}: {len(downs)} downs, {told} the record can tell, to {target}")
+    record = library.game_record(built[1])
+    target.write_text(record.model_dump_json() + "\n")
+    told = sum(d.down is not None for d in record.downs)
+    typer.echo(f"{ref}: {len(record.downs)} downs, {told} the record can tell, to {target}")
+
+
+@app.command("library")
+def build_library(
+    seasons: Annotated[
+        list[int] | None,
+        typer.Argument(help="Seasons to add (default: none, only bring what it holds up to date)."),
+    ] = None,
+) -> None:
+    """Build seasons into the lab's library and write its files, for the lab's Downs page.
+
+    The library is a database of its own (not fb.db, so the game picker is unchanged) and
+    the files the lab reads, in FB_LIBRARY (default ~/.local/share/fb/library), outside
+    the repo. Games built with the current method are kept; run it again after a VERSION
+    bump or a change of team names to rebuild what it holds (offline)."""
+    from fb.nfl import source
+
+    root = Settings().library.expanduser().resolve()
+    if root.is_relative_to(SERVER_DIR.parent):
+        raise SystemExit(f"FB_LIBRARY must be outside the repo: {root}")
+    root.mkdir(parents=True, exist_ok=True)
+    url = f"sqlite:///{root / 'library.db'}"
+    migrate_to_head(url)
+    with Session(make_engine(url)) as session:
+        if seasons:
+            rows = source.schedules()
+            ingest.refresh_catalog(session, rows, source.real_names(rows))
+        renamed = ingest.apply_teams(session, read_choices())
+        if renamed:
+            typer.echo(f"{renamed} teams renamed: every game is rebuilt")
+        held = session.exec(select(GameSource.game_id)).all()
+        for game_id in held:
+            if renamed or not up_to_date(session, game_id):
+                report_build(game_id, ingest.build_game(session, game_id, datetime.now(UTC)))
+        for season in seasons or []:
+            add_season(session, season)
+        games, downs = write_library(session, root)
+    typer.echo(f"library: {games} games, {downs} downs, in {root}")
+    warn_stale()
+
+
+def up_to_date(session: Session, game_id: str) -> bool:
+    """Built with the current method from the source as captured."""
+    source = session.get(GameSource, game_id)
+    latest = reads.latest_build(session, game_id)
+    return bool(
+        source and latest
+        and latest.version == build.VERSION and latest.source_digest == source.digest
+    )  # fmt: skip
+
+
+def add_season(session: Session, season: int) -> None:
+    """Capture and build every played game of a season the library lacks."""
+    from fb.nfl import source
+
+    played = session.exec(
+        select(CatalogGame).where(
+            CatalogGame.season == season, col(CatalogGame.home_score).is_not(None)
+        )
+    ).all()
+    wanted = [g.game_id for g in played if session.get(GameSource, g.game_id) is None]
+    typer.echo(f"{season}: {len(played)} games played, {len(wanted)} to add")
+    if not wanted:
+        return
+    rows = source.season_rows(season)
+    measure_season(session, season, rows)
+    roster = source.roster(season)
+    banned = source.real_names(source.schedules())
+    for i, game_id in enumerate(wanted, 1):
+        result = ingest.import_game(
+            session, game_id, rows, roster, now=datetime.now(UTC), banned=banned
+        )
+        if isinstance(result, build.Failed):
+            report_build(game_id, result)
+        elif i % 25 == 0:
+            typer.echo(f"  {i} of {len(wanted)}")
+
+
+def write_library(session: Session, root: Path) -> tuple[int, int]:
+    """Write every current game's record to games/REF.json and the index to index.json,
+    removing the records of games no longer held. Returns (games, downs)."""
+    games_dir = root / "games"
+    games_dir.mkdir(exist_ok=True)
+    chosen = session.exec(
+        select(CatalogGame)
+        .where(CatalogGame.selected)
+        .order_by(col(CatalogGame.gameday), col(CatalogGame.game_id))
+    ).all()
+    records: list[GameRecord] = []
+    for g in chosen:
+        built = reads.current_build(session, g.ref or "")
+        if built is not None and built[1].version == build.VERSION:
+            records.append(library.game_record(built[1]))
+    keep = {f"{r.game.ref}.json" for r in records}
+    for old in games_dir.glob("*.json"):
+        if old.name not in keep:
+            old.unlink()
+    for r in records:
+        (games_dir / f"{r.game.ref}.json").write_text(r.model_dump_json() + "\n")
+    index = LibraryIndex(games=[r.game for r in records], downs=library.index(records))
+    (root / "index.json").write_text(index.model_dump_json() + "\n")
+    return len(records), len(index.downs)
 
 
 @app.command()

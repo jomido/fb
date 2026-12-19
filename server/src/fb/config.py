@@ -14,3 +14,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FB_")
 
     database_url: str = f"sqlite:///{SERVER_DIR / 'fb.db'}"
+    # The lab's library (`fb library`): its own database and the files the lab reads.
+    # Outside the repo; web/vite.config.ts reads the same FB_LIBRARY and default.
+    library: Path = Path.home() / ".local" / "share" / "fb" / "library"

@@ -37,7 +37,8 @@ fb selected                         # selected games, their builds and links
 fb build --all                      # rebuild every captured game with the current method (offline)
 fb audit --season 2019              # how many of a season's games fit the method and what its downs fill, and why not
 fb lengths                          # the median timed length of a down by kind and yards (lengths.json)
-fb downs REF -o ~/g.json            # a built game's downs as the client gets them (outside the repo only)
+fb downs REF -o ~/g.json            # a built game as the client gets it: plays and downs (outside the repo only)
+fb library 2023                     # build seasons into the lab's library (its own database, FB_LIBRARY)
 fb teams name                       # pick each team's city, nickname, abbreviation (saved as you go)
 fb teams apply                      # put them in the database and rebuild every game
 fb refresh 2019 2023                # download nflverse data again (default: every season held)

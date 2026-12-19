@@ -493,6 +493,103 @@
         "title": "Down",
         "type": "object"
       },
+      "DownEntry": {
+        "description": "One down the record can tell, as the lab's library indexes it to search:\nits game and play, the situation at the snap, and the `Down` without its\nmen (`players` empty; the game's record has them).",
+        "properties": {
+          "clock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock"
+          },
+          "down": {
+            "$ref": "#/components/schemas/Down"
+          },
+          "game": {
+            "title": "Game",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "offense": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "away"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offense"
+          },
+          "qtr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtr"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "yards": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yards"
+          }
+        },
+        "required": [
+          "game",
+          "seq",
+          "qtr",
+          "clock",
+          "offense",
+          "margin",
+          "kind",
+          "text",
+          "yards",
+          "down"
+        ],
+        "title": "DownEntry",
+        "type": "object"
+      },
       "DownOut": {
         "description": "A down as it is snapped, for the field to draw: sent `lead` session\nseconds before the snap (or, on a join mid-down, negative: since it). Its\n`down` holds the outcome, so it goes out only once the down is under way;\nthe play's text and result still land at the whistle. With no `down`, the\nrecord cannot tell it as one yet: only its `live` seconds.",
         "properties": {
@@ -740,6 +837,43 @@
         "title": "GameOut",
         "type": "object"
       },
+      "GameRecord": {
+        "description": "A whole game as a client sees it by the end: every play, and every down\nas it is snapped. Written by `fb downs` and `fb library` (library.py) for\nthe choreographer's sweeps and the lab, never served by the API.",
+        "properties": {
+          "downs": {
+            "items": {
+              "$ref": "#/components/schemas/DownOut"
+            },
+            "title": "Downs",
+            "type": "array"
+          },
+          "game": {
+            "$ref": "#/components/schemas/GameOut"
+          },
+          "plays": {
+            "items": {
+              "$ref": "#/components/schemas/PlayOut"
+            },
+            "title": "Plays",
+            "type": "array"
+          },
+          "roster": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerOut"
+            },
+            "title": "Roster",
+            "type": "array"
+          }
+        },
+        "required": [
+          "game",
+          "roster",
+          "plays",
+          "downs"
+        ],
+        "title": "GameRecord",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -822,6 +956,31 @@
           "session"
         ],
         "title": "Leave",
+        "type": "object"
+      },
+      "LibraryIndex": {
+        "description": "The lab's library at a glance: its games, and every down they hold to search.",
+        "properties": {
+          "downs": {
+            "items": {
+              "$ref": "#/components/schemas/DownEntry"
+            },
+            "title": "Downs",
+            "type": "array"
+          },
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/GameOut"
+            },
+            "title": "Games",
+            "type": "array"
+          }
+        },
+        "required": [
+          "games",
+          "downs"
+        ],
+        "title": "LibraryIndex",
         "type": "object"
       },
       "Look": {
