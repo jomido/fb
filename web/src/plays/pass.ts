@@ -61,6 +61,7 @@ import {
   runTicks,
   tacklerMind,
   teammateMind,
+  trail,
 } from './tackle';
 
 export type Dropback = 'pass' | 'sack' | 'scramble';
@@ -154,6 +155,10 @@ const DROP_SET = 24;
 const LEAP_REACH = 14;
 /** A screen: its linemen leave the rush this long before the throw, ticks. */
 const SCREEN_LEAVE = 40;
+/** A protector's pace after the ball once it is thrown, yards per second: a lineman's jog. */
+const TRAIL_PACE = 5;
+/** Ticks from the throw before a protector turns and goes after it, fewest and most. */
+const TRAIL_REACT = [4, 12] as const;
 
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -875,7 +880,7 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
     if (tacklers.includes(m)) return tacklerMind(carry, speedOf(m).top)(t, me, ball);
     if (m.team !== carrier.team) return pursuerMind(carry, 7)(t, me, ball);
     if (kind === 'sack') return t < carry.whistle ? { to: me.at, face: ball } : null;
-    return teammateMind(carry)(t, me, ball);
+    return teammateMind(carry, protect.includes(m) ? TRAIL_PACE : undefined)(t, me, ball);
   };
 
   // The quarterback.
@@ -928,6 +933,9 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
   for (const m of protect) {
     const go = snap + rng.int(1, 4);
     const leave = rushEnds + rng.int(10, 40);
+    // From the same draw as his leaving, so the down's other choices stay as they were.
+    const follows =
+      release + TRAIL_REACT[0] + ((leave - rushEnds) % (TRAIL_REACT[1] - TRAIL_REACT[0] + 1));
     minds.set(m.id, (t, me, all) => {
       const set = atSet(s, m, t, snap);
       if (set) return set;
@@ -952,6 +960,11 @@ export const planDropback = (s: Setting, kind: Dropback): Plan | null => {
       if (own) return own;
       if (t >= whistle) return null;
       const ball = ballAt(all, t);
+      // Once it is thrown, after it: to where it comes down, and the man with it; till it is dead.
+      if (kind === 'pass' && t >= follows)
+        return t < arrival + landTicks || carry
+          ? trail(me.at, ball, TRAIL_PACE)
+          : { to: me.at, face: ball };
       if (t >= leave) return { to: add(me.at, [0.5, 0]), pace: 2, face: ball };
       return { to: me.at, face: ball };
     });

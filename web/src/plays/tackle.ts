@@ -297,9 +297,24 @@ export const pursuerMind =
     return { to: add(ball, scale(off, 3 / d)), pace, face: ball };
   };
 
-/** One of the carrier's own side: out ahead of him while he runs; after a score, to him. */
+/** How near the ball a man trailing it comes, yards. */
+export const TRAIL_NEAR = 4;
+
+/** A man going after the ball at `pace` to `TRAIL_NEAR` of it, then watching it. */
+export const trail = (me: Point, ball: Point, pace: number): Intent => {
+  const off = sub(me, ball);
+  const d = Math.hypot(off[0], off[1]);
+  if (d <= TRAIL_NEAR) return { to: me, face: ball };
+  return { to: add(ball, scale(off, TRAIL_NEAR / d)), pace, face: ball };
+};
+
+/**
+ * One of the carrier's own side: out ahead of him while he runs; after a score, to him. Too
+ * far off to help, or once he is met, he stands and watches, or with a `trailing` pace goes
+ * after the ball to the whistle.
+ */
 export const teammateMind =
-  (f: Finish) =>
+  (f: Finish, trailing?: number) =>
   (t: number, me: Body, ball: Point): Intent | null => {
     if (f.how === 'score' && t >= f.meet + 20 && t < f.whistle + 110) {
       if (dist(me.at, ball) > 15) return { to: me.at, face: ball };
@@ -310,9 +325,8 @@ export const teammateMind =
     if (t >= f.whistle) return null;
     const ahead = add(ball, scale(f.toward, 3));
     const running = t < f.meet && dist(me.at, ball) < 12;
-    return running
-      ? { to: lerp(me.at, ahead, 0.5), pace: 5, face: ball }
-      : { to: me.at, face: ball };
+    if (running) return { to: lerp(me.at, ahead, 0.5), pace: 5, face: ball };
+    return trailing !== undefined ? trail(me.at, ball, trailing) : { to: me.at, face: ball };
   };
 
 /** The beat that ends a carry, and how. */

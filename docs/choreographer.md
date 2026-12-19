@@ -88,7 +88,10 @@ All in `web/src/plays/`, pure:
    then a leaping one, with its star; a man the record has hit the passer
    sheds in time to be on him just after the ball leaves, and puts him
    down (QB HIT, its star); a screen's two nearest linemen let their men go
-   before the throw and get out in front of it. The other receivers' routes
+   before the throw and get out in front of it. Once it is thrown, the
+   protectors go after the ball at a jog, to where it comes down and the
+   man with it, stopping a few yards off; they pull up when it falls
+   incomplete. The other receivers' routes
    are a combination for each side of the ball (a hitch under a corner, a
    slant and a flat, verticals, a flood), a back swinging out or sitting
    over the ball; one that would end where the ball comes down runs deep.

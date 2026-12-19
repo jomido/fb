@@ -80,6 +80,17 @@ describe('1. linemen stand around after a pass', () => {
     expect(rule.check(quick)).toEqual([]);
   });
 
+  it('is kept when the ball falls incomplete soon after the throw, the whistle later', () => {
+    const s = strip([track('p1', 'offense', 'G', [-1, 1], [-1, 1])], [20, 4]);
+    const events = [...s.events, { tick: THROW + 40, kind: 'incomplete', text: '' }];
+    expect(rule.check({ ...s, events })).toEqual([]);
+    // Incomplete late, after a long hang, it still counts, to the incompletion.
+    const late = [...s.events, { tick: THROW + 120, kind: 'incomplete', text: '' }];
+    expect(rule.check({ ...s, events: late })).toEqual([
+      { rule: 'linemenStand', who: 'p1', from: THROW, to: THROW + 120 },
+    ]);
+  });
+
   it('is kept by a down with no throw', () => {
     const s = strip([track('p1', 'offense', 'G', [-1, 1], [-1, 1])], [20, 4]);
     expect(rule.check({ ...s, events: s.events.filter((e) => e.kind !== 'throw') })).toEqual([]);

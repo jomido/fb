@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { laneRange } from './geometry';
 import { sharp } from './script';
-import { DOWN_TO_WHISTLE, RUN_PACE, endSignal, finish, runTicks, safetySignal } from './tackle';
+import {
+  DOWN_TO_WHISTLE,
+  RUN_PACE,
+  TRAIL_NEAR,
+  endSignal,
+  finish,
+  runTicks,
+  safetySignal,
+  trail,
+} from './tackle';
 import { HZ } from './strip';
 
 describe('the end of a carry', () => {
@@ -88,5 +97,16 @@ describe('the way a man runs', () => {
     expect(hi).toBeLessThan(0);
     expect(lo).toBeCloseTo(-(160 / 6 - 2));
     expect(laneRange('middle', 3)).toEqual([-2.5, 2.5]);
+  });
+});
+
+describe('a man trailing the ball', () => {
+  it('goes after it at his pace, to a few yards off it, facing it', () => {
+    const go = trail([0, 0], [20, 0], 5);
+    expect(go).toEqual({ to: [20 - TRAIL_NEAR, 0], pace: 5, face: [20, 0] });
+  });
+
+  it('stays where he is once he is near it', () => {
+    expect(trail([18, 1], [20, 0], 5)).toEqual({ to: [18, 1], face: [20, 0] });
   });
 });

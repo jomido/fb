@@ -42,15 +42,14 @@ crawl. So:
 
 ## Decisions to confirm (for Jon, before milestone 1)
 
-- **Q1. Gating.** As above: rules report, and only one Jon promotes (at
-  zero) fails a test. Or: some other line he wants.
+- **Q1. Gating.** Decided 2026-12-19: as above: rules report, and only
+  one Jon promotes (at zero) fails a test.
 - **Q2. How faults are found.** Decided 2026-12-19: Jon looks at downs in
   the lab (search, scrub, replay) and names what looks wrong; the session
   writes it up, with the down's link, as a candidate rule for his yes or
   no.
-- **Q3. The sweep's sample.** Recommended: a seeded set of games across
-  eras (one before 2006, one 2006-15, one 2016-21, one 2022+), every down,
-  dumped with `fb downs` outside the repo.
+- **Q3. The sweep's sample.** Decided 2026-12-19: the 2023 library, all
+  284 games.
 
 ## Start here
 
@@ -82,10 +81,11 @@ crawl. So:
    trace his poses tick by tick from a scratch script outside the repo
    (choreograph a library down, print his pose, state and distance to
    the ball between two events).
-6. Q1 and Q3 above are still his to confirm; Q3's sample may now simply
-   be the library (2023, or seasons from more eras added to it).
-7. Next: ask Jon whether to fix rule 1 now (milestone 3) or keep looking
-   for more faults first (milestone 1).
+6. Q1 to Q3 are decided. Rule 1 is fixed (2026-12-19): 5 downs left
+   over 2023, waiting for Jon's look at the downs it moved.
+7. Next: Jon looks at downs rule 1 moved (any catch and run, any long
+   incompletion) and says whether the linemen look right; then back to
+   milestone 1, looking for the next fault.
 
 ## The shape
 
@@ -124,7 +124,7 @@ the sweep's counts in the log.
 
 ### 3. Fix, worst first
 
-- [ ] In Jon's order, one rule at a time: change the choreographer, run
+- [ ] In Jon's order, one rule at a time (rule 1 done 2026-12-19, for his look): change the choreographer, run
       the sweep before and after, Jon looks at the downs it moved. A
       change better on the whole lands even if some count rises; that
       rise is named in the log with why.
@@ -174,3 +174,20 @@ the sweep's counts in the log.
 - 2026-12-19: the lab's plan retired (`plans/retired/the-lab-downs-page.md`)
   with the page done; this plan became `current.md` again, its Start
   here rewritten for a new session. No code changed.
+- 2026-12-19: Jon confirmed Q1 (rules report; promoted at zero to a
+  test) and Q3 (the 2023 library), and said fix rule 1 now.
+- 2026-12-19: rule 1 fixed. The protectors (`pass.ts`) go after the ball
+  once it is thrown, at a jog (5 yd/s, turning 4 to 12 ticks after the
+  throw, from an existing draw so the down's other choices stay put), to
+  4 yards of it (`tackle.trail`); they pull up when it falls incomplete,
+  and after the catch trail it to the whistle (`teammateMind` with a
+  trailing pace, so no other kind of down changes). The rule also now
+  ends at an incompletion, as its words say (it counted linemen who had
+  stopped with the ball dead). Sweep, 2023 (284 games): rule 1 from
+  9,056 downs (the rule's fix alone, from 11,112) to 5, 7 men; facts met
+  in 45,681 (from 45,680: a goal-line carry now meets them; none newly
+  broken); draw times as before (the worst downs, timed again alone,
+  are where they were). The 5 left: a pick returned 34 yards the other
+  way that outruns the linemen, and deep incompletions where a lineman
+  still in his set needs most of the flight to turn. Not at zero, so not
+  for promotion yet.
