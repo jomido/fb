@@ -7,7 +7,9 @@
  */
 
 import type { Beat, Down } from '../plays/down';
+import { type Break, RULES } from '../plays/rules';
 import { HZ, type ActionStrip } from '../plays/strip';
+import type { Marks } from '../plays/view';
 import type { GameRecord } from './situation';
 
 export type Row = { readonly label: string; readonly value: string; readonly filled: boolean };
@@ -157,3 +159,34 @@ export const lanes = (labels: readonly { x: number; width: number }[], gap = 4):
     return row;
   });
 };
+
+export type BreakRow = {
+  readonly n: number;
+  readonly says: string;
+  readonly men: readonly string[];
+  readonly from: number;
+  readonly to: number;
+};
+
+/** The rules a strip breaks, one row a rule and span, its men named, in the rules' order. */
+export const breakRows = (breaks: readonly Break[], name: (ref: string) => string): BreakRow[] => {
+  const rows = new Map<
+    string,
+    { n: number; says: string; men: string[]; from: number; to: number }
+  >();
+  for (const b of breaks) {
+    const rule = RULES.find((r) => r.id === b.rule)!;
+    const key = `${rule.n}/${b.from}/${b.to}`;
+    const row = rows.get(key) ?? { n: rule.n, says: rule.says, men: [], from: b.from, to: b.to };
+    row.men.push(name(b.who));
+    rows.set(key, row);
+  }
+  return [...rows.values()].toSorted((a, b) => a.n - b.n || a.from - b.from);
+};
+
+/** The men breaking a rule at a tick, outlined in `colour` (plays/view.ts marks). */
+export const marksAt = (breaks: readonly Break[], tick: number, colour: number): Marks => ({
+  outline: new Map(
+    breaks.filter((b) => b.from <= tick && tick <= b.to).map((b) => [b.who, colour]),
+  ),
+});

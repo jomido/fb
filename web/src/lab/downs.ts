@@ -5,9 +5,11 @@
  * through the choreographer (plays/choreograph.ts) and the same down view
  * (plays/view.ts) and glow, with the game situation at its snap above it and the play's
  * text and score at its whistle; under it, the timeline (the record's timed beats above
- * the drawn strip's events) and the record itself, true fills marked (lab/record.ts). Pause, replay, scrub, step a tick, slow motion; the
+ * the drawn strip's events), the rules it breaks (plays/rules.ts: each a link to where it
+ * starts, its men outlined while they break it) and the record itself, true fills marked
+ * (lab/record.ts). A second seed draws the same down beside it, in step. Pause, replay, scrub, step a tick, slow motion; the
  * previous and next down (of the search's finds while searching, else of the game); levels and direction; the URL holds the game, the down, the
- * paused tick, the seed and the search, so a link shows one frame (lab/playback.ts).
+ * paused tick, the seeds and the search, so a link shows one frame (lab/playback.ts).
  *
  * Keys: space play or pause; left and right a tick (shift: ten); up and down the previous
  * and next down; R replay; minus and plus a level.
@@ -20,13 +22,14 @@ import { ramp } from '../gfx/palette';
 import { goesLeft } from '../live/state';
 import { HALO } from '../players/possession';
 import { choreograph, seedOf } from '../plays/choreograph';
+import { type Break, rulesBroken } from '../plays/rules';
 import { HZ, type ActionStrip } from '../plays/strip';
 import { type DownView, type Halo, ZOOMS, type Zoom, createDownView } from '../plays/view';
 import { TEAM_COLOURS } from '../teams/colours';
 import { createGlow, createScreen } from './compose';
 import { ART, css, el, typing } from './dom';
 import { createFinder } from './finder';
-import { type Mark, beatRows, factRows, lanes, marks, namer } from './record';
+import { type Mark, beatRows, breakRows, factRows, lanes, marks, marksAt, namer } from './record';
 import {
   type Direction,
   type DownsParams,
@@ -72,6 +75,42 @@ const fitScale = (): number =>
       ),
     ),
   );
+
+/** Who breaks a rule, outlined (plays/view.ts marks). */
+const BREAKER = ramp('brick', 4);
+
+/** One drawing of the down: its canvas and glow, its seed's strip, view and rule breaks. */
+type Pane = {
+  readonly element: HTMLElement;
+  readonly screen: ReturnType<typeof createScreen>;
+  readonly glow: ReturnType<typeof createGlow>;
+  readonly notice: HTMLElement;
+  readonly label: HTMLElement;
+  strip: ActionStrip | null;
+  view: DownView | null;
+  breaks: readonly Break[];
+  halo: Halo | null;
+};
+
+const createPane = (scale: number): Pane => {
+  const screen = createScreen(W, H, scale);
+  const glow = createGlow(W, H, scale, HALO);
+  const frame = el('div', { position: 'relative' });
+  const notice = el('div', {
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    padding: '8px',
+    color: css(ramp('ash', 4)),
+    background: css(ramp('ink', 1)),
+  });
+  notice.hidden = true;
+  frame.append(screen.canvas, glow.canvas, notice);
+  const label = el('div', { color: css(ramp('ash', 3)) });
+  const element = el('div');
+  element.append(label, frame);
+  return { element, screen, glow, notice, label, strip: null, view: null, breaks: [], halo: null };
+};
 
 const button = (label: string, title: string, onClick: () => void): HTMLButtonElement => {
   const b = el(
@@ -157,21 +196,13 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     fontSize: '15px',
     color: css(ramp('ash', 4)),
   });
-  const screen = createScreen(W, H, scale);
-  const glow = createGlow(W, H, scale, HALO);
-  const stage = el('div', { position: 'relative', width: 'fit-content' });
-  stage.id = ART;
-  stage.append(screen.canvas, glow.canvas);
-  const notice = el('div', {
-    position: 'absolute',
-    left: '0',
-    top: '0',
-    padding: '8px',
-    color: css(ramp('ash', 4)),
-    background: css(ramp('ink', 1)),
+  const stage = el('div', {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+    maxWidth: `${(W * scale) / devicePixelRatio + 1}px`,
   });
-  notice.hidden = true;
-  stage.append(notice);
+  stage.id = ART;
   const controls = row();
   const text = el('div', {
     minHeight: '2.6em',
@@ -195,13 +226,25 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
   const fieldWidth = (W * scale) / devicePixelRatio;
   const scrubRow = row();
   const timeline = el('div', { position: 'relative', width: `${fieldWidth}px`, margin: '0 0 6px' });
+  const rulesPanel = el('div', { margin: '6px 0' });
   const recordPanel = el('div', {
     display: 'flex',
     gap: '32px',
     alignItems: 'flex-start',
     margin: '6px 0',
   });
-  main.append(pickers, board, stage, scrubRow, timeline, controls, text, recordPanel, keys);
+  main.append(
+    pickers,
+    board,
+    stage,
+    scrubRow,
+    timeline,
+    controls,
+    text,
+    rulesPanel,
+    recordPanel,
+    keys,
+  );
   const columns = el('div', { display: 'flex', gap: '24px', alignItems: 'flex-start' });
   columns.append(panel, main);
   root.append(columns);
@@ -210,11 +253,12 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
   let downs: DownOut[] = [];
   let out: DownOut | null = null;
   let situation: Situation | null = null;
+  /** The first pane's strip: the scrubber, the timeline and the rules follow it. */
   let strip: ActionStrip | null = null;
-  let view: DownView | null = null;
+  let panes: Pane[] = [];
+  let outlined = true;
   let play: Playback = startOf(1);
   let drawn = '';
-  let halo: Halo | null = null;
 
   const scrub = el('input', { width: `${fieldWidth}px`, margin: '0' });
   scrub.type = 'range';
@@ -383,16 +427,65 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     recordPanel.append(facts, right);
   };
 
+  /** The rules the first pane's strip breaks, each a link to where it starts; and how many
+   * the second's does, when comparing. */
+  const showRules = (ps: readonly Pane[]): void => {
+    rulesPanel.replaceChildren();
+    const first = ps[0];
+    if (!first?.strip || !record) return;
+    const head = row();
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = outlined;
+    box.addEventListener('change', () => {
+      outlined = box.checked;
+      box.blur();
+      drawn = '';
+      paint();
+    });
+    const label = el('label', { color: css(ramp('ash', 3)), cursor: 'pointer' });
+    label.append(box, ' outline the men breaking a rule, while they break it');
+    head.append(label);
+    rulesPanel.append(head);
+    const rows = breakRows(first.breaks, namer(record));
+    if (rows.length === 0)
+      rulesPanel.append(el('div', { color: css(ramp('leaf', 4)) }, 'No rule broken.'));
+    for (const r of rows) {
+      const line = el('div', { color: css(ramp('brick', 4)), cursor: 'pointer' });
+      line.textContent = `${r.n}. ${r.says}: ${r.men.join(', ')}  (ticks ${r.from} to ${r.to})`;
+      line.title = 'go to where it starts';
+      line.addEventListener('click', () => {
+        play = seek(play, r.from);
+        paint();
+        remember();
+      });
+      rulesPanel.append(line);
+    }
+    for (const p of ps.slice(1))
+      rulesPanel.append(
+        el(
+          'div',
+          { color: css(ramp('ash', 3)) },
+          `${p.label.textContent}: ${p.strip ? `${p.breaks.length} men breaking a rule` : 'not drawn'}`,
+        ),
+      );
+  };
+
+  /** Each pane's frame at a tick: its rule breakers outlined, while they break a rule. */
   const paint = (): void => {
-    if (!view || !strip) return;
+    if (!strip) return;
     const t = shownTick(play);
-    const key = `${out?.seq}/${params.zoom}/${t}`;
+    const key = `${out?.seq}/${params.zoom}/${t}/${outlined}/${panes.length}`;
     if (key !== drawn) {
       drawn = key;
-      const frame = view.frameAt(params.zoom, t);
-      screen.pixels.set(frame.pixels);
-      screen.put();
-      halo = frame.halo;
+      for (const p of panes) {
+        if (!p.view) continue;
+        const marks = outlined ? marksAt(p.breaks, t, BREAKER) : undefined;
+        const frame = p.view.frameAt(params.zoom, t, marks);
+        p.screen.pixels.set(frame.pixels);
+        p.screen.put();
+        p.halo = frame.halo;
+      }
       showBoard();
     }
     scrub.value = String(t);
@@ -412,31 +505,44 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     finder.showing(record.game.ref, d.seq);
     showRecord(d);
     const down = d.down!;
-    const seed = params.seed ?? seedOf(record.game.ref, down);
-    strip = choreograph(down, seed);
+    const own = seedOf(record.game.ref, down);
+    const seeds = [params.seed ?? own, ...(params.seed2 === null ? [] : [params.seed2])];
+    const paneScale = seeds.length > 1 ? Math.max(1, Math.floor(scale / 2)) : scale;
+    const home = coloursOf(record.game.home, 'MON');
+    const away = coloursOf(record.game.away, home === TEAM_COLOURS.CAP ? 'MON' : 'CAP');
+    const kits = `lab/${record.game.home.abbr}/${record.game.away.abbr}/${d.offense}`;
+    panes = seeds.map((seed) => {
+      const p = createPane(paneScale);
+      const drawnStrip = choreograph(down, seed);
+      p.label.textContent = `seed ${seed}${seed === own ? " (the game's)" : ''}`;
+      if (!drawnStrip) {
+        p.notice.hidden = false;
+        p.notice.textContent = `the choreographer does not draw down #${d.seq} at seed ${seed}`;
+        return p;
+      }
+      p.strip = drawnStrip;
+      p.breaks = rulesBroken(drawnStrip);
+      p.view = createDownView({
+        strip: drawnStrip,
+        spot: { yardline: down.yardline!, hash: down.hash ?? 0 },
+        size: [W, H],
+        kitOf: unitKits(home, away, d.offense),
+        kits,
+        left: leftOf(d),
+      });
+      return p;
+    });
+    for (const p of panes) p.label.hidden = panes.length === 1;
+    stage.replaceChildren(...panes.map((p) => p.element));
+    strip = panes[0]!.strip;
     drawn = '';
+    showRules(panes);
     if (!strip) {
-      view = null;
-      halo = null;
       timeline.replaceChildren();
-      notice.hidden = false;
-      notice.textContent = `the choreographer does not draw down #${d.seq} (seed ${seed})`;
       showBoard();
       remember();
       return;
     }
-    notice.hidden = true;
-    const home = coloursOf(record.game.home, 'MON');
-    const away = coloursOf(record.game.away, home === TEAM_COLOURS.CAP ? 'MON' : 'CAP');
-    const left = leftOf(d);
-    view = createDownView({
-      strip,
-      spot: { yardline: down.yardline!, hash: down.hash ?? 0 },
-      size: [W, H],
-      kitOf: unitKits(home, away, d.offense),
-      kits: `lab/${record.game.home.abbr}/${record.game.away.abbr}/${d.offense}`,
-      left,
-    });
     scrub.max = String(strip.ticks - 1);
     showTimeline(marks(down, strip));
     play = startOf(strip.ticks, params.speed, tick === null);
@@ -576,6 +682,21 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     seedBox.blur();
     redo();
   });
+  const compareBox = el('input', {
+    width: '7em',
+    background: css(ramp('ink', 2)),
+    color: css(ramp('ash', 4)),
+    border: `1px solid ${css(ramp('ink', 3))}`,
+    font: 'inherit',
+  });
+  compareBox.placeholder = 'none';
+  compareBox.value = params.seed2 === null ? '' : String(params.seed2);
+  compareBox.addEventListener('change', () => {
+    const n = Number(compareBox.value);
+    params = { ...params, seed2: compareBox.value.trim() && Number.isInteger(n) ? n : null };
+    compareBox.blur();
+    redo();
+  });
   controls.append(
     playButton,
     button('⟲', 'replay (R)', replay),
@@ -605,6 +726,8 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     ),
     el('span', { color: css(ramp('ash', 3)) }, 'seed'),
     seedBox,
+    el('span', { color: css(ramp('ash', 3)) }, 'compare with seed'),
+    compareBox,
   );
 
   addEventListener('keydown', (e) => {
@@ -654,7 +777,7 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
     }
     paint();
     // The glow breathes on even while the picture holds, as on the live field.
-    glow.draw(halo, breathAt((now / 1000) * HZ));
+    for (const p of panes) p.glow.draw(p.halo, breathAt((now / 1000) * HZ));
     requestAnimationFrame(frame);
   };
   await showGame(first, params.seq, params.tick);

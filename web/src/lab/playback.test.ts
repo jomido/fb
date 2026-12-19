@@ -42,13 +42,14 @@ describe('playback', () => {
 describe("the page's URL", () => {
   it('round-trips, leaving defaults out', () => {
     const q =
-      '?page=downs&game=abc&seq=12&tick=80&seed=7&zoom=8&dir=left&speed=0.25&f.down=3&f.outcome=sack&q=deep+left';
+      '?page=downs&game=abc&seq=12&tick=80&seed=7&seed2=9&zoom=8&dir=left&speed=0.25&f.down=3&f.outcome=sack&q=deep+left';
     const p = parseParams(new URLSearchParams(q));
     expect(p).toEqual({
       game: 'abc',
       seq: 12,
       tick: 80,
       seed: 7,
+      seed2: 9,
       zoom: 8,
       dir: 'left',
       speed: 0.25,

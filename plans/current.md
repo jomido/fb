@@ -102,7 +102,11 @@ of this, drawn from completions a dev server endpoint made. This one draws
    facet is a function of a `DownEntry`; add one there.
 7. The record (milestone 4): `lab/record.ts` (fact and beat rows, the
    timeline's marks and their rows, pure); the page lays them out.
-8. Next: milestone 5 (rules on the page: `plays/rules.ts` has rule 1).
+8. Rules on the page (milestone 5): `breakRows` and `marksAt` in
+   `lab/record.ts`; the page draws in panes (one a seed; `seed2` adds
+   one beside, at half the scale, under it when that cannot halve).
+9. Every milestone is done. Next: Jon's call on Q1 and Q2, and on
+   retiring this plan, so `second.md` (the rules) becomes current.
 
 ## Milestones
 
@@ -136,7 +140,7 @@ applies to it: palette colours, `createLabel` text).
 
 ### 5. Rules on the page
 
-- [ ] Broken rules listed with links to their ticks, their men marked
+- [x] Broken rules listed with links to their ticks, their men marked
       (when `second.md` has rules); two seeds side by side.
 
 ## Working notes
@@ -191,3 +195,10 @@ applies to it: palette colours, `createLabel` text).
   to its tick, with a playhead; under the play's text, the `Down`'s
   facts and its beats with the men named from the roster, each true
   fill marked. Checked in headless Chrome on Jon's down.
+- 2026-12-19: milestone 5. The rules the down breaks listed under its
+  text, each with its men named and its ticks, a link to where it starts;
+  the men outlined in brick while they break it (a box turns that off).
+  A second seed (`seed2`, "compare with seed") draws the same down
+  beside the first, in step, with its own breakers outlined and counted.
+  Checked in headless Chrome on Jon's down: rule 1, five linemen, ticks
+  159 to 373; seed 5 beside it breaks it with five too.

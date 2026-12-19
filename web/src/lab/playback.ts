@@ -67,6 +67,8 @@ export type DownsParams = {
   readonly tick: number | null;
   /** The choreographer's seed; null is the game's own (plays/choreograph.ts seedOf). */
   readonly seed: number | null;
+  /** A second seed to draw the same down with, beside the first; null draws one. */
+  readonly seed2: number | null;
   readonly zoom: Zoom;
   readonly dir: Direction;
   readonly speed: Speed;
@@ -91,6 +93,7 @@ export const parseParams = (q: URLSearchParams): DownsParams => {
     seq: intOf(q.get('seq')),
     tick: intOf(q.get('tick')),
     seed: intOf(q.get('seed')),
+    seed2: intOf(q.get('seed2')),
     zoom: (ZOOMS as readonly number[]).includes(zoom) ? (zoom as Zoom) : DEFAULT_ZOOM,
     dir: dir === 'right' || dir === 'left' ? dir : 'game',
     speed: (SPEEDS as readonly number[]).includes(speed) ? (speed as Speed) : 1,
@@ -105,6 +108,7 @@ export const formatParams = (p: DownsParams): string => {
   if (p.seq !== null) q.set('seq', String(p.seq));
   if (p.tick !== null) q.set('tick', String(p.tick));
   if (p.seed !== null) q.set('seed', String(p.seed));
+  if (p.seed2 !== null) q.set('seed2', String(p.seed2));
   if (p.zoom !== DEFAULT_ZOOM) q.set('zoom', String(p.zoom));
   if (p.dir !== 'game') q.set('dir', p.dir);
   if (p.speed !== 1) q.set('speed', String(p.speed));

@@ -3,7 +3,7 @@ import { FIXTURE } from '../plays/fixture';
 import type { Down } from '../plays/down';
 import { SET } from '../plays/strip';
 import { choreograph } from '../plays/choreograph';
-import { beatRows, factRows, lanes, marks, namer } from './record';
+import { beatRows, breakRows, factRows, lanes, marks, marksAt, namer } from './record';
 import type { GameRecord } from './situation';
 
 const down: Down = FIXTURE.find((f) => f.down.beats.some((b) => b.kind === 'throw'))!.down;
@@ -67,5 +67,24 @@ describe('the record beside the field', () => {
         { x: 45, width: 10 },
       ]),
     ).toEqual([0, 1, 0, 1]);
+  });
+});
+
+describe('rules on the page', () => {
+  const breaks = [
+    { rule: 'linemenStand' as const, who: 'p1', from: 100, to: 200 },
+    { rule: 'linemenStand' as const, who: 'p2', from: 100, to: 200 },
+  ];
+  it('lists each rule and span once, its men named', () => {
+    expect(breakRows(breaks, (r) => `#${r}`)).toEqual([
+      { n: 1, says: expect.any(String), men: ['#p1', '#p2'], from: 100, to: 200 },
+    ]);
+  });
+  it('outlines the men while they break it', () => {
+    expect([...(marksAt(breaks, 150, 7).outline ?? [])]).toEqual([
+      ['p1', 7],
+      ['p2', 7],
+    ]);
+    expect(marksAt(breaks, 99, 7).outline?.size).toBe(0);
   });
 });
