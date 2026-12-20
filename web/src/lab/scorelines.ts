@@ -47,6 +47,8 @@ export type View = (typeof VIEWS)[number];
 
 export type ScoresQuery = {
   readonly view: View;
+  /** Only the games marked notable (scripts/notable.ts), every one: no sample. */
+  readonly notable: boolean;
   readonly n: number;
   readonly seed: number;
   readonly home: Band;
@@ -77,6 +79,7 @@ export const queryOf = (q: URLSearchParams): ScoresQuery => {
   const view = q.get('view') ?? '';
   return {
     view: (VIEWS as readonly string[]).includes(view) ? (view as View) : 'margin',
+    notable: q.get('notable') === '1',
     n: Math.min(N_MAX, Math.max(1, intOr(q.get('n'), N_DEFAULT) ?? N_DEFAULT)),
     seed: intOr(q.get('seed'), 1) ?? 1,
     home: bandOf(q, 'home'),
@@ -89,6 +92,7 @@ export const queryOf = (q: URLSearchParams): ScoresQuery => {
 export const queryParams = (s: ScoresQuery): URLSearchParams => {
   const q = new URLSearchParams({ page: 'scores' });
   if (s.view !== 'margin') q.set('view', s.view);
+  if (s.notable) q.set('notable', '1');
   if (s.n !== N_DEFAULT) q.set('n', String(s.n));
   if (s.seed !== 1) q.set('seed', String(s.seed));
   for (const [key, band] of [
@@ -107,6 +111,15 @@ export const queryParams = (s: ScoresQuery): URLSearchParams => {
 
 export const finalOf = (g: GameScores): ScorePoint =>
   g.points[g.points.length - 1] ?? { qtr: 1, clock: 900, home: 0, away: 0 };
+
+/** How a game reads in a list: `FAU 23 - LAM 29, 2023 week 4, OT` (home first). */
+export const labelOf = (g: GameScores): string => {
+  const f = finalOf(g);
+  const { game } = g;
+  const when = game.stage === 'regular' ? `week ${game.week}` : game.stage;
+  const ot = f.qtr > 4 ? ', OT' : '';
+  return `${game.home.abbr} ${f.home} - ${game.away.abbr} ${f.away}, ${game.season} ${when}${ot}`;
+};
 
 export const inBand = (v: number, b: Band): boolean =>
   (b.min === null || v >= b.min) && (b.max === null || v <= b.max);

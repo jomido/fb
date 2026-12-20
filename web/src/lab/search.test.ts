@@ -24,6 +24,12 @@ const entry = (
 const facet = (key: string) => FACETS.find((f) => f.key === key)!;
 
 describe('facets', () => {
+  it('read the game a down is in, to search one game', () => {
+    expect(facet('game').of(entry(1, { game: 'abc' }))).toEqual(['abc']);
+    const p = prepare([entry(1, { game: 'a' }), entry(2, { game: 'b' }), entry(3, { game: 'a' })]);
+    expect(run(p, { picks: { game: 'a' }, text: '' }).hits).toEqual([0, 2]);
+  });
+
   it('read the situation into ranges', () => {
     const e = entry(1, { qtr: 4, clock: 100, margin: -3 }, { distance: 12, yardline: 97 });
     expect(facet('clock').of(e)).toEqual(['last 2 min of a half']);

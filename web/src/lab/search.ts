@@ -103,7 +103,11 @@ const outcomeOf = (e: DownEntry): readonly string[] => {
   return out;
 };
 
+/** The facet of the game a down is in: its values are refs, which the panel names. */
+export const GAME_FACET = 'game';
+
 export const FACETS: readonly Facet[] = [
+  { key: GAME_FACET, label: 'game', group: 'situation', of: (e) => [e.game] },
   {
     key: 'qtr',
     label: 'quarter',

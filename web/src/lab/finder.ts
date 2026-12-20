@@ -8,6 +8,7 @@ import { ramp } from '../gfx/palette';
 import { css, el } from './dom';
 import {
   FACETS,
+  GAME_FACET,
   GROUPS,
   type Found,
   type Search,
@@ -28,6 +29,8 @@ export type Finder = {
   readonly hits: () => readonly DownEntry[];
   /** Mark the down shown, if it was found. */
   readonly showing: (game: string, seq: number) => void;
+  /** Search for this game's downs, the other picks kept. */
+  readonly searchGame: (game: string) => void;
 };
 
 const boxStyle = {
@@ -58,6 +61,12 @@ export const createFinder = (
 ): Finder => {
   const prepared = prepare(entries);
   const gameOf = new Map(games.map((g) => [g.ref, g]));
+  const gameRank = new Map(games.map((g, i) => [g.ref, i]));
+  /** A facet's value as offered: a game by its season, week and teams, not its ref. */
+  const shown = (key: string, value: string): string => {
+    const g = key === GAME_FACET ? gameOf.get(value) : undefined;
+    return g ? `${g.season} ${gameLabel(g)}` : value;
+  };
   let search = start;
   let found: Found = run(prepared, search);
 
@@ -104,8 +113,12 @@ export const createFinder = (
       const picked = search.picks[f.key] ?? null;
       const any = el('option', {}, 'any');
       any.value = '';
-      const options = optionsOf(f, found.counts.get(f.key) ?? new Map(), picked).map((o) => {
-        const opt = el('option', {}, `${o.value} (${o.count})`);
+      const offered = optionsOf(f, found.counts.get(f.key) ?? new Map(), picked);
+      if (f.key === GAME_FACET)
+        // games in the library's order
+        offered.sort((a, b) => (gameRank.get(a.value) ?? -1) - (gameRank.get(b.value) ?? -1));
+      const options = offered.map((o) => {
+        const opt = el('option', {}, `${shown(f.key, o.value)} (${o.count})`);
         opt.value = o.value;
         return opt;
       });
@@ -150,6 +163,7 @@ export const createFinder = (
   return {
     element,
     hits: () => found.hits.map((i) => entries[i]!),
+    searchGame: (game) => update({ ...search, picks: { ...search.picks, [GAME_FACET]: game } }),
     showing: (game, seq) => {
       const i = found.hits.slice(0, LISTED).findIndex((h) => {
         const e = entries[h]!;

@@ -6,6 +6,7 @@ import {
   dotsOf,
   elapsed,
   knotsOf,
+  labelOf,
   linesOf,
   marginExtent,
   matching,
@@ -48,6 +49,7 @@ describe('the query in the URL', () => {
     const q = queryOf(new URLSearchParams('page=scores'));
     expect(q).toEqual({
       view: 'margin',
+      notable: false,
       n: 12,
       seed: 1,
       home: { min: null, max: null },
@@ -56,7 +58,9 @@ describe('the query in the URL', () => {
     });
     expect(queryParams(q).toString()).toBe('page=scores');
     const set = queryOf(
-      new URLSearchParams('view=tracks&n=6&seed=4&homeMin=20&homeMax=30&awayMax=25&mode=cross'),
+      new URLSearchParams(
+        'view=tracks&notable=1&n=6&seed=4&homeMin=20&homeMax=30&awayMax=25&mode=cross',
+      ),
     );
     expect(queryOf(queryParams(set))).toEqual(set);
     expect(set.home).toEqual({ min: 20, max: 30 });
@@ -81,6 +85,13 @@ describe('which games', () => {
     const q = queryOf(new URLSearchParams('homeMin=20&homeMax=30&awayMin=15&awayMax=25'));
     expect(matching(games, q).map((g) => g.game.ref)).toEqual(['a']);
     expect(matching(games, queryOf(new URLSearchParams()))).toHaveLength(3);
+  });
+
+  it('reads as a label, home first', () => {
+    expect(labelOf(games[0]!)).toBe('HOM 24 - AWY 17, 2023 week 1');
+    expect(labelOf(game('o', [pt(1, 900, 0, 0), pt(5, 100, 23, 29)], 'playoff'))).toBe(
+      'HOM 23 - AWY 29, 2023 playoff, OT',
+    );
   });
 
   it('samples by seed, the same seed the same games', () => {

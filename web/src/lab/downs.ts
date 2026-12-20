@@ -638,7 +638,11 @@ export const renderDowns = async (root: HTMLElement, start: DownsParams): Promis
 
   const games = index.games.map((g) => ({ value: g.ref, label: `${g.season} ${gameLabel(g)}` }));
   const first = index.games.find((g) => g.ref === params.game)?.ref ?? index.games[0]!.ref;
-  const gamePicker = select(games, first, (ref) => void showGame(ref, null, null));
+  // Picking a game searches its downs too, so the list holds only them.
+  const gamePicker = select(games, first, (ref) => {
+    finder.searchGame(ref);
+    void showGame(ref, null, null);
+  });
   const finder = createFinder(
     index.downs,
     index.games,

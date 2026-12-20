@@ -5,8 +5,22 @@
  * (lab/scorelines.ts has the maths), or the two teams' tracks of scores joined in the
  * order scored (`view=tracks`), and its scores in order. Reads `scores.json`, which
  * `fb library` writes. SVG in palette colours: a dev view, not the game's art.
+ *
+ * A star marks a game notable, with a note; `notable only` shows every marked game.
+ * The list is notable.json beside the library, kept by the dev server
+ * (scripts/notable.ts), so it outlasts the browser.
  */
 
+import {
+  EMPTY,
+  NOTABLE_FILE,
+  type Notable,
+  isMarked,
+  noteOf,
+  notableOf,
+  toggle,
+  withNote,
+} from '../../scripts/notable';
 import { ramp } from '../gfx/palette';
 import { css, el, link, typing } from './dom';
 import {
@@ -26,6 +40,7 @@ import {
   elapsed,
   finalOf,
   knotsOf,
+  labelOf,
   linesOf,
   marginExtent,
   matching,
@@ -39,7 +54,7 @@ import {
   wentToOvertime,
   xOf,
 } from './scorelines';
-import { load } from './situation';
+import { LIBRARY, load } from './situation';
 
 const MODE_NAMES: Record<Mode, string> = {
   split: 'mirrored',
@@ -62,6 +77,7 @@ const COLOURS = {
   faint: ramp('ash', 1),
   text: ramp('ash', 3),
   path: ramp('ash', 1),
+  star: ramp('flame', 4),
   track: ramp('ink', 2),
 };
 
@@ -312,7 +328,15 @@ const tracks = (g: GameScores, top: number): SVGElement => {
   return svg;
 };
 
-const card = (g: GameScores, drawn: SVGElement): HTMLElement => {
+/** A card's star and note, and what marking it does. */
+type Marking = {
+  readonly marked: boolean;
+  readonly note: string;
+  readonly onToggle: () => void;
+  readonly onNote: (note: string) => void;
+};
+
+const card = (g: GameScores, drawn: SVGElement, mark: Marking): HTMLElement => {
   const box = el('div', {
     background: css(COLOURS.ground),
     padding: '6px 8px 8px',
@@ -327,14 +351,30 @@ const card = (g: GameScores, drawn: SVGElement): HTMLElement => {
   });
   const team = (abbr: string, score: number, colour: number): HTMLElement =>
     el('span', { color: css(colour), fontWeight: 'bold' }, `${abbr} ${score}`);
-  const to = link(`?page=downs&game=${g.game.ref}`);
+  // Its downs, the search narrowed to the game so the list holds only them.
+  const to = link(`?page=downs&game=${g.game.ref}&f.game=${g.game.ref}`);
   to.title = 'its downs';
   to.append(
     team(g.game.home.abbr, f.home, COLOURS.home),
     el('span', { color: css(COLOURS.faint) }, ' - '),
     team(g.game.away.abbr, f.away, COLOURS.away),
   );
+  const star = el(
+    'button',
+    {
+      background: 'none',
+      border: 'none',
+      padding: '0',
+      cursor: 'pointer',
+      font: 'inherit',
+      color: css(mark.marked ? COLOURS.star : COLOURS.faint),
+    },
+    mark.marked ? '★' : '☆',
+  );
+  star.title = mark.marked ? 'notable: unmark' : 'mark notable';
+  star.addEventListener('click', mark.onToggle);
   head.append(
+    star,
     to,
     el(
       'span',
@@ -342,7 +382,23 @@ const card = (g: GameScores, drawn: SVGElement): HTMLElement => {
       `${g.game.stage === 'regular' ? `week ${g.game.week}` : g.game.stage}${wentToOvertime(g) ? ' · OT' : ''}`,
     ),
   );
-  box.append(head, drawn);
+  box.append(head);
+  if (mark.marked) {
+    const note = el('input', {
+      width: '100%',
+      boxSizing: 'border-box',
+      marginBottom: '4px',
+      background: css(ramp('ink', 1)),
+      color: css(COLOURS.text),
+      border: `1px solid ${css(ramp('ink', 2))}`,
+      font: 'inherit',
+    });
+    note.placeholder = 'why it is notable';
+    note.value = mark.note;
+    note.addEventListener('change', () => mark.onNote(note.value.trim()));
+    box.append(note);
+  }
+  box.append(drawn);
   const changes = g.points.slice(0, -1).map((p) => `${p.home}-${p.away}`);
   box.append(
     el(
@@ -383,6 +439,24 @@ export const renderScores = async (root: HTMLElement, first: ScoresQuery): Promi
     return;
   }
   let q = first;
+  const kept = await load<unknown>(NOTABLE_FILE);
+  let notable: Notable = typeof kept === 'string' ? EMPTY : (notableOf(kept) ?? EMPTY);
+  const trouble = el('div', { color: css(COLOURS.away), margin: '6px 0' });
+  if (typeof kept === 'string') trouble.textContent = `notable games unreadable: ${kept}`;
+  else if (notableOf(kept) === null)
+    trouble.textContent = `${NOTABLE_FILE} is not a notable list: marking would replace it`;
+  const save = async (next: Notable): Promise<void> => {
+    notable = next;
+    const r = await fetch(`${LIBRARY}${NOTABLE_FILE}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(next),
+    }).catch((e: unknown) => String(e));
+    trouble.textContent =
+      typeof r === 'string' || !r.ok
+        ? `notable games not saved: ${typeof r === 'string' ? r : `${r.status} ${await r.text()}`}`
+        : '';
+  };
 
   const controls = el('div', {
     display: 'flex',
@@ -430,7 +504,13 @@ export const renderScores = async (root: HTMLElement, first: ScoresQuery): Promi
   nBox.append(el('span', {}, 'games'), n);
   const modeBox = el('label', { display: 'flex', gap: '4px', alignItems: 'center' });
   modeBox.append(el('span', {}, 'lines'), mode);
-  controls.append(viewBox, nBox, homeBand.box, awayBand.box, modeBox, shuffle);
+  const only = el('input');
+  only.type = 'checkbox';
+  only.checked = q.notable;
+  const onlyBox = el('label', { display: 'flex', gap: '4px', alignItems: 'center' });
+  const onlyText = el('span', { color: css(COLOURS.star) });
+  onlyBox.append(only, onlyText);
+  controls.append(viewBox, onlyBox, nBox, homeBand.box, awayBand.box, modeBox, shuffle);
 
   const legend = el('div', { color: css(COLOURS.faint), marginBottom: '8px' });
   const legendOf = (v: View): void => {
@@ -458,21 +538,52 @@ export const renderScores = async (root: HTMLElement, first: ScoresQuery): Promi
     gap: '12px',
   });
   status.remove();
-  root.append(controls, legend, status, grid);
+  root.append(controls, legend, trouble, status, grid);
 
   const draw = (): void => {
     history.replaceState(null, '', `?${queryParams(q).toString()}`);
-    const found = matching(library.games, q);
-    const shown = sample(found, q.n, q.seed);
-    status.textContent = `${shown.length} of ${found.length} games with final scores in the bands (${library.games.length} in the library), seed ${q.seed}`;
+    onlyText.textContent = `notable only (${notable.games.length})`;
+    nBox.style.opacity = q.notable ? '0.4' : '1';
+    let shown: GameScores[];
+    if (q.notable) {
+      const byRef = new Map(library.games.map((g) => [g.game.ref, g]));
+      const marked = [...notable.games].reverse(); // newest first
+      const gone = marked.filter((m) => !byRef.has(m.game));
+      shown = matching(
+        marked.flatMap((m) => byRef.get(m.game) ?? []),
+        q,
+      );
+      status.textContent =
+        `${shown.length} of ${notable.games.length} notable games with final scores in the bands, newest marked first` +
+        (gone.length ? `; not in the library: ${gone.map((m) => m.label).join('; ')}` : '');
+    } else {
+      const found = matching(library.games, q);
+      shown = sample(found, q.n, q.seed);
+      status.textContent = `${shown.length} of ${found.length} games with final scores in the bands (${library.games.length} in the library), seed ${q.seed}`;
+    }
+    const markingOf = (g: GameScores): Marking => ({
+      marked: isMarked(notable, g.game.ref),
+      note: noteOf(notable, g.game.ref),
+      onToggle: () => {
+        const entry = {
+          game: g.game.ref,
+          label: labelOf(g),
+          note: '',
+          marked: new Date().toISOString(),
+        };
+        void save(toggle(notable, entry));
+        draw();
+      },
+      onNote: (note) => void save(withNote(notable, g.game.ref, note)),
+    });
     legendOf(q.view);
     modeBox.style.display = q.view === 'margin' ? 'flex' : 'none';
     if (q.view === 'tracks') {
       const top = scoreExtent(shown);
-      grid.replaceChildren(...shown.map((g) => card(g, tracks(g, top))));
+      grid.replaceChildren(...shown.map((g) => card(g, tracks(g, top), markingOf(g))));
     } else {
       const extent = marginExtent(shown);
-      grid.replaceChildren(...shown.map((g) => card(g, chart(g, q.mode, extent))));
+      grid.replaceChildren(...shown.map((g) => card(g, chart(g, q.mode, extent), markingOf(g))));
     }
   };
   const read = (): void => {
@@ -483,10 +594,11 @@ export const renderScores = async (root: HTMLElement, first: ScoresQuery): Promi
       away: { min: intOrNull(awayBand.min.value), max: intOrNull(awayBand.max.value) },
       mode: mode.value as Mode,
       view: view.value as View,
+      notable: only.checked,
     };
     draw();
   };
-  for (const i of [view, n, homeBand.min, homeBand.max, awayBand.min, awayBand.max, mode])
+  for (const i of [view, only, n, homeBand.min, homeBand.max, awayBand.min, awayBand.max, mode])
     i.addEventListener('change', read);
   const reshuffle = (): void => {
     q = { ...q, seed: q.seed + 1 };
