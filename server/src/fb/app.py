@@ -34,7 +34,7 @@ from fb.models import Health, SaveIn, SaveOut
 from fb.nfl import durable
 from fb.nfl import sessions as live_sessions
 from fb.nfl.api import nfl_router
-from fb.nfl.wire import GameRecord, LibraryIndex
+from fb.nfl.wire import GameRecord, LibraryIndex, LibraryScores
 from fb.saves import to_out, valid_slot
 
 Clock = Callable[[], datetime]
@@ -144,6 +144,7 @@ def openapi_with_messages(app: FastAPI) -> dict[str, Any]:
         ("ClientMessage", ClientMessage),
         ("GameRecord", GameRecord),
         ("LibraryIndex", LibraryIndex),
+        ("LibraryScores", LibraryScores),
     ):
         schema = TypeAdapter(shape).json_schema(ref_template=ref)
         schemas.update(schema.pop("$defs", {}))

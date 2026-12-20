@@ -459,6 +459,16 @@ export interface components {
             /** Roster */
             roster: components["schemas"]["PlayerOut"][];
         };
+        /**
+         * GameScores
+         * @description How a game's score went, for the lab's Scores page: level at the start, each
+         *     change, and the final score at the end.
+         */
+        GameScores: {
+            game: components["schemas"]["GameOut"];
+            /** Points */
+            points: components["schemas"]["ScorePoint"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -511,6 +521,14 @@ export interface components {
             downs: components["schemas"]["DownEntry"][];
             /** Games */
             games: components["schemas"]["GameOut"][];
+        };
+        /**
+         * LibraryScores
+         * @description Every game of the lab's library, by how its score went (library.scores).
+         */
+        LibraryScores: {
+            /** Games */
+            games: components["schemas"]["GameScores"][];
         };
         /**
          * Look
@@ -744,6 +762,21 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * ScorePoint
+         * @description The score as it stood at a moment of a game, and when: its start, just after
+         *     each play that changed it, and its end.
+         */
+        ScorePoint: {
+            /** Away */
+            away: number;
+            /** Clock */
+            clock: number;
+            /** Home */
+            home: number;
+            /** Qtr */
+            qtr: number;
         };
         ServerMessage: components["schemas"]["Hello"] | components["schemas"]["SaveWritten"] | components["schemas"]["Pong"] | components["schemas"]["SessionJoined"] | components["schemas"]["PlayEvent"] | components["schemas"]["SnapEvent"] | components["schemas"]["ClockEvent"] | components["schemas"]["DowntimeEvent"] | components["schemas"]["SpeedChanged"] | components["schemas"]["SessionEnded"] | components["schemas"]["ErrorMessage"];
         /** SessionEnded */

@@ -193,6 +193,8 @@ def test_library_builds_what_it_holds_and_writes_records_and_index(
     record = json.loads((root / "games" / f"{game['ref']}.json").read_text())
     assert record["game"] == game and record["plays"] and record["downs"]
     assert not (root / "games" / "gone.json").exists()
+    [scored] = json.loads((root / "scores.json").read_text())["games"]
+    assert scored["game"] == game and scored["points"][0]["home"] == 0
     assert GAME not in (root / "index.json").read_text() + json.dumps(record)
     assert "1 games" in result.output
 

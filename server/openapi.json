@@ -874,6 +874,27 @@
         "title": "GameRecord",
         "type": "object"
       },
+      "GameScores": {
+        "description": "How a game's score went, for the lab's Scores page: level at the start, each\nchange, and the final score at the end.",
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/GameOut"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ScorePoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "game",
+          "points"
+        ],
+        "title": "GameScores",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -981,6 +1002,23 @@
           "downs"
         ],
         "title": "LibraryIndex",
+        "type": "object"
+      },
+      "LibraryScores": {
+        "description": "Every game of the lab's library, by how its score went (library.scores).",
+        "properties": {
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/GameScores"
+            },
+            "title": "Games",
+            "type": "array"
+          }
+        },
+        "required": [
+          "games"
+        ],
+        "title": "LibraryScores",
         "type": "object"
       },
       "Look": {
@@ -1593,6 +1631,35 @@
           "updated_at"
         ],
         "title": "SaveWritten",
+        "type": "object"
+      },
+      "ScorePoint": {
+        "description": "The score as it stood at a moment of a game, and when: its start, just after\neach play that changed it, and its end.",
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "integer"
+          },
+          "clock": {
+            "title": "Clock",
+            "type": "integer"
+          },
+          "home": {
+            "title": "Home",
+            "type": "integer"
+          },
+          "qtr": {
+            "title": "Qtr",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "qtr",
+          "clock",
+          "home",
+          "away"
+        ],
+        "title": "ScorePoint",
         "type": "object"
       },
       "ServerMessage": {

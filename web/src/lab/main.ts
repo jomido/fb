@@ -4,7 +4,8 @@
  * index.html, so nothing here reaches players.
  *
  * Pages, picked by ?page= from the nav: team logos (the default; logos.ts),
- * the field (field.ts), the players (players.ts) and any down of the library (downs.ts). Art is shown at whole multiples
+ * the field (field.ts), the players (players.ts), any down of the library (downs.ts) and how its
+ * games' scores went (scores.ts). Art is shown at whole multiples
  * of the device pixel, as the stage scales it. G toggles grayscale everywhere, for the
  * value check. Plain DOM and 2D canvas: a quarantined view, not the game.
  */
@@ -15,10 +16,18 @@ import { ART, css, el, link, typing } from './dom';
 import { fieldHref, renderField } from './field';
 import { renderDetail, renderGrid } from './logos';
 import { renderDowns } from './downs';
+import { queryOf } from './scorelines';
+import { renderScores } from './scores';
 import { parseParams } from './playback';
 import { playerOptions, renderPlayers } from './players';
 
-const PAGES = { logos: 'Logos', field: 'Field', players: 'Players', downs: 'Downs' } as const;
+const PAGES = {
+  logos: 'Logos',
+  field: 'Field',
+  players: 'Players',
+  downs: 'Downs',
+  scores: 'Scores',
+} as const;
 type Page = keyof typeof PAGES;
 
 const nav = (current: Page): HTMLElement => {
@@ -49,6 +58,7 @@ const main = (): void => {
   root.append(nav(page));
   if (page === 'players') renderPlayers(root, playerOptions(params));
   else if (page === 'downs') void renderDowns(root, parseParams(params));
+  else if (page === 'scores') void renderScores(root, queryOf(params));
   else if (page === 'field') {
     const asked = Number(params.get('scale'));
     const scale = [1, 2, 3].includes(asked) ? asked : 2;

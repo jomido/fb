@@ -117,6 +117,30 @@ class LibraryIndex(BaseModel):
     downs: list[DownEntry]
 
 
+class ScorePoint(BaseModel):
+    """The score as it stood at a moment of a game, and when: its start, just after
+    each play that changed it, and its end."""
+
+    qtr: int
+    clock: int  # seconds left in the quarter
+    home: int
+    away: int
+
+
+class GameScores(BaseModel):
+    """How a game's score went, for the lab's Scores page: level at the start, each
+    change, and the final score at the end."""
+
+    game: GameOut
+    points: list[ScorePoint]
+
+
+class LibraryScores(BaseModel):
+    """Every game of the lab's library, by how its score went (library.scores)."""
+
+    games: list[GameScores]
+
+
 class SessionIn(BaseModel):
     game: str  # a GameOut.ref
     speed: float = 1.0

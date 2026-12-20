@@ -50,3 +50,34 @@ def test_entries_are_the_downs_the_record_tells_without_their_men() -> None:
             p.yards,
         )
     assert library.index([r, r]) == es + es
+
+
+def scored(qtr: int | None, clock: int | None, home: int | None, away: int | None) -> PlayOut:
+    return play(home, away).model_copy(update={"qtr": qtr, "clock": clock})
+
+
+def test_scores_are_level_at_the_start_then_each_change_then_the_end() -> None:
+    r = library.game_record(timeline())
+    plays = [
+        scored(1, 900, 0, 0),
+        scored(1, 525, 3, 0),
+        scored(1, 520, 3, 0),  # no change
+        scored(None, None, 3, 7),  # no clock: the last one known
+        scored(2, 300, None, None),  # no score: nothing
+        scored(4, 0, 3, 7),
+    ]
+    points = library.scores(r.model_copy(update={"plays": plays})).points
+    assert [(p.qtr, p.clock, p.home, p.away) for p in points] == [
+        (1, 900, 0, 0),
+        (1, 525, 3, 0),
+        (1, 520, 3, 7),
+        (4, 0, 3, 7),
+    ]
+
+
+def test_a_game_scored_at_its_whistle_ends_once() -> None:
+    r = library.game_record(timeline())
+    plays = [scored(1, 900, 0, 0), scored(5, 3, 3, 0)]
+    points = library.scores(r.model_copy(update={"plays": plays})).points
+    assert [(p.qtr, p.clock, p.home) for p in points] == [(1, 900, 0), (5, 3, 3)]
+    assert library.scores(r).points[0].home == 0

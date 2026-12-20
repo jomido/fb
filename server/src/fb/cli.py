@@ -25,7 +25,7 @@ from fb.nfl.audit import Downs
 from fb.nfl.down import PartialDown
 from fb.nfl.franchises import FRANCHISES
 from fb.nfl.models import BuiltGame, CatalogGame, Franchise, GameSource, RosterEntry
-from fb.nfl.wire import GameRecord, LibraryIndex
+from fb.nfl.wire import GameRecord, LibraryIndex, LibraryScores
 
 app = typer.Typer(
     help="fb: NFL games replayed under fictional names.",
@@ -576,8 +576,9 @@ def add_season(session: Session, season: int) -> None:
 
 
 def write_library(session: Session, root: Path) -> tuple[int, int]:
-    """Write every current game's record to games/REF.json and the index to index.json,
-    removing the records of games no longer held. Returns (games, downs)."""
+    """Write every current game's record to games/REF.json, the index to index.json and
+    each game's score as it went to scores.json, removing the records of games no longer
+    held. Returns (games, downs)."""
     games_dir = root / "games"
     games_dir.mkdir(exist_ok=True)
     chosen = session.exec(
@@ -598,6 +599,8 @@ def write_library(session: Session, root: Path) -> tuple[int, int]:
         (games_dir / f"{r.game.ref}.json").write_text(r.model_dump_json() + "\n")
     index = LibraryIndex(games=[r.game for r in records], downs=library.index(records))
     (root / "index.json").write_text(index.model_dump_json() + "\n")
+    scores = LibraryScores(games=[library.scores(r) for r in records])
+    (root / "scores.json").write_text(scores.model_dump_json() + "\n")
     return len(records), len(index.downs)
 
 
